@@ -1,0 +1,22 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+target/
+*.tsbuildinfo
+
+# Soroban test snapshots are regenerated on every run
+test_snapshots/
+
+# Secrets and local state
+.env
+.env.*
+!.env.example
+data/
+.stellar/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.log
