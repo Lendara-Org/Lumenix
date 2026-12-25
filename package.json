@@ -1,0 +1,58 @@
+{
+  "name": "lumenix",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Trade Stellar assets from X with limited, revocable on-chain permissions",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm build:web && pnpm build:contract",
+    "build:web": "pnpm --filter @lumenix/web build",
+    "build:contract": "PATH=\"$PWD/.tools/bin:$PATH\" stellar contract build --locked",
+    "setup:stellar": "scripts/install-stellar-cli.sh",
+    "format": "prettier --write . && cargo fmt --all",
+    "check": "pnpm run \"/^check:.*/\"",
+    "check:format": "prettier --check .",
+    "check:lint": "eslint . --max-warnings 0",
+    "check:types": "pnpm -r typecheck",
+    "check:test": "vitest run --coverage",
+    "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked",
+    "check:deny": "cargo deny --locked check"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@eslint/js": "9.39.5",
+    "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "9.39.5",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.1",
+    "husky": "9.1.7",
+    "lint-staged": "17.7.1",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,mjs}": [
+      "eslint --max-warnings 0",
+      "prettier --check"
+    ],
+    "*.{json,md,yml,yaml,css,html}": "prettier --check",
+    "*.rs": "rustfmt --check --edition 2021"
+  },
+  "pnpm": {
+    "overrides": {
+      "axios@<1.21.0": "1.23.0"
+    }
+  }
+}
