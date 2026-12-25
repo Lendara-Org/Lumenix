@@ -10,6 +10,40 @@ A user funds a personal Soroban vault and grants a bot a narrow permission: swap
 budget, above a minimum rate, until an expiry date. A mention on X triggers the swap on Aquarius and
 the bought tokens go to the owner's wallet. Only the owner can withdraw, change or revoke.
 
+## What works today
+
+Only the project base: a vault contract that records its owner, an API with a health check and a
+placeholder page. Swaps, wallet connection and the X bot are not implemented yet.
+
+## How to run
+
+Needs Node.js 24 and pnpm 9.15.
+
+```bash
+pnpm install
+cp .env.example .env
+pnpm dev
+```
+
+The web app opens on http://localhost:5173 and the API on http://localhost:3001/health.
+
+## Checks and builds
+
+These also need Rust through rustup and cargo-deny. `setup:stellar` downloads the pinned Stellar CLI
+into `.tools/` without touching a global one.
+
+```bash
+pnpm check
+pnpm setup:stellar
+pnpm build
+```
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Stellar and Aquarius integration](docs/integration.md)
+- [Contributor and agent guide](AGENTS.md)
+
 ## License
 
 [Apache-2.0](LICENSE)
