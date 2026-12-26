@@ -1,0 +1,92 @@
+/**
+ * Runs a simulated X post through the real parser, database, worker and
+ * testnet contracts. Usage: pnpm demo:swap <VAULT_ID> "@LumenixBot swap 2 XLM to AQUA"
+ */
+import { randomUUID } from "node:crypto";
+import { parseArgs } from "node:util";
+import { formatAmount } from "@lumenix/shared";
+import { StellarGateway, TESTNET } from "@lumenix/stellar";
+import { rpc, StrKey } from "@stellar/stellar-sdk";
+import { loadConfig } from "./config.ts";
+import { openDatabase } from "./database.ts";
+import { handleMention } from "./mentions.ts";
+import { ORDER_ERRORS } from "./orders/errors.ts";
+import { OrderStore, type Order } from "./orders/store.ts";
+import { OrderWorker } from "./orders/worker.ts";
+
+const print = (line: string) => process.stdout.write(`${line}\n`);
+const now = () => Math.floor(Date.now() / 1000);
+
+const [vault = "", text = ""] = parseArgs({ allowPositionals: true }).positionals;
+if (!StrKey.isValidContract(vault) || !text) {
+  throw new Error('Usage: pnpm demo:swap <VAULT_ID> "@LumenixBot swap 2 XLM to AQUA"');
+}
+const config = loadConfig(process.env);
+if (!config.OPERATOR_SECRET_KEY) throw new Error("Set OPERATOR_SECRET_KEY in .env");
+
+const gateway = new StellarGateway(
+  config.OPERATOR_SECRET_KEY,
+  new rpc.Server(config.STELLAR_RPC_URL),
+);
+const db = openDatabase(config.DATABASE_PATH);
+const store = new OrderStore(db, now);
+
+print("DEMO MODE: X event simulated. Swaps are real, on testnet.");
+const { owner } = await gateway.readVault(vault);
+const authorId = `demo:${owner}`;
+store.linkVault(owner, authorId, vault);
+
+const outcome = await handleMention(
+  { source: "demo", sourceId: randomUUID(), authorId, text, postedAt: now() },
+  { store, quote: (amountIn) => gateway.quote(amountIn), handle: config.X_BOT_HANDLE },
+);
+
+switch (outcome.kind) {
+  case "refused":
+    print(`Refused: ${outcome.reason}`);
+    break;
+  case "quote":
+    print(`${xlm(outcome.amountIn)} is about ${aqua(outcome.amountOut)}`);
+    break;
+  case "status":
+    print(outcome.order ? describe(outcome.order) : "No orders yet");
+    break;
+  case "order":
+    print(describe(await settle(outcome.order)));
+}
+db.close();
+
+async function settle(order: Order): Promise<Order> {
+  const worker = new OrderWorker(store, gateway, {
+    slippageBps: config.MAX_SLIPPAGE_BPS,
+    orderTtlSeconds: config.ORDER_TTL_SECONDS,
+    now,
+    onError: (error) => print(`Retrying: ${String(error)}`),
+  });
+  const stop = new AbortController();
+  const running = worker.run(stop.signal);
+  let current = order;
+  while (current.status === "pending" || current.status === "submitting") {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    current = store.get(order.id) ?? current;
+  }
+  stop.abort();
+  await running;
+  return current;
+}
+
+function describe(order: Order): string {
+  const lines = [`Order ${String(order.id)}: ${order.status}`, `Amount: ${xlm(order.amountIn)}`];
+  if (order.amountOut !== null) lines.push(`Received: ${aqua(order.amountOut)}`);
+  if (order.error) lines.push(ORDER_ERRORS[order.error]);
+  if (order.txHash) lines.push(`https://stellar.expert/explorer/testnet/tx/${order.txHash}`);
+  return lines.join("\n");
+}
+
+function xlm(amount: bigint): string {
+  return `${formatAmount(amount, TESTNET.assets.XLM.decimals)} XLM`;
+}
+
+function aqua(amount: bigint): string {
+  return `${formatAmount(amount, TESTNET.assets.AQUA.decimals)} AQUA`;
+}

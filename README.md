@@ -13,8 +13,10 @@ the bought tokens go to the owner's wallet. Only the owner can withdraw, change 
 ## What works today
 
 The vault contract works on testnet: deposit, policy, a real swap on Aquarius, revocation and
-withdrawal, with the [transactions](docs/testnet-evidence.md) to prove it. The API only has a health
-check and the web page is a placeholder. Wallet connection and the X bot are not implemented yet.
+withdrawal, with the [transactions](docs/testnet-evidence.md) to prove it. The order worker reads a command, quotes it,
+asks the vault to swap and verifies the result on the network. For now the commands come from a
+simulated X post. The X bot and wallet connection are not implemented yet, and the web page is a
+placeholder.
 
 ## How to run
 
@@ -27,6 +29,18 @@ pnpm dev
 ```
 
 The web app opens on http://localhost:5173 and the API on http://localhost:3001/health.
+
+## Try a swap on testnet
+
+This runs a simulated X post through the real parser, database, worker and contracts. It needs a
+funded vault whose policy allows the bot's account, and that account's secret key in
+`OPERATOR_SECRET_KEY`. The dashboard that will create the vault does not exist yet.
+
+```bash
+pnpm demo:swap <VAULT_ID> "@LumenixBot swap 2 XLM to AQUA"
+```
+
+The commands are `swap 2 XLM to AQUA`, `quote 2 XLM to AQUA` and `status`.
 
 ## Checks and builds
 

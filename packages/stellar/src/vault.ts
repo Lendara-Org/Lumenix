@@ -1,0 +1,82 @@
+import { scValToNative, type xdr } from "@stellar/stellar-sdk";
+import { z } from "zod";
+
+const configSchema = z.object({
+  owner: z.string(),
+  pool: z.string(),
+  token_in: z.string(),
+  token_out: z.string(),
+});
+
+const policySchema = z.object({
+  operator: z.string(),
+  enabled: z.boolean(),
+  max_per_trade: z.bigint(),
+  remaining_budget: z.bigint(),
+  min_rate_num: z.bigint(),
+  min_rate_den: z.bigint(),
+  valid_until: z.bigint(),
+});
+
+const stateSchema = z.object({ generation: z.number(), next_nonce: z.bigint() });
+
+export interface VaultPolicy {
+  operator: string;
+  enabled: boolean;
+  maxPerTrade: bigint;
+  remainingBudget: bigint;
+  minRateNum: bigint;
+  minRateDen: bigint;
+  /** Ledger timestamp, in seconds. */
+  validUntil: bigint;
+}
+
+export interface Vault {
+  wasmHash: string;
+  owner: string;
+  pool: string;
+  tokenIn: string;
+  tokenOut: string;
+  generation: number;
+  nextNonce: bigint;
+  policy: VaultPolicy | null;
+}
+
+/** Decodes the contract instance, which holds all of the vault's state at one ledger. */
+export function decodeVault(entry: xdr.LedgerEntryData): Vault {
+  if (entry.type !== "contractData" || entry.contractData.val.type !== "scvContractInstance") {
+    throw new Error("Not a contract instance");
+  }
+  const { executable, storage } = entry.contractData.val.instance;
+  if (executable.type !== "contractExecutableWasm") throw new Error("Not a Wasm contract");
+
+  const values = new Map<string, unknown>();
+  for (const { key, val } of storage ?? []) {
+    const name: unknown = scValToNative(key);
+    if (Array.isArray(name)) values.set(String(name[0]), scValToNative(val));
+  }
+  const config = configSchema.parse(values.get("Config"));
+  const state = stateSchema.parse(values.get("State"));
+  const policy = policySchema.optional().parse(values.get("Policy"));
+
+  return {
+    wasmHash: Buffer.from(executable.wasmHash.value).toString("hex"),
+    owner: config.owner,
+    pool: config.pool,
+    tokenIn: config.token_in,
+    tokenOut: config.token_out,
+    generation: state.generation,
+    nextNonce: state.next_nonce,
+    policy: policy
+      ? {
+          operator: policy.operator,
+          enabled: policy.enabled,
+          maxPerTrade: policy.max_per_trade,
+          remainingBudget: policy.remaining_budget,
+          minRateNum: policy.min_rate_num,
+          minRateDen: policy.min_rate_den,
+          validUntil: policy.valid_until,
+        }
+      : null,
+  };
+}

@@ -1,7 +1,7 @@
 # Architecture
 
-This is the target design. Today the vault contract works on testnet; the API has only a health
-check and the web page is a placeholder.
+This is the target design. Today the vault contract and the order worker run on testnet, fed by
+simulated X posts. The X connection and the dashboard are pending.
 
 ```mermaid
 flowchart LR
@@ -31,6 +31,25 @@ flowchart LR
 - The vault measures its own balances instead of trusting what the pool returns.
 - All state is archived and restored together with the contract, so none of it can silently reset.
 - The owner can withdraw any token at any time, even with the policy expired or revoked.
+
+## Life of an order
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: valid command from a linked account
+    pending --> rejected: vault, price or age do not allow it
+    pending --> submitting: transaction signed and stored
+    submitting --> confirmed: network reports success and the output
+    submitting --> failed: it failed or can no longer be included
+    submitting --> unknown: the result cannot be verified
+```
+
+- One post creates at most one order.
+- The signed transaction is stored before it is sent. After a crash, its hash tells what happened.
+- An order is signed once. Its transaction may be sent again, which is safe, but never replaced.
+- An order fails as not included only after its expiry has passed on the network, about a minute.
+- One order is in flight at a time, even with two workers, because the operator has one account.
+- A post older than five minutes, or older than the vault link, is never run.
 
 ## What the limits do not prevent
 

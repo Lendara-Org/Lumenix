@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "./config.ts";
 
@@ -7,7 +8,21 @@ describe("loadConfig", () => {
       NETWORK: "testnet",
       STELLAR_RPC_URL: "https://soroban-testnet.stellar.org",
       PORT: 3001,
+      DATABASE_PATH: resolve(import.meta.dirname, "../../../data/lumenix.db"),
+      X_BOT_HANDLE: "LumenixBot",
+      MAX_SLIPPAGE_BPS: 100,
+      ORDER_TTL_SECONDS: 300,
     });
+  });
+
+  it("treats an empty value as not set", () => {
+    expect(loadConfig({ OPERATOR_SECRET_KEY: "", PORT: "" })).toEqual(loadConfig({}));
+  });
+
+  it("refuses a bad operator key without repeating it", () => {
+    const load = () => loadConfig({ OPERATOR_SECRET_KEY: "SNOTAKEY" });
+    expect(load).toThrow("OPERATOR_SECRET_KEY");
+    expect(load).not.toThrow("SNOTAKEY");
   });
 
   it("refuses mainnet", () => {

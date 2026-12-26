@@ -6,7 +6,13 @@ export default defineConfig({
     coverage: {
       include: ["{apps,packages}/*/src/**/*.{ts,tsx}"],
       // Entry points only wire modules together.
-      exclude: ["**/*.test.{ts,tsx}", "**/main.{ts,tsx}"],
+      exclude: [
+        "**/*.test.{ts,tsx}",
+        "**/main.{ts,tsx}",
+        "**/demo.ts",
+        "**/testing.ts",
+        "**/*.fixture.ts",
+      ],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
     },
   },

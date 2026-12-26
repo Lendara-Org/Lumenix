@@ -1,0 +1,203 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { openDatabase } from "../database.ts";
+import { FakeNetwork, fakeVault, NOW, VAULT } from "../testing.ts";
+import { OrderStore } from "./store.ts";
+import { OrderWorker } from "./worker.ts";
+
+let network: FakeNetwork;
+let store: OrderStore;
+let worker: OrderWorker;
+const onError = vi.fn();
+
+function newWorker(): OrderWorker {
+  const now = () => network.time;
+  return new OrderWorker(store, network, { slippageBps: 100, orderTtlSeconds: 300, now, onError });
+}
+
+function addOrder(sourceId = "post-1", amountIn = 100n) {
+  const userId = store.findAccount("x-1")?.userId ?? 0;
+  return store.create({ source: "x", sourceId, userId, vault: VAULT, amountIn, postedAt: NOW });
+}
+
+async function tick(times: number): Promise<void> {
+  for (let i = 0; i < times; i++) await worker.tick();
+}
+
+beforeEach(() => {
+  onError.mockClear();
+  network = new FakeNetwork();
+  store = new OrderStore(openDatabase(":memory:"), () => network.time);
+  store.linkVault("GOWNER", "x-1", VAULT);
+  worker = newWorker();
+});
+
+describe("a normal order", () => {
+  it("is confirmed with the amount the network reported", async () => {
+    const { id } = addOrder();
+    await tick(2);
+
+    expect(store.get(id)).toMatchObject({
+      status: "confirmed",
+      quotedOut: 45_000n,
+      minOut: 44_550n,
+      amountOut: 45_000n,
+      fee: 5n,
+      ledger: 9,
+      error: null,
+    });
+    expect(network.executed).toEqual([
+      expect.objectContaining({ vault: VAULT, amountIn: 100n, minOut: 44_550n, nonce: 0n }),
+    ]);
+  });
+
+  it("is not reported as confirmed while it is in flight", async () => {
+    const { id } = addOrder();
+    await tick(1);
+    expect(store.get(id)?.status).toBe("submitting");
+  });
+
+  it("waits for the previous one to finish", async () => {
+    addOrder("post-1");
+    const second = addOrder("post-2");
+    await tick(2);
+    expect(store.get(second.id)?.status).toBe("pending");
+    await tick(2);
+    expect(store.get(second.id)?.status).toBe("confirmed");
+    expect(network.executed.map(({ nonce }) => nonce)).toEqual([0n, 1n]);
+  });
+});
+
+describe("an order that must not run", () => {
+  it.each([
+    [13, "NO_TRUSTLINE"],
+    [2006, "PRICE_MOVED"],
+    [9005, "NO_PERMISSION"],
+    [9999, "REFUSED"],
+  ])("is rejected when the contract refuses with %i", async (code, error) => {
+    network.refusal = code;
+    const { id } = addOrder();
+    await tick(2);
+    expect(store.get(id)).toMatchObject({ status: "rejected", error, txHash: null });
+    expect(network.received).toEqual([]);
+  });
+
+  it("is rejected without enough balance", async () => {
+    network.held = 99n;
+    const { id } = addOrder();
+    await tick(1);
+    expect(store.get(id)).toMatchObject({ status: "rejected", error: "INSUFFICIENT_BALANCE" });
+  });
+
+  it("is rejected after a revocation", async () => {
+    const { policy } = fakeVault();
+    network.vault = fakeVault({ policy: policy && { ...policy, enabled: false } });
+    const { id } = addOrder();
+    await tick(1);
+    expect(store.get(id)).toMatchObject({ status: "rejected", error: "NO_PERMISSION" });
+  });
+
+  it("is rejected when the bot comes back too late", async () => {
+    const { id } = addOrder();
+    network.time = NOW + 295;
+    await tick(1);
+    expect(store.get(id)).toMatchObject({ status: "rejected", error: "EXPIRED" });
+    expect(network.received).toEqual([]);
+  });
+});
+
+describe("when something breaks", () => {
+  it("retries an order that was never signed", async () => {
+    const { id } = addOrder();
+    network.offline = true;
+    await tick(1);
+    expect(store.get(id)?.status).toBe("pending");
+    expect(onError).toHaveBeenCalledOnce();
+
+    network.offline = false;
+    await tick(2);
+    expect(store.get(id)?.status).toBe("confirmed");
+  });
+
+  it("swaps once when the answer to the submission is lost", async () => {
+    network.mode = "include-but-hide-the-answer";
+    const { id } = addOrder();
+    await tick(1);
+    expect(store.get(id)?.status).toBe("submitting");
+
+    // A new worker, as after a crash.
+    worker = newWorker();
+    await tick(3);
+    expect(store.get(id)?.status).toBe("confirmed");
+    expect(network.executed).toHaveLength(1);
+  });
+
+  it("sends the same transaction again when it was lost", async () => {
+    network.mode = "lose";
+    const { id } = addOrder();
+    await tick(2);
+    network.mode = "include";
+    await tick(2);
+    expect(store.get(id)?.status).toBe("confirmed");
+    expect(new Set(network.received).size).toBe(1);
+    expect(network.executed).toHaveLength(1);
+  });
+
+  it("gives up only once the transaction can no longer be included", async () => {
+    network.mode = "lose";
+    const { id } = addOrder();
+    await tick(1);
+    network.time = NOW + 60;
+    await tick(1);
+    expect(store.get(id)?.status).toBe("submitting");
+
+    network.time = NOW + 61;
+    await tick(3);
+    expect(store.get(id)).toMatchObject({ status: "failed", error: "NOT_INCLUDED" });
+    expect(network.executed).toEqual([]);
+  });
+
+  it("says the result is unknown when the network no longer remembers", async () => {
+    network.mode = "lose";
+    const { id } = addOrder();
+    await tick(1);
+    network.time = NOW + 864_000;
+    network.oldestTime = NOW + 1;
+    await tick(2);
+    expect(store.get(id)).toMatchObject({ status: "unknown", error: "UNVERIFIED" });
+  });
+
+  it("reports a transaction that failed on the network", async () => {
+    network.mode = "fail";
+    const { id } = addOrder();
+    await tick(2);
+    expect(store.get(id)).toMatchObject({ status: "failed", error: "EXECUTION_FAILED" });
+  });
+
+  it.each([null, 1n])("does not confirm a success that returned %s", async (amountOut) => {
+    const { id } = addOrder();
+    await tick(1);
+    vi.spyOn(network, "findTransaction").mockResolvedValue({
+      status: "confirmed",
+      ledger: 9,
+      fee: 5n,
+      amountOut,
+    });
+    await tick(1);
+    expect(store.get(id)?.status).toBe("unknown");
+  });
+
+  it("swaps once with two workers running", async () => {
+    const orders = [addOrder("post-1"), addOrder("post-2")];
+    const other = newWorker();
+    for (let i = 0; i < 6; i++) await Promise.all([worker.tick(), other.tick()]);
+    for (const { id } of orders) expect(store.get(id)?.status).toBe("confirmed");
+    expect(network.executed).toHaveLength(2);
+  });
+});
+
+it("stops when asked", async () => {
+  const stop = new AbortController();
+  const running = worker.run(stop.signal);
+  stop.abort();
+  await expect(running).resolves.toBeUndefined();
+});

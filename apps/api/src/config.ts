@@ -1,17 +1,41 @@
+import { resolve } from "node:path";
 import { TESTNET } from "@lumenix/stellar";
+import { StrKey } from "@stellar/stellar-sdk";
 import { z } from "zod";
+
+const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 
 const schema = z.object({
   // Mainnet is out of scope: any other value stops the server at startup.
   NETWORK: z.literal("testnet").default("testnet"),
   STELLAR_RPC_URL: z.url({ protocol: /^https?$/ }).default(TESTNET.rpcUrl),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
+  /** Relative paths start at the repository root. */
+  DATABASE_PATH: z
+    .string()
+    .min(1)
+    .default("data/lumenix.db")
+    .transform((path) => resolve(REPO_ROOT, path)),
+  X_BOT_HANDLE: z
+    .string()
+    .regex(/^\w{1,15}$/)
+    .default("LumenixBot"),
+  /** The bot's own testnet account. Without it no swap is executed. */
+  OPERATOR_SECRET_KEY: z
+    .string()
+    .refine((key) => StrKey.isValidEd25519SecretSeed(key), "Not a Stellar secret key")
+    .optional(),
+  MAX_SLIPPAGE_BPS: z.coerce.number().int().min(0).max(1_000).default(100),
+  /** A post older than this is never executed. */
+  ORDER_TTL_SECONDS: z.coerce.number().int().min(30).max(3_600).default(300),
 });
 
 export type Config = z.infer<typeof schema>;
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
-  const result = schema.safeParse(env);
+  // An empty line in .env means "not set".
+  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ""));
+  const result = schema.safeParse(present);
   if (!result.success) {
     throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
   }
