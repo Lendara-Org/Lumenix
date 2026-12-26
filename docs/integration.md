@@ -56,6 +56,16 @@ The owner needs an AQUA trustline before a swap. Without it an account swap fail
 `Error(Contract, #13)`. A contract needs none to hold AQUA. The dashboard must check the owner's
 trustline before a deposit.
 
+## Errors
+
+Errors from the token and the pool reach the client with their own number, so they could be confused
+with the vault's. The vault numbers its errors from 9001; `contracts/vault/src/error.rs` lists them.
+
+## Deploying a vault
+
+The owner must be the source account of the deployment. When another account sent it, simulation
+refused the owner's authorization.
+
 ## Reproduce
 
 ```bash
@@ -63,6 +73,3 @@ stellar contract info interface --network testnet --id <CONTRACT_ID>
 stellar contract invoke --network testnet --send=no --source-account <ANY_FUNDED_ACCOUNT> \
   --id CCSXYUVLYALKJGIIYMGYLZI447VS6TDWFTVDL43B4IKK2WERHLWUVCRC -- get_reserves
 ```
-
-The spike contract is in `contracts/aquarius-spike`. It is an experiment with no withdrawal or
-limits, and it will be removed once the vault can swap.

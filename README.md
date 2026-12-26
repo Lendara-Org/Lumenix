@@ -12,9 +12,9 @@ the bought tokens go to the owner's wallet. Only the owner can withdraw, change 
 
 ## What works today
 
-Only the project base: a vault contract that records its owner, an API with a health check and a
-placeholder page. Swaps, wallet connection and the X bot are not implemented yet. A separate
-experiment proved on testnet that a contract can swap its own XLM and pay the owner.
+The vault contract works on testnet: deposit, policy, a real swap on Aquarius, revocation and
+withdrawal, with the [transactions](docs/testnet-evidence.md) to prove it. The API only has a health
+check and the web page is a placeholder. Wallet connection and the X bot are not implemented yet.
 
 ## How to run
 

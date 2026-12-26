@@ -1,9 +1,37 @@
 # Testnet evidence
 
-Only transactions that Stellar RPC reported as `SUCCESS` are listed. Testnet is reset a few times a
+Every status below was read from Stellar RPC. Testnet is reset a few times a
 year, so these links will stop working.
 
+## Vault, 2026-12-26
+
+- Vault: `CB56FQCU33VMPVA63XPLHBIRNASLP236NTYT4ZEOO4IPBYG6BVJ5TH74`
+- Wasm hash: `ce3db3339c39fdc7a914cc9b6dff8d36251ea6d1b24a303832c66d2c47d3ebef`
+- Same owner and operator as the spike below, same Aquarius pool.
+
+| Step                                  | Result                           | Status  | Ledger  | Transaction                                                                                                             |
+| ------------------------------------- | -------------------------------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Owner deploys the vault               | Done                             | SUCCESS | 6458632 | [772c3f60](https://stellar.expert/explorer/testnet/tx/772c3f6068b794fe409ddcffd756c0d4b302b99977d3c0f8fe92b9c76cc48236) |
+| Owner deposits                        | 10 XLM                           | SUCCESS | 6458634 | [10d8590c](https://stellar.expert/explorer/testnet/tx/10d8590c880e887029eb95a708b8238e1e484c01dd5b6fdeec1ae0dc2c622e70) |
+| Owner sets the policy                 | 3 XLM per trade, 5 XLM budget    | SUCCESS | 6458636 | [0884a6f1](https://stellar.expert/explorer/testnet/tx/0884a6f1030b499dc176944a1b4cd07f6d077205a40bc991aab1f5ed5383d3c6) |
+| Operator swaps 2 XLM                  | 905.2225125 AQUA to the owner    | SUCCESS | 6458638 | [5cd5530f](https://stellar.expert/explorer/testnet/tx/5cd5530f59aa575d41a1324f9162c46b84413868b12f21c29be9ae44234c2d5e) |
+| Swap without the operator's signature | Refused: `require_auth`          | FAILED  | 6458639 | [7b31833d](https://stellar.expert/explorer/testnet/tx/7b31833d2b0e80479423dad314710b174cd83db6f739ec5dd37f93cd61494b83) |
+| Owner revokes                         | Generation 2                     | SUCCESS | 6458640 | [48f6388c](https://stellar.expert/explorer/testnet/tx/48f6388c7256e3ccd5e6b870b55fa2c780d67a19680373733351d4c7039360fd) |
+| Order signed before the revocation    | Refused: `PolicyDisabled` (9005) | FAILED  | 6458641 | [3d0d5422](https://stellar.expert/explorer/testnet/tx/3d0d5422ba7056c4889f7af69d81dff3be0867d085b620543332bcc236bfd8bf) |
+| Owner withdraws                       | 8 XLM                            | SUCCESS | 6458642 | [8009f7e2](https://stellar.expert/explorer/testnet/tx/8009f7e255d957ac3bd072d1474d9ee82ceff2d8ffd30c3813f62446f6bb6907) |
+
+Afterwards the vault held 0 XLM and 0 AQUA, with 3 XLM of unused budget in a disabled policy.
+
+These were refused during simulation, so they have no transaction:
+
+- The same order again: `WrongNonce` (9008).
+- An order above the limit per trade: `OverTradeLimit` (9010).
+- An order with a minimum below the owner's rate: `MinimumTooLow` (9012).
+- A vault for this owner deployed by the operator, without the owner's signature.
+
 ## Aquarius spike, 2026-12-26
+
+The code of this experiment was removed once the vault could swap. It is in commit `50655af`.
 
 - Owner: `GACW2RDYWIRVCQE5EOXR7FEZANCYXGJR4PFQBKQOR7DWPQRRLQKPVSZD`
 - Operator: `GAQE5GR43AK5FYJFCEPBZRTWDFHAYYJDMVW62F4OK5ACSNJJPTIYRFQA`
@@ -28,6 +56,3 @@ These were refused during simulation, so they have no transaction:
 - A swap by the owner before the trustline existed: `Error(Contract, #13)`.
 - A contract swap that did not authorize the XLM transfer: `Error(Auth, InvalidAction)`.
 - A contract swap with a minimum above the market: pool error `#2006`.
-
-Not proven here: that the network refuses a swap signed by someone other than the operator. The CLI
-stopped earlier, because it lacked the operator's signature.
