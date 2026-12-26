@@ -11,7 +11,6 @@ behavior and [docs/integration.md](docs/integration.md) before touching Aquarius
 - `packages/shared`: code with no network access, such as amount handling.
 - `packages/stellar`: Stellar and Aquarius configuration and clients.
 - `contracts/vault`: the Soroban vault.
-- `contracts/aquarius-spike`: throwaway experiment, to be removed once the vault can swap.
 
 ## Commands
 

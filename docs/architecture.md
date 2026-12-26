@@ -1,7 +1,7 @@
 # Architecture
 
-This is the target design. Today only the project base exists: a vault that records its owner, an
-API with a health check and a placeholder page.
+This is the target design. Today the vault contract works on testnet; the API has only a health
+check and the web page is a placeholder.
 
 ```mermaid
 flowchart LR
@@ -21,6 +21,16 @@ flowchart LR
 - **Operator:** the bot's own account. It can only request a swap, and it pays the network fee.
 - **Contract:** checks pair, amount, budget, minimum rate, expiry and nonce, and always pays the
   owner.
+
+## Vault rules
+
+- The owner, pool and token pair are fixed at deployment. There is no upgrade or admin function.
+- Each order names a generation and a nonce. A new policy or a revocation changes the generation, and
+  each swap uses up one nonce, so an old order can never run.
+- The nonce and budget are spent before the pool is called. If anything fails, all of it is undone.
+- The vault measures its own balances instead of trusting what the pool returns.
+- All state is archived and restored together with the contract, so none of it can silently reset.
+- The owner can withdraw any token at any time, even with the policy expired or revoked.
 
 ## What the limits do not prevent
 
