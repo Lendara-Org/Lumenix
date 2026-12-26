@@ -28,7 +28,7 @@ A stolen operator key or X account can still trigger swaps inside the policy. Th
 limits bad prices but does not guarantee the best one. The owner also carries contract, exchange and
 token risk.
 
-## Open decision
+## Aquarius call
 
-Whether the vault calls the Aquarius router or the pool directly depends on which authorization a
-contract caller needs. A testnet spike settles it before the vault is written.
+The vault calls the Aquarius pool directly, not the router. Both were tested from a contract on
+testnet; [integration.md](integration.md) has the authorization each one needs and the reason.
