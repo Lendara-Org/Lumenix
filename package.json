@@ -12,6 +12,7 @@
   "scripts": {
     "prepare": "husky",
     "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "demo:swap": "pnpm --silent --filter @lumenix/api demo:swap",
     "build": "pnpm build:web && pnpm build:contract",
     "build:web": "pnpm --filter @lumenix/web build",
     "build:contract": "PATH=\"$PWD/.tools/bin:$PATH\" stellar contract build --locked",

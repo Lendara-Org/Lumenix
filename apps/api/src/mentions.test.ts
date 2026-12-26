@@ -1,0 +1,99 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { openDatabase } from "./database.ts";
+import { handleMention, type Mention } from "./mentions.ts";
+import { OrderStore } from "./orders/store.ts";
+import { FakeNetwork, NOW, VAULT } from "./testing.ts";
+
+const network = new FakeNetwork();
+let store: OrderStore;
+
+function mention(text: string, change: Partial<Mention> = {}) {
+  return handleMention(
+    { source: "x", sourceId: "post-1", authorId: "x-1", text, postedAt: NOW, ...change },
+    { store, quote: (amountIn) => network.quote(amountIn), handle: "LumenixBot" },
+  );
+}
+
+beforeEach(() => {
+  store = new OrderStore(openDatabase(":memory:"), () => NOW);
+  store.linkVault("GOWNER", "x-1", VAULT);
+});
+
+describe("handleMention", () => {
+  it("creates one order per post", async () => {
+    const first = await mention("@LumenixBot swap 2 XLM to AQUA");
+    const again = await mention("@LumenixBot swap 2 XLM to AQUA");
+    expect(first).toMatchObject({
+      kind: "order",
+      order: { status: "pending", amountIn: 20_000_000n, vault: VAULT },
+    });
+    expect(again).toEqual(first);
+  });
+
+  it("answers a quote without an account or an order", async () => {
+    await expect(
+      mention("@LumenixBot quote 2 XLM to AQUA", { authorId: "stranger" }),
+    ).resolves.toEqual({ kind: "quote", amountIn: 20_000_000n, amountOut: 9_000_000_000n });
+    expect(store.nextPending()).toBeUndefined();
+  });
+
+  it("reports the last order of the author", async () => {
+    await expect(mention("@LumenixBot status")).resolves.toEqual({
+      kind: "status",
+      order: undefined,
+    });
+    await mention("@LumenixBot swap 2 XLM to AQUA");
+    await expect(mention("@LumenixBot status")).resolves.toMatchObject({
+      order: { sourceId: "post-1" },
+    });
+  });
+
+  it.each([
+    ["NOT_LINKED", "swap 2 XLM to AQUA", { authorId: "stranger" }],
+    ["NOT_LINKED", "status", { authorId: "stranger" }],
+    ["POSTED_BEFORE_LINKING", "swap 2 XLM to AQUA", { postedAt: NOW - 1 }],
+    ["UNKNOWN_ASSET", "swap 2 AQUA to XLM", {}],
+    ["UNKNOWN_COMMAND", "withdraw 2 XLM", {}],
+  ])("refuses with %s: %s", async (reason, command, change) => {
+    await expect(mention(`@LumenixBot ${command}`, change)).resolves.toEqual({
+      kind: "refused",
+      reason,
+    });
+    expect(store.nextPending()).toBeUndefined();
+  });
+});
+
+describe("linkVault", () => {
+  it("refuses an X account that belongs to another wallet", () => {
+    expect(() => {
+      store.linkVault("GOTHER", "x-1", "COTHER");
+    }).toThrow("UNIQUE");
+    expect(store.findAccount("x-1")?.vault).toBe(VAULT);
+  });
+
+  it("moves to a new vault", () => {
+    store.linkVault("GOWNER", "x-1", "CNEW");
+    expect(store.findAccount("x-1")?.vault).toBe("CNEW");
+  });
+});
+
+it("keeps orders after a restart", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "lumenix-"));
+  try {
+    const path = join(folder, "data", "test.db");
+    const db = openDatabase(path);
+    store = new OrderStore(db, () => NOW);
+    store.linkVault("GOWNER", "x-1", VAULT);
+    await mention("@LumenixBot swap 2 XLM to AQUA");
+    db.close();
+
+    const reopened = openDatabase(path);
+    expect(new OrderStore(reopened, () => NOW).nextPending()?.sourceId).toBe("post-1");
+    reopened.close();
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});

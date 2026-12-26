@@ -1,0 +1,58 @@
+import { parseCommand, type InvalidReason } from "@lumenix/shared";
+import { TESTNET, type SwapGateway } from "@lumenix/stellar";
+import type { Order, OrderSource, OrderStore } from "./orders/store.ts";
+
+export interface Mention {
+  source: OrderSource;
+  /** Id of the post. The same post never creates two orders. */
+  sourceId: string;
+  /** The author's id as reported by X, never taken from the text. */
+  authorId: string;
+  text: string;
+  /** Unix seconds. */
+  postedAt: number;
+}
+
+export type MentionOutcome =
+  | { kind: "order"; order: Order }
+  | { kind: "quote"; amountIn: bigint; amountOut: bigint }
+  | { kind: "status"; order: Order | undefined }
+  | { kind: "refused"; reason: InvalidReason | "NOT_LINKED" | "POSTED_BEFORE_LINKING" };
+
+/** Turns a mention into an order or an answer. It never moves funds itself. */
+export async function handleMention(
+  mention: Mention,
+  deps: { store: OrderStore; quote: SwapGateway["quote"]; handle: string },
+): Promise<MentionOutcome> {
+  const command = parseCommand(mention.text, { handle: deps.handle, assets: TESTNET.assets });
+  if (command.kind === "invalid") return refused(command.reason);
+  // The only pair the vault and the bot support.
+  if (command.kind !== "status" && (command.from !== "XLM" || command.to !== "AQUA")) {
+    return refused("UNKNOWN_ASSET");
+  }
+  if (command.kind === "quote") {
+    const { amountIn } = command;
+    return { kind: "quote", amountIn, amountOut: await deps.quote(amountIn) };
+  }
+
+  const account = deps.store.findAccount(mention.authorId);
+  if (!account) return refused("NOT_LINKED");
+  if (command.kind === "status") {
+    return { kind: "status", order: deps.store.latestOf(account.userId) };
+  }
+  if (mention.postedAt < account.linkedAt) return refused("POSTED_BEFORE_LINKING");
+
+  const order = deps.store.create({
+    source: mention.source,
+    sourceId: mention.sourceId,
+    userId: account.userId,
+    vault: account.vault,
+    amountIn: command.amountIn,
+    postedAt: mention.postedAt,
+  });
+  return { kind: "order", order };
+}
+
+function refused(reason: Extract<MentionOutcome, { kind: "refused" }>["reason"]): MentionOutcome {
+  return { kind: "refused", reason };
+}

@@ -1,0 +1,78 @@
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+/** Each entry runs once, in order. Never edit one that was released. */
+const MIGRATIONS = [
+  `
+  CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    wallet TEXT NOT NULL UNIQUE,
+    x_user_id TEXT UNIQUE,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE vaults (
+    user_id INTEGER PRIMARY KEY REFERENCES users (id),
+    contract_id TEXT NOT NULL UNIQUE,
+    linked_at INTEGER NOT NULL
+  ) STRICT;
+
+  -- Amounts are base units stored as text, because they can exceed 64 bits.
+  CREATE TABLE orders (
+    id INTEGER PRIMARY KEY,
+    source TEXT NOT NULL CHECK (source IN ('x', 'demo')),
+    source_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users (id),
+    vault TEXT NOT NULL,
+    amount_in TEXT NOT NULL,
+    posted_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (
+      status IN ('pending', 'submitting', 'confirmed', 'failed', 'rejected', 'unknown')
+    ),
+    quoted_out TEXT,
+    min_out TEXT,
+    generation INTEGER,
+    nonce TEXT,
+    tx_hash TEXT UNIQUE,
+    tx_xdr TEXT,
+    tx_expires_at INTEGER,
+    submitted_at INTEGER,
+    amount_out TEXT,
+    fee TEXT,
+    ledger INTEGER,
+    error TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (source, source_id)
+  ) STRICT;
+
+  CREATE INDEX orders_by_user ON orders (user_id, id);
+  CREATE INDEX orders_by_status ON orders (status, id);
+
+  -- The operator has one account, so only one transaction may be in flight,
+  -- even with two workers running.
+  CREATE UNIQUE INDEX one_order_in_flight ON orders (status) WHERE status = 'submitting';
+  `,
+];
+
+export function openDatabase(path: string): DatabaseSync {
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+  migrate(db);
+  return db;
+}
+
+function migrate(db: DatabaseSync): void {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const applied = Number(db.prepare("PRAGMA user_version").get()?.user_version);
+    for (const migration of MIGRATIONS.slice(applied)) db.exec(migration);
+    db.exec(`PRAGMA user_version = ${String(MIGRATIONS.length)}`);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}

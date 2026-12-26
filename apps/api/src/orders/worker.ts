@@ -1,0 +1,122 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { ContractRefusal, type SwapGateway } from "@lumenix/stellar";
+import { errorForContractCode, OrderRefusal } from "./errors.ts";
+import { checkVault, minimumOutput } from "./plan.ts";
+import type { Order, OrderStore } from "./store.ts";
+
+/** How long the network has to include a transaction. */
+const INCLUSION_SECONDS = 60;
+/** With less time than this left, an order is not worth sending. */
+const MIN_SECONDS_LEFT = 10;
+const POLL_MS = 2_000;
+
+export interface WorkerOptions {
+  slippageBps: number;
+  orderTtlSeconds: number;
+  /** Unix seconds. */
+  now: () => number;
+  onError: (error: unknown, order: Order) => void;
+}
+
+/**
+ * Runs orders one at a time. The signed transaction is stored before it is
+ * sent, so after a crash its hash tells whether the swap happened. An order is
+ * signed once: its transaction may be sent again, but never replaced.
+ */
+export class OrderWorker {
+  readonly #store: OrderStore;
+  readonly #gateway: SwapGateway;
+  readonly #options: WorkerOptions;
+
+  constructor(store: OrderStore, gateway: SwapGateway, options: WorkerOptions) {
+    this.#store = store;
+    this.#gateway = gateway;
+    this.#options = options;
+  }
+
+  async run(signal: AbortSignal): Promise<void> {
+    while (!signal.aborted) {
+      await this.tick();
+      await sleep(POLL_MS, undefined, { signal }).catch(() => undefined);
+    }
+  }
+
+  /** Does one step: settle the order in flight or, if there is none, start the next. */
+  async tick(): Promise<void> {
+    const inFlight = this.#store.inFlight();
+    const order = inFlight ?? this.#store.nextPending();
+    if (!order) return;
+    try {
+      await (inFlight ? this.#settle(order) : this.#start(order));
+    } catch (error) {
+      // A network fault: the order keeps its status and the next tick tries again.
+      this.#options.onError(error, order);
+    }
+  }
+
+  async #start(order: Order): Promise<void> {
+    try {
+      const submission = await this.#prepare(order);
+      if (!this.#store.startSubmission(order.id, submission)) return;
+      await this.#gateway.submit(submission.xdr);
+    } catch (error) {
+      if (error instanceof OrderRefusal) this.#store.reject(order.id, error.code);
+      else if (error instanceof ContractRefusal) {
+        this.#store.reject(order.id, errorForContractCode(error.code));
+      } else throw error;
+    }
+  }
+
+  async #prepare(order: Order) {
+    const { now, orderTtlSeconds, slippageBps } = this.#options;
+    const time = now();
+    const deadline = order.postedAt + orderTtlSeconds;
+    if (deadline - time < MIN_SECONDS_LEFT) throw new OrderRefusal("EXPIRED");
+
+    const vault = await this.#gateway.readVault(order.vault);
+    const policy = checkVault(vault, order.amountIn, this.#gateway.operator, time);
+    const [quotedOut, balance] = await Promise.all([
+      this.#gateway.quote(order.amountIn),
+      this.#gateway.balance(vault.tokenIn, order.vault),
+    ]);
+    if (balance < order.amountIn) throw new OrderRefusal("INSUFFICIENT_BALANCE");
+
+    const request = {
+      vault: order.vault,
+      amountIn: order.amountIn,
+      minOut: minimumOutput(order.amountIn, quotedOut, policy, slippageBps),
+      generation: vault.generation,
+      nonce: vault.nextNonce,
+      expiresAt: Math.min(time + INCLUSION_SECONDS, deadline),
+    };
+    return { ...request, ...(await this.#gateway.prepareSwap(request)), quotedOut };
+  }
+
+  async #settle(order: Order): Promise<void> {
+    const { txHash, txXdr, txExpiresAt, submittedAt, minOut } = order;
+    if (!txHash || !txXdr || !txExpiresAt || !submittedAt || !minOut) {
+      throw new Error("An order in flight has no transaction");
+    }
+    const found = await this.#gateway.findTransaction(txHash);
+    switch (found.status) {
+      case "confirmed": {
+        const { amountOut, fee, ledger } = found;
+        if (amountOut === null || amountOut < minOut) this.#store.markUnknown(order.id);
+        else this.#store.confirm(order.id, { amountOut, fee, ledger });
+        return;
+      }
+      case "failed":
+        this.#store.fail(order.id, "EXECUTION_FAILED");
+        return;
+      case "missing":
+        if (found.latestTime <= txExpiresAt) {
+          await this.#gateway.submit(txXdr);
+        } else if (found.oldestTime > submittedAt) {
+          // The RPC no longer covers that time, so it cannot say what happened.
+          this.#store.markUnknown(order.id);
+        } else {
+          this.#store.fail(order.id, "NOT_INCLUDED");
+        }
+    }
+  }
+}
