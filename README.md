@@ -13,7 +13,8 @@ the bought tokens go to the owner's wallet. Only the owner can withdraw, change 
 ## What works today
 
 Only the project base: a vault contract that records its owner, an API with a health check and a
-placeholder page. Swaps, wallet connection and the X bot are not implemented yet.
+placeholder page. Swaps, wallet connection and the X bot are not implemented yet. A separate
+experiment proved on testnet that a contract can swap its own XLM and pay the owner.
 
 ## How to run
 
@@ -42,6 +43,7 @@ pnpm build
 
 - [Architecture](docs/architecture.md)
 - [Stellar and Aquarius integration](docs/integration.md)
+- [Testnet evidence](docs/testnet-evidence.md)
 - [Contributor and agent guide](AGENTS.md)
 
 ## License

@@ -1,7 +1,7 @@
 # Stellar and Aquarius integration
 
-Read from Stellar testnet and the Aquarius documentation on 2026-12-24. No Lumenix transaction has
-been sent yet.
+Read from Stellar testnet and the Aquarius documentation on 2026-12-24, and tested with real swaps on
+2026-12-26. The transactions are in [testnet-evidence.md](testnet-evidence.md).
 
 ## Network
 
@@ -37,11 +37,24 @@ pool.estimate_swap(in_idx: u32, out_idx: u32, in_amount: u128) -> u128
 In this pool XLM is index 0 and AQUA is index 1. When read, it held 13,100.8214121 XLM and
 4,030,696.4218239 AQUA, and estimated 613.3955499 AQUA for 2 XLM.
 
-## Still to prove
+## Authorization for a contract caller
 
-- The exact authorization a contract needs to swap its own funds. The Aquarius pages read so far
-  show no example of it.
-- That the owner needs an AQUA trustline to receive the output, and how a missing one fails.
+The Aquarius authorization page only covers swaps signed by an account. This was found by testing a
+contract that swaps its own XLM:
+
+- **Pool:** `authorize_as_current_contract` with one entry, `XLM.transfer(contract, pool, amount)`.
+- **Router:** one entry, `pool.swap(contract, 0, 1, amount, out_min)`, with that same transfer nested
+  inside it.
+- With no entry the token refuses the transfer, and the whole transaction fails.
+
+**Decision:** the vault calls the pool. It authorizes one exact transfer and depends on one contract
+fewer. The router would only help with routes, which the MVP does not have.
+
+## Trustline
+
+The owner needs an AQUA trustline before a swap. Without it an account swap fails in simulation with
+`Error(Contract, #13)`. A contract needs none to hold AQUA. The dashboard must check the owner's
+trustline before a deposit.
 
 ## Reproduce
 
@@ -50,3 +63,6 @@ stellar contract info interface --network testnet --id <CONTRACT_ID>
 stellar contract invoke --network testnet --send=no --source-account <ANY_FUNDED_ACCOUNT> \
   --id CCSXYUVLYALKJGIIYMGYLZI447VS6TDWFTVDL43B4IKK2WERHLWUVCRC -- get_reserves
 ```
+
+The spike contract is in `contracts/aquarius-spike`. It is an experiment with no withdrawal or
+limits, and it will be removed once the vault can swap.
