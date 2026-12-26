@@ -3,6 +3,19 @@
 Every status below was read from Stellar RPC. Testnet is reset a few times a
 year, so these links will stop working.
 
+## Order worker, 2026-12-26
+
+Same vault as below, with a new deposit and policy. The X posts were simulated with
+`pnpm demo:swap`; the swaps are real.
+
+- `swap 2 XLM to AQUA`: 904.8930162 AQUA,
+  [7bf384f3](https://stellar.expert/explorer/testnet/tx/7bf384f359e422093948448a0bcf4e9c1315414abe299264b3c5c70ded5f6204).
+- `swap 1 XLM to AQUA`, with the process killed right after signing: 452.3229723 AQUA,
+  [56943a4f](https://stellar.expert/explorer/testnet/tx/56943a4f031bda6c2b7ad2b211df4078277d7f082a68979c364d57a81ae90cca).
+  The restarted worker settled it by hash, and the vault's nonce shows that it ran once.
+- `swap 3.1 XLM to AQUA`: rejected before signing, above the limit per swap.
+- `withdraw 2 XLM`: not a command the bot accepts.
+
 ## Vault, 2026-12-26
 
 - Vault: `CB56FQCU33VMPVA63XPLHBIRNASLP236NTYT4ZEOO4IPBYG6BVJ5TH74`
