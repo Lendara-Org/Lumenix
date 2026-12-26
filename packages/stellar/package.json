@@ -8,6 +8,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "17.5.0"
+    "@stellar/stellar-sdk": "17.5.0",
+    "zod": "4.6.7"
   }
 }

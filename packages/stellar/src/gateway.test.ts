@@ -1,0 +1,128 @@
+import {
+  Account,
+  Keypair,
+  nativeToScVal,
+  rpc,
+  SorobanDataBuilder,
+  TransactionBuilder,
+  xdr,
+} from "@stellar/stellar-sdk";
+import { describe, expect, it, vi } from "vitest";
+import { ContractRefusal, StellarGateway, TESTNET } from "./index.ts";
+import { VAULT_ENTRY } from "./vault.fixture.ts";
+
+const VAULT = "CB56FQCU33VMPVA63XPLHBIRNASLP236NTYT4ZEOO4IPBYG6BVJ5TH74";
+const keypair = Keypair.random();
+
+/** Only what each test uses is faked; anything else fails as undefined. */
+function gatewayWith(fake: object): StellarGateway {
+  return new StellarGateway(keypair.secret(), fake as rpc.Server);
+}
+
+function simulated(value: xdr.ScVal) {
+  return {
+    _parsed: true,
+    transactionData: new SorobanDataBuilder(),
+    minResourceFee: "100",
+    result: { auth: [], retval: value },
+  };
+}
+
+describe("StellarGateway", () => {
+  it("decodes a vault read from testnet", async () => {
+    const val = xdr.LedgerEntryData.fromXdr(VAULT_ENTRY, "base64");
+    const vault = await gatewayWith({ getContractData: () => Promise.resolve({ val }) }).readVault(
+      VAULT,
+    );
+
+    expect(TESTNET.vaultWasmHashes).toContain(vault.wasmHash);
+    expect(vault).toMatchObject({
+      owner: "GACW2RDYWIRVCQE5EOXR7FEZANCYXGJR4PFQBKQOR7DWPQRRLQKPVSZD",
+      pool: TESTNET.aquarius.pool,
+      tokenIn: TESTNET.assets.XLM.contract,
+      tokenOut: TESTNET.assets.AQUA.contract,
+      generation: 2,
+      nextNonce: 1n,
+      policy: {
+        operator: "GAQE5GR43AK5FYJFCEPBZRTWDFHAYYJDMVW62F4OK5ACSNJJPTIYRFQA",
+        enabled: false,
+        maxPerTrade: 30_000_000n,
+        remainingBudget: 30_000_000n,
+        minRateNum: 400n,
+        minRateDen: 1n,
+        validUntil: 1_798_403_234n,
+      },
+    });
+  });
+
+  it("reads a quote", async () => {
+    const simulateTransaction = () =>
+      Promise.resolve(simulated(nativeToScVal(9_062_120_822n, { type: "u128" })));
+    await expect(gatewayWith({ simulateTransaction }).quote(20_000_000n)).resolves.toBe(
+      9_062_120_822n,
+    );
+  });
+
+  it("reports the number of a contract refusal", async () => {
+    const simulateTransaction = () =>
+      Promise.resolve({ error: "HostError: Error(Contract, #9010)\n\nEvent log" });
+    await expect(gatewayWith({ simulateTransaction }).quote(1n)).rejects.toEqual(
+      new ContractRefusal(9010),
+    );
+  });
+
+  it("does not take other simulation errors for a contract refusal", async () => {
+    const simulateTransaction = () =>
+      Promise.resolve({ error: "HostError: Error(Auth, InvalidAction)\nError(Contract, #13)" });
+    await expect(gatewayWith({ simulateTransaction }).quote(1n)).rejects.toThrow(
+      "Simulation failed: HostError: Error(Auth, InvalidAction)",
+    );
+  });
+
+  it("signs a swap that expires, without sending it", async () => {
+    const sendTransaction = vi.fn();
+    const gateway = gatewayWith({
+      sendTransaction,
+      getAccount: () => Promise.resolve(new Account(keypair.publicKey(), "7")),
+      simulateTransaction: () => Promise.resolve(simulated(xdr.ScVal.scvVoid())),
+    });
+    const signed = await gateway.prepareSwap({
+      vault: VAULT,
+      amountIn: 20_000_000n,
+      minOut: 8_800_000_000n,
+      generation: 1,
+      nonce: 0n,
+      expiresAt: 1_800_000_000,
+    });
+
+    const transaction = TransactionBuilder.fromXdr(signed.xdr, TESTNET.passphrase);
+    expect(Buffer.from(transaction.hash()).toString("hex")).toBe(signed.hash);
+    expect(transaction.signatures).toHaveLength(1);
+    expect(transaction).toMatchObject({
+      source: keypair.publicKey(),
+      sequence: "8",
+      timeBounds: { maxTime: "1800000000" },
+    });
+    expect(sendTransaction).not.toHaveBeenCalled();
+  });
+
+  it("reports what the network knows about a transaction", async () => {
+    const { SUCCESS, FAILED, NOT_FOUND } = rpc.Api.GetTransactionStatus;
+    const find = (response: object) =>
+      gatewayWith({ getTransaction: () => Promise.resolve(response) }).findTransaction("aa");
+    const common = { ledger: 5, resultXdr: { feeCharged: 116n } };
+
+    await expect(
+      find({ ...common, status: SUCCESS, returnValue: nativeToScVal(42n, { type: "i128" }) }),
+    ).resolves.toEqual({ status: "confirmed", ledger: 5, fee: 116n, amountOut: 42n });
+    await expect(find({ ...common, status: SUCCESS })).resolves.toMatchObject({ amountOut: null });
+    await expect(find({ ...common, status: FAILED })).resolves.toEqual({
+      status: "failed",
+      ledger: 5,
+      fee: 116n,
+    });
+    await expect(
+      find({ status: NOT_FOUND, oldestLedgerCloseTime: "10", latestLedgerCloseTime: "20" }),
+    ).resolves.toEqual({ status: "missing", oldestTime: 10, latestTime: 20 });
+  });
+});
