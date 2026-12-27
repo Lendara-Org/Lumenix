@@ -40,8 +40,8 @@ behavior and [docs/integration.md](docs/integration.md) before touching Aquarius
 
 - Its account is @Peep_Trade. The handle is in `X_BOT_HANDLE` (`.env`) and in `apps/web/src/bot.ts`,
   and must change in both.
-- Anyone who links an X account to a vault can use the bot. Do not add a list of allowed users: the
-  limits are in each person's vault.
+- Only the accounts in `X_ALLOWED_HANDLES` can link and use the bot, because X charges for each post
+  read. Never remove that list, and never read mentions without it.
 - Do not set `X_BOT_LIVE=true` without the team's OK. The bot replies in public and spends credits.
 - Run it on one computer at a time. X replaces its refresh token on every use, so two copies end each
   other's session, and each has its own links.

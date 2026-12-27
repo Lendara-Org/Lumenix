@@ -60,14 +60,16 @@ flowchart LR
 
 ## Reading and answering on X
 
-- The bot asks for its mentions every few seconds, from the last one it handled and never older than
+- The bot searches X only for posts by the accounts in `X_ALLOWED_HANDLES`. X does not return, or
+  bill, posts by anyone else. An account outside the list cannot be linked either.
+- It asks every few seconds, from the last one it handled and never older than
   an order may be. After a long stop, old posts are skipped.
 - Each post is handled once. An edited post keeps the identity of the original, so it cannot create a
   second order.
 - A swap is answered when the network gives its result. A failure on X never repeats a swap.
 - A reply is marked before it is sent. If nobody knows whether it left, it is not sent again.
-- A linked account gets an answer to every command. A stranger gets quotes and one invitation to
-  link; anything that does not start with the bot's handle is ignored.
+- A linked account gets an answer to every command. An allowed account without a link gets quotes and one
+  invitation to link; anything that does not start with the bot's handle is ignored.
 - The mentions read in 24 hours have a limit, because X charges for each one. Replies have no links,
   which cost far more; the dashboard has the link to the transaction.
 - X replaces the bot's refresh token on every use, so the current one is kept in the database, in a

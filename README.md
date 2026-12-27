@@ -56,9 +56,10 @@ The commands are `swap 2 XLM to AQUA`, `quote 2 XLM to AQUA` and `status`.
 
 ## Test with the real X
 
-**Who can use the bot:** anyone who creates a vault and links their X account in the dashboard. There
-is no list of allowed users. Each person has their own wallet, vault, rules and X account, and nobody
-can move another person's funds.
+**Who can use the bot:** only the X accounts in `X_ALLOWED_HANDLES`, because X charges for each post
+that the bot reads. The bot asks X for posts by those accounts only, so mentions by anyone else are
+neither read nor billed. Each allowed person still needs their own wallet, vault, rules and X link,
+and nobody can move another person's funds.
 
 The bot's account is [@Peep_Trade](https://x.com/Peep_Trade). It answers in public and spends X
 credits, so agree with the team before turning it on.
@@ -74,13 +75,15 @@ database of that computer (`data/peep.db`), so everyone has to link their accoun
 2. Fill in `.env`. Ask the team for the values through a private channel, never through GitHub, X or
    an issue.
 
-   | Variable                                     | Value                                                                                                        |
-   | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-   | `OPERATOR_SECRET_KEY`                        | Key of the bot's testnet account                                                                             |
-   | `X_BOT_HANDLE`                               | `Peep_Trade`                                                                                                 |
-   | `X_OAUTH_CLIENT_ID`, `X_OAUTH_CLIENT_SECRET` | Keys of the X app                                                                                            |
-   | `X_BOT_REFRESH_TOKEN`                        | Refresh token of @Peep_Trade, with the scopes `tweet.read`, `tweet.write`, `users.read` and `offline.access` |
-   | `X_BOT_LIVE`                                 | `true` to turn the bot on                                                                                    |
+   | Variable              | Value                            |
+   | --------------------- | -------------------------------- |
+   | `OPERATOR_SECRET_KEY` | Key of the bot's testnet account |
+   | `X_BOT_HANDLE`        | `Peep_Trade`                     |
+
+| `X_ALLOWED_HANDLES` | X accounts of the team, separated by commas, such as `ana_dev,bea` |
+| `X_OAUTH_CLIENT_ID`, `X_OAUTH_CLIENT_SECRET` | Keys of the X app |
+| `X_BOT_REFRESH_TOKEN` | Refresh token of @Peep_Trade, with the scopes `tweet.read`, `tweet.write`, `users.read` and `offline.access` |
+| `X_BOT_LIVE` | `true` to turn the bot on |
 
 3. Run `pnpm dev`. The log must say `Bot is live on X`, with no `X step failed` after it.
 
@@ -110,6 +113,7 @@ Set `X_BOT_LIVE=false` and restart. Add the transactions to
 | The dashboard says "Linking X: coming soon"                | The keys of the X app are missing in `.env`                                                  |
 | X shows an error before asking for permission              | The callback in the X console is not exactly the one above                                   |
 | The dashboard says that another wallet uses that X account | Unlink it from that wallet first                                                             |
+| The dashboard says that the account is not on the list     | Add it to `X_ALLOWED_HANDLES` and restart                                                    |
 | `X refused the bot's token` in the log                     | The token was already used. Create another in the X console                                  |
 | `X_BOT_HANDLE is not the account of the bot` in the log    | The token belongs to another X account                                                       |
 | `X refused the request: 402` or `403` in the log           | Check the credits and permissions in the X console                                           |
