@@ -264,6 +264,8 @@ export const en = {
     placeholder: "Your post appears here",
     copy: "Copy post",
     soon: "Posting from X: coming soon",
+    linkFirst: "Link your X to post",
+    postOnX: "Post on X",
   },
   x: {
     title: "Your X account",
