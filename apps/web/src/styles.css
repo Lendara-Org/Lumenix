@@ -401,7 +401,7 @@ h1 span {
   position: relative;
   display: grid;
   place-items: center;
-  padding-block: 116px 0;
+  padding-block: 60px 0;
 }
 .story-blob {
   position: absolute;
@@ -417,7 +417,7 @@ h1 span {
 .story-mascot {
   position: absolute;
   z-index: 1;
-  top: -132px;
+  top: -68px;
   right: 4px;
   width: 172px;
 }
@@ -1361,7 +1361,7 @@ dialog::backdrop {
     padding-block: 48px 64px;
   }
   .story {
-    padding-top: 100px;
+    padding-top: 48px;
   }
   .steps {
     grid-template-columns: minmax(0, 1fr);
@@ -1437,9 +1437,12 @@ dialog::backdrop {
     justify-content: center;
     text-align: center;
   }
+  .story {
+    padding-top: 24px;
+  }
   .story-mascot {
     width: 140px;
-    top: -104px;
+    top: -40px;
   }
   .sticker-top {
     margin-left: -4px;
@@ -1505,7 +1508,7 @@ dialog::backdrop {
     display: none;
   }
   .story-mascot {
-    top: -80px;
+    top: -14px;
     width: 108px;
   }
   .promise {
@@ -1527,10 +1530,10 @@ dialog::backdrop {
     padding-block: 32px 48px;
   }
   .story {
-    padding-top: 84px;
+    padding-top: 40px;
   }
   .story-mascot {
-    top: -100px;
+    top: -34px;
     width: 132px;
   }
   .story-card {
