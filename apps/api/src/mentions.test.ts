@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -108,6 +108,7 @@ it("keeps orders after a restart", async () => {
   try {
     const path = join(folder, "data", "test.db");
     const db = openDatabase(path);
+    for (const file of [path, `${path}-wal`]) expect(statSync(file).mode & 0o777).toBe(0o600);
     store = new OrderStore(db, () => NOW);
     store.linkVault("GOWNER", "x-1", VAULT);
     await mention("@peep swap 2 XLM to AQUA");
