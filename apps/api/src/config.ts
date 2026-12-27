@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { TESTNET } from "@lumenix/stellar";
+import { TESTNET } from "@peep/stellar";
 import { StrKey } from "@stellar/stellar-sdk";
 import { z } from "zod";
 
@@ -14,12 +14,12 @@ const schema = z.object({
   DATABASE_PATH: z
     .string()
     .min(1)
-    .default("data/lumenix.db")
+    .default("data/peep.db")
     .transform((path) => resolve(REPO_ROOT, path)),
   X_BOT_HANDLE: z
     .string()
     .regex(/^\w{1,15}$/)
-    .default("LumenixBot"),
+    .default("peep"),
   /** The bot's own testnet account. Without it no swap is executed. */
   OPERATOR_SECRET_KEY: z
     .string()

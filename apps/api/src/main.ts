@@ -1,4 +1,4 @@
-import { StellarGateway } from "@lumenix/stellar";
+import { StellarGateway } from "@peep/stellar";
 import { rpc } from "@stellar/stellar-sdk";
 import { loadConfig } from "./config.ts";
 import { openDatabase } from "./database.ts";

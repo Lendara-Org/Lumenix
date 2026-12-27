@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Lumenix lets a user swap Stellar assets by mentioning a bot on X. A Soroban vault, one per user,
+Peep lets a user swap Stellar assets by mentioning a bot on X. A Soroban vault, one per user,
 enforces what the bot may do. Read [docs/architecture.md](docs/architecture.md) before changing
 behavior and [docs/integration.md](docs/integration.md) before touching Aquarius or Stellar code.
 

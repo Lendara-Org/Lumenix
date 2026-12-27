@@ -13,7 +13,7 @@ let store: OrderStore;
 function mention(text: string, change: Partial<Mention> = {}) {
   return handleMention(
     { source: "x", sourceId: "post-1", authorId: "x-1", text, postedAt: NOW, ...change },
-    { store, quote: (amountIn) => network.quote(amountIn), handle: "LumenixBot" },
+    { store, quote: (amountIn) => network.quote(amountIn), handle: "peep" },
   );
 }
 
@@ -24,8 +24,8 @@ beforeEach(() => {
 
 describe("handleMention", () => {
   it("creates one order per post", async () => {
-    const first = await mention("@LumenixBot swap 2 XLM to AQUA");
-    const again = await mention("@LumenixBot swap 2 XLM to AQUA");
+    const first = await mention("@peep swap 2 XLM to AQUA");
+    const again = await mention("@peep swap 2 XLM to AQUA");
     expect(first).toMatchObject({
       kind: "order",
       order: { status: "pending", amountIn: 20_000_000n, vault: VAULT },
@@ -34,19 +34,21 @@ describe("handleMention", () => {
   });
 
   it("answers a quote without an account or an order", async () => {
-    await expect(
-      mention("@LumenixBot quote 2 XLM to AQUA", { authorId: "stranger" }),
-    ).resolves.toEqual({ kind: "quote", amountIn: 20_000_000n, amountOut: 9_000_000_000n });
+    await expect(mention("@peep quote 2 XLM to AQUA", { authorId: "stranger" })).resolves.toEqual({
+      kind: "quote",
+      amountIn: 20_000_000n,
+      amountOut: 9_000_000_000n,
+    });
     expect(store.nextPending()).toBeUndefined();
   });
 
   it("reports the last order of the author", async () => {
-    await expect(mention("@LumenixBot status")).resolves.toEqual({
+    await expect(mention("@peep status")).resolves.toEqual({
       kind: "status",
       order: undefined,
     });
-    await mention("@LumenixBot swap 2 XLM to AQUA");
-    await expect(mention("@LumenixBot status")).resolves.toMatchObject({
+    await mention("@peep swap 2 XLM to AQUA");
+    await expect(mention("@peep status")).resolves.toMatchObject({
       order: { sourceId: "post-1" },
     });
   });
@@ -58,7 +60,7 @@ describe("handleMention", () => {
     ["UNKNOWN_ASSET", "swap 2 AQUA to XLM", {}],
     ["UNKNOWN_COMMAND", "withdraw 2 XLM", {}],
   ])("refuses with %s: %s", async (reason, command, change) => {
-    await expect(mention(`@LumenixBot ${command}`, change)).resolves.toEqual({
+    await expect(mention(`@peep ${command}`, change)).resolves.toEqual({
       kind: "refused",
       reason,
     });
@@ -81,13 +83,13 @@ describe("linkVault", () => {
 });
 
 it("keeps orders after a restart", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "lumenix-"));
+  const folder = mkdtempSync(join(tmpdir(), "peep-"));
   try {
     const path = join(folder, "data", "test.db");
     const db = openDatabase(path);
     store = new OrderStore(db, () => NOW);
     store.linkVault("GOWNER", "x-1", VAULT);
-    await mention("@LumenixBot swap 2 XLM to AQUA");
+    await mention("@peep swap 2 XLM to AQUA");
     db.close();
 
     const reopened = openDatabase(path);

@@ -59,10 +59,10 @@ importers:
 
   apps/api:
     dependencies:
-      '@lumenix/shared':
+      '@peep/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@lumenix/stellar':
+      '@peep/stellar':
         specifier: workspace:*
         version: link:../../packages/stellar
       '@stellar/stellar-sdk':

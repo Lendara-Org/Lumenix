@@ -1,4 +1,4 @@
-import { TESTNET, type Vault, type VaultPolicy } from "@lumenix/stellar";
+import { TESTNET, type Vault, type VaultPolicy } from "@peep/stellar";
 import { OrderRefusal } from "./errors.ts";
 
 /**

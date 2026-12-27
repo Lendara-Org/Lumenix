@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { ContractRefusal, type SwapGateway } from "@lumenix/stellar";
+import { ContractRefusal, type SwapGateway } from "@peep/stellar";
 import { errorForContractCode, OrderRefusal } from "./errors.ts";
 import { checkVault, minimumOutput } from "./plan.ts";
 import type { Order, OrderStore } from "./store.ts";

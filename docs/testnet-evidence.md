@@ -3,6 +3,15 @@
 Every status below was read from Stellar RPC. Testnet is reset a few times a
 year, so these links will stop working.
 
+## Rename to Peep, 2026-12-27
+
+The project was called Lumenix until this date. Renaming the contract package changed the Wasm hash,
+not the source, so earlier evidence below refers to the previous build.
+
+- New Wasm hash: `9b2909652653f47f9d284735252766f236e693b1d9ee406670a99a9aacdf2692`, uploaded in
+  [53c7acdc](https://stellar.expert/explorer/testnet/tx/53c7acdcbf3edd45cffce454f2073b770575c32cc5d4f6b5708c0363290e7178).
+- The bot accepts vaults of both builds.
+
 ## Order worker, 2026-12-26
 
 Same vault as below, with a new deposit and policy. The X posts were simulated with
