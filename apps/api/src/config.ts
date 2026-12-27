@@ -37,11 +37,27 @@ const schema = z
     /** The X app that identifies users. Without it no X account can be linked. */
     X_OAUTH_CLIENT_ID: z.string().optional(),
     X_OAUTH_CLIENT_SECRET: z.string().optional(),
+    /** Off by default: when it is on, the bot reads X and answers in public. */
+    X_BOT_LIVE: z.stringbool().default(false),
+    /** Starts the session of the bot's account. It works once; the next ones are stored. */
+    X_BOT_REFRESH_TOKEN: z.string().optional(),
+    X_POLL_SECONDS: z.coerce.number().int().min(5).max(300).default(15),
+    /** Mentions read in 24 hours. X charges for each one and for each reply. */
+    X_DAILY_MENTIONS: z.coerce.number().int().min(5).max(10_000).default(100),
   })
   .refine((env) => !env.X_OAUTH_CLIENT_ID === !env.X_OAUTH_CLIENT_SECRET, {
     error: "Set both or neither",
     path: ["X_OAUTH_CLIENT_SECRET"],
-  });
+  })
+  .refine(
+    (env) =>
+      !env.X_BOT_LIVE ||
+      (env.X_OAUTH_CLIENT_ID && env.X_BOT_REFRESH_TOKEN && env.OPERATOR_SECRET_KEY),
+    {
+      error: "Needs X_OAUTH_CLIENT_ID, X_BOT_REFRESH_TOKEN and OPERATOR_SECRET_KEY",
+      path: ["X_BOT_LIVE"],
+    },
+  );
 
 export type Config = z.infer<typeof schema>;
 

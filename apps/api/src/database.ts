@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -77,6 +77,34 @@ const MIGRATIONS = [
     expires_at INTEGER NOT NULL
   ) STRICT;
   `,
+  `
+  CREATE TABLE x_bot_token (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    seed_hash TEXT NOT NULL,
+    access_token TEXT NOT NULL,
+    refresh_token TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+
+  -- One row per post, also when it was edited. The text is not kept.
+  CREATE TABLE mentions (
+    original_id TEXT PRIMARY KEY,
+    post_id TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    posted_at INTEGER NOT NULL,
+    order_id INTEGER REFERENCES orders (id),
+    reply TEXT,
+    reply_state TEXT NOT NULL CHECK (
+      reply_state IN ('none', 'waiting', 'ready', 'sending', 'sent', 'failed', 'unknown')
+    ),
+    reply_id TEXT,
+    invited INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE INDEX mentions_by_state ON mentions (reply_state, created_at);
+  CREATE INDEX mentions_by_author ON mentions (author_id);
+  `,
 ];
 
 export function openDatabase(path: string): DatabaseSync {
@@ -84,6 +112,10 @@ export function openDatabase(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
   migrate(db);
+  // It holds the session of the bot on X, so only this user may read it.
+  for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+    if (existsSync(file)) chmodSync(file, 0o600);
+  }
   return db;
 }
 

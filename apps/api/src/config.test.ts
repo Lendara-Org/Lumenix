@@ -11,6 +11,9 @@ describe("loadConfig", () => {
       PUBLIC_APP_URL: "http://127.0.0.1:5173",
       DATABASE_PATH: resolve(import.meta.dirname, "../../../data/peep.db"),
       X_BOT_HANDLE: "peep",
+      X_BOT_LIVE: false,
+      X_DAILY_MENTIONS: 100,
+      X_POLL_SECONDS: 15,
       MAX_SLIPPAGE_BPS: 100,
       ORDER_TTL_SECONDS: 300,
     });
@@ -36,4 +39,9 @@ describe("loadConfig", () => {
       expect(() => loadConfig(env)).toThrow("Invalid environment");
     },
   );
+});
+
+it("starts the bot only with everything it needs", () => {
+  expect(() => loadConfig({ X_BOT_LIVE: "true" })).toThrow("X_BOT_REFRESH_TOKEN");
+  expect(loadConfig({ X_BOT_LIVE: "false" }).X_BOT_LIVE).toBe(false);
 });

@@ -29,6 +29,7 @@ function world() {
     operator: BOT as string | null,
     pending: null as OwnerAction | null,
     canLinkX: true,
+    live: false,
     session: null as Session | null,
   };
   const log = (event: object) => {
@@ -116,7 +117,12 @@ function world() {
     },
     visit,
     bot: () =>
-      Promise.resolve({ handle: "peep", operator: state.operator, canLinkX: state.canLinkX }),
+      Promise.resolve({
+        handle: "peep",
+        operator: state.operator,
+        canLinkX: state.canLinkX,
+        live: state.live,
+      }),
     fund: () => {
       state.funded = true;
       return Promise.resolve();
@@ -299,4 +305,23 @@ it("explains why X did not link, once", async () => {
   await screen.findByText("Linking X: coming soon");
   expect(screen.getByRole("alert").textContent).toContain("Another wallet");
   expect(window.location.search).toBe("");
+});
+
+it("offers to post on X only when the bot is live and the account is linked", async () => {
+  const { services, state } = ready();
+  const { unmount } = render(<DashboardPage services={services} />);
+  expect(await screen.findByText("Posting from X: coming soon")).toBeDefined();
+  unmount();
+
+  state.live = true;
+  const second = render(<DashboardPage services={services} />);
+  expect(await screen.findByText("Link your X to post")).toBeDefined();
+  second.unmount();
+
+  state.session = { wallet: OWNER, xHandle: "ana_dev" };
+  render(<DashboardPage services={services} />);
+  const link = await screen.findByRole("link", { name: "Post on X" });
+  expect(link.getAttribute("href")).toBe(
+    "https://x.com/intent/post?text=%40peep%20swap%202%20XLM%20to%20AQUA",
+  );
 });

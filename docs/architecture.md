@@ -1,8 +1,7 @@
 # Architecture
 
-This is the target design. Today the vault contract, the dashboard and the order worker run on
-testnet. Owners can link their X account, but the bot does not read X yet, so the worker is fed by
-simulated X posts.
+The vault contract, the dashboard and the order worker run on testnet. The X link and the bot are
+built, but were only tested against a simulated X. The bot is off unless `X_BOT_LIVE=true`.
 
 ```mermaid
 flowchart LR
@@ -58,6 +57,21 @@ flowchart LR
 - Posts older than the link never run, and linking a different account starts that date again.
 - The session is a cookie that scripts cannot read, stored hashed, valid for seven days. Requests
   that change something must come from the web app's own address.
+
+## Reading and answering on X
+
+- The bot asks for its mentions every few seconds, from the last one it handled and never older than
+  an order may be. After a long stop, old posts are skipped.
+- Each post is handled once. An edited post keeps the identity of the original, so it cannot create a
+  second order.
+- A swap is answered when the network gives its result. A failure on X never repeats a swap.
+- A reply is marked before it is sent. If nobody knows whether it left, it is not sent again.
+- A linked account gets an answer to every command. A stranger gets quotes and one invitation to
+  link; anything that does not start with the bot's handle is ignored.
+- The mentions read in 24 hours have a limit, because X charges for each one. Replies have no links,
+  which cost far more; the dashboard has the link to the transaction.
+- X replaces the bot's refresh token on every use, so the current one is kept in the database, in a
+  file that only its user can read.
 
 ## Life of an order
 

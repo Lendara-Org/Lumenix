@@ -1,0 +1,2 @@
+# False positive: X_BOT_REFRESH_TOKEN is empty, and the scanner read the next line as its value.
+57d320658fa804e67a9ef2d15cbebbd18f832c61:.env.example:generic-api-key:21

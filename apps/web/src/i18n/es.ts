@@ -265,6 +265,8 @@ export const es: Messages = {
     placeholder: "Tu post aparece aquí",
     copy: "Copiar post",
     soon: "Publicar desde X: muy pronto",
+    linkFirst: "Vincula tu X para publicar",
+    postOnX: "Publicar en X",
   },
   x: {
     title: "Tu cuenta de X",

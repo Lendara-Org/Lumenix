@@ -95,7 +95,22 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
         <button type="button" className="button" disabled={!post} onClick={() => void copy()}>
           {copied ? messages.dashboard.copied : t.copy}
         </button>
-        <span className="pill pill-grey">{t.soon}</span>
+        {!account.bot?.live ? (
+          <span className="pill pill-grey">{t.soon}</span>
+        ) : !account.xHandle ? (
+          <span className="pill pill-grey">{t.linkFirst}</span>
+        ) : (
+          post && (
+            <a
+              className="button light"
+              href={`https://x.com/intent/post?text=${encodeURIComponent(post)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t.postOnX} <Icon name="out" />
+            </a>
+          )
+        )}
       </div>
     </section>
   );

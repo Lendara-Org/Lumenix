@@ -8,6 +8,8 @@ const botSchema = z.object({
   handle: z.string(),
   operator: z.string().nullable(),
   canLinkX: z.boolean(),
+  /** The bot is reading X right now. */
+  live: z.boolean(),
 });
 
 /** The account the rules will allow to swap. Null when the API has none. */
