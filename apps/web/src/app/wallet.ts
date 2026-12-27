@@ -8,6 +8,8 @@ export interface Wallet {
   /** The address, if the user already gave access before. Never opens the wallet. */
   restore(): Promise<string | null>;
   sign(xdr: string, address: string): Promise<string>;
+  /** Signs text, which can never move funds. Returns the signature in base64. */
+  signMessage(message: string, address: string): Promise<string>;
 }
 
 export type WalletProblemKind = "missing" | "network" | "declined" | "failed";
@@ -67,5 +69,19 @@ export const varial: Wallet = {
     check(signed);
     if (!signed.signedTxXdr) throw new WalletProblem("failed");
     return signed.signedTxXdr;
+  },
+
+  async signMessage(message, address) {
+    await requireTestnet();
+    const signed = await sdk.signMessage(message, {
+      networkPassphrase: TESTNET.passphrase,
+      address,
+    });
+    check(signed);
+    // Wallets older than version 4 answer in another format.
+    if (typeof signed.signedMessage !== "string" || !signed.signedMessage) {
+      throw new WalletProblem("failed");
+    }
+    return signed.signedMessage;
   },
 };

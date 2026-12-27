@@ -266,6 +266,16 @@ export const es: Messages = {
     copy: "Copiar post",
     soon: "Publicar desde X: muy pronto",
   },
+  x: {
+    title: "Tu cuenta de X",
+    body: "Dile a Peep cuál es tu cuenta, para que solo tus posts puedan pedir un cambio.",
+    link: "Vincular mi X",
+    note: "Primero firmas un mensaje, que no mueve fondos. Después, X te pide permiso. Peep no puede publicar por ti.",
+    unavailable: "Vincular X: muy pronto",
+    linked: (handle) => `Vinculada a @${handle}`,
+    linkedBody: "Solo los posts de esta cuenta pueden usar tu bóveda, dentro de tus reglas.",
+    unlink: "Desvincular",
+  },
   activity: {
     title: "Actividad",
     empty: "Nada en los últimos siete días.",
@@ -290,6 +300,11 @@ export const es: Messages = {
       network: "Tu billetera está en otra red. Cambia Varial a Testnet e inténtalo de nuevo.",
       declined: "Lo cancelaste en tu billetera. Nada se movió.",
       failed: "Tu billetera no respondió. Desbloquéala e inténtalo de nuevo.",
+    },
+    link: {
+      taken: "Otra billetera ya usa esa cuenta de X. Primero desvincúlala allí.",
+      declined: "No diste permiso en X. No se vinculó nada.",
+      failed: "No pudimos vincular tu cuenta de X. Inténtalo de nuevo.",
     },
     submission: {
       rejected: "La red rechazó la transacción. Nada se movió.",

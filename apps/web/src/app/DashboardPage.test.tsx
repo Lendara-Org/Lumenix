@@ -9,6 +9,7 @@ import {
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import DashboardPage from "./DashboardPage.tsx";
+import type { Session } from "./link.ts";
 import type { Services } from "./services.ts";
 import { WalletProblem } from "./wallet.ts";
 
@@ -27,6 +28,8 @@ function world() {
     events: [] as ActivityEvent[],
     operator: BOT as string | null,
     pending: null as OwnerAction | null,
+    canLinkX: true,
+    session: null as Session | null,
   };
   const log = (event: object) => {
     const id = String(state.events.length);
@@ -67,6 +70,7 @@ function world() {
       log({ name: "withdrawn", amount: action.amount, token: action.token });
     }
   };
+  const visit = vi.fn<(url: string) => void>();
   const sign = vi.fn((xdr: string) => Promise.resolve(xdr));
   const services: Services = {
     stellar: {
@@ -96,14 +100,29 @@ function world() {
       },
       restore: () => Promise.resolve(state.connected ? OWNER : null),
       sign,
+      signMessage: (message) => Promise.resolve(`signed ${message}`),
     },
-    bot: () => Promise.resolve({ handle: "peep", operator: state.operator }),
+    x: {
+      session: () => Promise.resolve(state.session),
+      signIn: async (address, signMessage) => {
+        await signMessage("code");
+        state.session = { wallet: address, xHandle: null };
+      },
+      start: () => Promise.resolve("https://x.com/authorize"),
+      unlink: () => {
+        if (state.session) state.session = { ...state.session, xHandle: null };
+        return Promise.resolve();
+      },
+    },
+    visit,
+    bot: () =>
+      Promise.resolve({ handle: "peep", operator: state.operator, canLinkX: state.canLinkX }),
     fund: () => {
       state.funded = true;
       return Promise.resolve();
     },
   };
-  return { state, services, sign, log };
+  return { state, services, sign, visit, log };
 }
 
 async function click(name: string) {
@@ -245,4 +264,39 @@ it("does not ask for permission when the bot has no account", async () => {
   render(<DashboardPage services={services} />);
   await click("Change rules");
   expect(screen.getByRole("alert").textContent).toContain("bot is not running");
+});
+
+it("links an X account after a signature, and unlinks it", async () => {
+  const { services, state, visit } = ready();
+  const { unmount } = render(<DashboardPage services={services} />);
+  await click("Link my X");
+  await waitFor(() => {
+    expect(visit).toHaveBeenCalledWith("https://x.com/authorize");
+  });
+  expect(state.session?.wallet).toBe(OWNER);
+  unmount();
+
+  state.session = { wallet: OWNER, xHandle: "ana_dev" };
+  render(<DashboardPage services={services} />);
+  expect(await screen.findByText(/Linked to @ana_dev/)).toBeDefined();
+  await click("Unlink");
+  expect(await screen.findByRole("button", { name: "Link my X" })).toBeDefined();
+});
+
+it("does not show the X account of another wallet", async () => {
+  const { services, state } = ready();
+  state.session = { wallet: "GOTHER", xHandle: "ana_dev" };
+  render(<DashboardPage services={services} />);
+  expect(await screen.findByRole("button", { name: "Link my X" })).toBeDefined();
+  expect(screen.queryByText(/ana_dev/)).toBeNull();
+});
+
+it("explains why X did not link, once", async () => {
+  window.history.replaceState(null, "", "/app?x=taken");
+  const { services, state } = ready();
+  state.canLinkX = false;
+  render(<DashboardPage services={services} />);
+  await screen.findByText("Linking X: coming soon");
+  expect(screen.getByRole("alert").textContent).toContain("Another wallet");
+  expect(window.location.search).toBe("");
 });

@@ -41,6 +41,8 @@ export default function DashboardPage({ services: given }: { services?: Services
           problem={problem}
           quote={quote}
           onAction={(action) => session.run(account.address, action)}
+          onLinkX={() => void session.linkX(account.address)}
+          onUnlinkX={() => void session.unlinkX(account.address)}
           onClearProblem={session.clearProblem}
         />
       ) : (
