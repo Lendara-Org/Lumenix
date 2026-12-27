@@ -1,0 +1,92 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../App.tsx";
+import { practice } from "./practice.ts";
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function advance(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+describe("practice", () => {
+  it.each([
+    ["@peep swap 2 XLM to AQUA", "pass", "905 AQUA"],
+    ["@peep swap 3 XLM to AQUA", "pass", "3 XLM"],
+    ["@peep swap 3.1 XLM to AQUA", "blocked", "over your 3 XLM limit"],
+    ["@peep quote 8 XLM to AQUA", "pass", "Nothing moves"],
+    ["@peep status", "pass", "last swap"],
+    ["@peep swap 2 AQUA to XLM", "unclear", "only swaps XLM to AQUA"],
+    ["@peep swap lots XLM to AQUA", "unclear", "plain number"],
+    ["swap 2 XLM to AQUA", "unclear", "Start with @peep"],
+    ["@peep withdraw 2 XLM", "unclear", "only the command"],
+  ])("%s", (post, verdict, detail) => {
+    const result = practice(post, 3);
+    expect(result.verdict).toBe(verdict);
+    expect(result.detail).toContain(detail);
+  });
+});
+
+describe("Landing", () => {
+  it("says what Peep is and that it is a preview", () => {
+    render(<App />);
+    expect(screen.getByText("A trading bot you control from X")).toBeDefined();
+    expect(screen.getByText(/test tokens only.*Not audited/)).toBeDefined();
+  });
+
+  it("tells the swap and then the blocked order, and can be paused", () => {
+    vi.useFakeTimers();
+    render(<App />);
+    expect(screen.getByText("905 AQUA")).toBeDefined();
+    for (let beat = 0; beat < 3; beat += 1) advance(4_300);
+    expect(screen.getByText("Nothing moved")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pause the example" }));
+    advance(30_000);
+    expect(screen.getByText("Nothing moved")).toBeDefined();
+  });
+
+  it("answers a sample post as the limit changes", () => {
+    render(<App />);
+    const [size, limit] = screen.getAllByRole("slider");
+    if (!size || !limit) throw new Error("Missing sliders");
+    fireEvent.change(size, { target: { value: "8" } });
+    expect(screen.getByDisplayValue("@peep swap 8 XLM to AQUA")).toBeDefined();
+    expect(screen.getByText(/8 XLM is over your 3 XLM limit\. Nothing moves/)).toBeDefined();
+    fireEvent.change(limit, { target: { value: "9" } });
+    expect(screen.getByText("Would swap")).toBeDefined();
+    fireEvent.change(screen.getByLabelText("Write your post"), { target: { value: "hello" } });
+    expect(screen.getByText("Not a command")).toBeDefined();
+  });
+
+  it("shows what stops when Peep is off", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("switch"));
+    expect(screen.getByText("No swaps while Peep is off")).toBeDefined();
+  });
+
+  it("opens the dashboard without leaving the page", async () => {
+    render(<App />);
+    window.scrollTo = vi.fn();
+    const [link] = screen.getAllByRole("link", { name: "Open dashboard" });
+    if (link) fireEvent.click(link);
+    expect(window.location.pathname).toBe("/app");
+    // The first import of the Stellar SDK takes a moment.
+    expect(
+      await screen.findByText(/Looking for your wallet|Get started/, {}, { timeout: 10_000 }),
+    ).toBeDefined();
+    act(() => {
+      window.history.replaceState(null, "", "/");
+    });
+  }, 15_000);
+});
