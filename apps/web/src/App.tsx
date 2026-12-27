@@ -1,3 +1,4 @@
+import { LanguageProvider, useLanguage } from "./i18n/language.tsx";
 import { lazy, Suspense } from "react";
 import { Landing } from "./landing/Landing.tsx";
 import { usePath } from "./router.tsx";
@@ -7,13 +8,22 @@ import { Mascot } from "./ui/Mascot.tsx";
 const Dashboard = lazy(() => import("./app/DashboardPage.tsx"));
 
 export function App() {
+  return (
+    <LanguageProvider>
+      <Page />
+    </LanguageProvider>
+  );
+}
+
+function Page() {
+  const { t } = useLanguage();
   if (usePath() !== "/app") return <Landing />;
   return (
     <Suspense
       fallback={
         <div className="loading-page" role="status">
           <Mascot className="mascot-hop" />
-          <p>Opening your dashboard…</p>
+          <p>{t.shell.opening}</p>
         </div>
       }
     >

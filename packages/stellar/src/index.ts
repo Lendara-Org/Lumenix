@@ -7,6 +7,7 @@ export {
 } from "./gateway.ts";
 export {
   OwnerClient,
+  SubmissionProblem,
   UnconfirmedTransaction,
   vaultAddress,
   type ActivityEvent,

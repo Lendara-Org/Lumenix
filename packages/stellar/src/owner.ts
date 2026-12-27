@@ -73,6 +73,19 @@ export type ActivityEvent = z.infer<typeof eventSchema> & {
   txHash: string;
 };
 
+export type SubmissionProblemKind = "rejected" | "busy" | "failed";
+
+/** The network answered, and nothing moved. */
+export class SubmissionProblem extends Error {
+  readonly kind: SubmissionProblemKind;
+
+  constructor(kind: SubmissionProblemKind) {
+    super(`Transaction not completed: ${kind}`);
+    this.name = "SubmissionProblem";
+    this.kind = kind;
+  }
+}
+
 /** It was sent, but the network has not said what happened to it. */
 export class UnconfirmedTransaction extends Error {
   readonly hash: string;
@@ -152,15 +165,15 @@ export class OwnerClient extends StellarReader<Rpc> {
   async submit(signedXdr: string): Promise<string> {
     const transaction = TransactionBuilder.fromXdr(signedXdr, TESTNET.passphrase);
     const sent = await this.rpc.sendTransaction(transaction);
-    if (sent.status === "ERROR") throw new Error("The network rejected the transaction");
-    if (sent.status === "TRY_AGAIN_LATER") throw new Error("The network is busy. Try again");
+    if (sent.status === "ERROR") throw new SubmissionProblem("rejected");
+    if (sent.status === "TRY_AGAIN_LATER") throw new SubmissionProblem("busy");
 
     const result = await this.rpc.pollTransaction(sent.hash, { attempts: 30 });
     switch (result.status) {
       case rpc.Api.GetTransactionStatus.SUCCESS:
         return sent.hash;
       case rpc.Api.GetTransactionStatus.FAILED:
-        throw new Error("The transaction failed. Nothing moved");
+        throw new SubmissionProblem("failed");
       case rpc.Api.GetTransactionStatus.NOT_FOUND:
         throw new UnconfirmedTransaction(sent.hash);
     }

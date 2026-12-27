@@ -8,7 +8,7 @@ import {
 } from "@peep/stellar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Bot, Services } from "./services.ts";
-import { explain, ONE } from "./text.ts";
+import { ONE } from "./text.ts";
 
 export interface Account {
   address: string;
@@ -22,6 +22,11 @@ export interface Account {
   price: bigint | null;
   /** Unix seconds of this reading. */
   readAt: number;
+}
+
+/** Kept as it came, so that the page can explain it in any language. */
+export interface Problem {
+  error: unknown;
 }
 
 export type Stage = "preparing" | "signing" | "confirming";
@@ -53,7 +58,7 @@ export function useAccount(services: Services) {
   const [status, setStatus] = useState<AccountStatus>("restoring");
   const [account, setAccount] = useState<Account | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [lastHash, setLastHash] = useState<string | null>(null);
   const busy = useRef(false);
 
@@ -75,7 +80,7 @@ export function useAccount(services: Services) {
       await task();
       return true;
     } catch (error) {
-      setProblem(explain(error));
+      setProblem({ error });
       return false;
     } finally {
       busy.current = false;
@@ -96,7 +101,7 @@ export function useAccount(services: Services) {
         }
       } catch (error) {
         if (!current) return;
-        setProblem(explain(error));
+        setProblem({ error });
         setStatus((previous) => (previous === "restoring" ? "disconnected" : previous));
       }
     };

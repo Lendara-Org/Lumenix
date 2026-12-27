@@ -17,6 +17,7 @@ the bought tokens go to the owner's wallet. Only the owner can withdraw, change 
 - **Web app:** a landing page with a practice mode, and a dashboard that connects the Varial wallet
   (called Freighter until October 2026), creates the vault, sets its rules, moves funds, turns the
   bot off and lists what happened on chain.
+  Everything is in English and Spanish; commands are always in English.
 - **Order worker:** reads a command, quotes it, asks the vault to swap and verifies the result on the
   network.
 

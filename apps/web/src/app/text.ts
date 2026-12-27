@@ -1,5 +1,7 @@
 import { formatAmount } from "@peep/shared";
-import { ContractRefusal, UnconfirmedTransaction } from "@peep/stellar";
+import { ContractRefusal, SubmissionProblem, UnconfirmedTransaction } from "@peep/stellar";
+import type { Messages } from "../i18n/en.ts";
+import { FaucetProblem } from "./services.ts";
 import { WalletProblem } from "./wallet.ts";
 
 /** XLM and AQUA both have 7. */
@@ -20,36 +22,35 @@ export function shortAddress(address: string): string {
 }
 
 /** Time from now to a moment in Unix seconds. */
-export function timeLeft(until: number, now: number): string {
+export function timeLeft(until: number, now: number, { units }: Messages): string {
   const minutes = Math.max(1, Math.floor((until - now) / 60));
-  if (minutes < 60) return plural(minutes, "minute");
-  if (minutes < 48 * 60) return plural(Math.round(minutes / 60), "hour");
-  return plural(Math.round(minutes / (24 * 60)), "day");
-}
-
-function plural(count: number, unit: string): string {
-  return `${String(count)} ${unit}${count === 1 ? "" : "s"}`;
+  if (minutes < 60) return units.minute(minutes);
+  if (minutes < 48 * 60) return units.hour(Math.round(minutes / 60));
+  return units.day(Math.round(minutes / (24 * 60)));
 }
 
 export function transactionUrl(hash: string): string {
   return `https://stellar.expert/explorer/testnet/tx/${hash}`;
 }
 
-const REFUSALS: Record<number, string> = {
-  10: "There is not enough balance for that amount.",
-  13: "Your wallet does not accept AQUA yet.",
-  9003: "The vault refused these rules. Check the amounts and the end date.",
-  9004: "The amount must be greater than zero.",
-};
-
-export function explain(error: unknown): string {
-  if (error instanceof WalletProblem) return error.message;
-  if (error instanceof UnconfirmedTransaction) {
-    return "Stellar has not confirmed it yet. Reload in a minute before you try again.";
-  }
+export function explain(error: unknown, { errors }: Messages): string {
+  if (error instanceof WalletProblem) return errors.wallet[error.kind];
+  if (error instanceof SubmissionProblem) return errors.submission[error.kind];
+  if (error instanceof UnconfirmedTransaction) return errors.unconfirmed;
+  if (error instanceof FaucetProblem) return errors.faucet;
   if (error instanceof ContractRefusal) {
-    return REFUSALS[error.code] ?? `The vault refused it (${String(error.code)}). Nothing moved.`;
+    switch (error.code) {
+      case 10:
+        return errors.balance;
+      case 13:
+        return errors.trustline;
+      case 9003:
+        return errors.policy;
+      case 9004:
+        return errors.amount;
+      default:
+        return errors.refused(String(error.code));
+    }
   }
-  if (error instanceof Error) return error.message;
-  return "Something went wrong. Try again.";
+  return errors.unknown;
 }

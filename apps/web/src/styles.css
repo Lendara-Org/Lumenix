@@ -288,6 +288,23 @@ a {
   align-items: center;
   gap: 10px;
 }
+.language {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.language:hover {
+  background: var(--lemon);
+}
 .footer {
   background: var(--ink);
   color: #fff;
@@ -1303,7 +1320,13 @@ dialog::backdrop {
     display: none;
   }
   .header .button {
-    padding-inline: 18px;
+    min-height: 44px;
+    padding-inline: 16px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .header-end {
+    gap: 8px;
   }
   .header-row {
     min-height: 64px;

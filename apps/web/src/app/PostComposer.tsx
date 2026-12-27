@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language.tsx";
 import { formatAmount } from "@peep/shared";
 import type { Vault } from "@peep/stellar";
 import { useEffect, useState } from "react";
@@ -18,6 +19,9 @@ interface PostComposerProps {
 
 /** Writes the command and says, before posting, what the vault would answer. */
 export function PostComposer({ account, vault, state, quote }: PostComposerProps) {
+  const { t: messages } = useLanguage();
+  const t = messages.composer;
+
   const [text, setText] = useState("2");
   const [answer, setAnswer] = useState<{ amount: bigint; out: bigint | null } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -43,21 +47,19 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
   const fresh = amount !== null && answer?.amount === amount ? answer : null;
   const reason =
     amount !== null && fresh !== null && fresh.out !== null
-      ? refusal(vault, account.vaultXlm, state, amount, fresh.out)
+      ? refusal(vault, account.vaultXlm, state, amount, fresh.out, messages)
       : null;
   const post =
     amount === null
       ? null
       : `@${account.bot?.handle ?? BOT_HANDLE} swap ${formatAmount(amount, DECIMALS)} XLM to AQUA`;
 
-  let verdict = { className: "wait", text: "Asking Aquarius for the price…" };
-  if (amount === null) verdict = { className: "no", text: "Write an amount, such as 2 or 2.5." };
+  let verdict = { className: "wait", text: t.waiting };
+  if (amount === null) verdict = { className: "no", text: t.badAmount };
   else if (fresh?.out === null) {
-    verdict = { className: "no", text: "Aquarius did not give a price. Try again." };
+    verdict = { className: "no", text: t.noPrice };
   } else if (fresh) {
-    verdict = reason
-      ? { className: "no", text: reason }
-      : { className: "yes", text: "Your vault would accept this swap." };
+    verdict = reason ? { className: "no", text: reason } : { className: "yes", text: t.accepts };
   }
 
   const copy = async () => {
@@ -68,9 +70,9 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
 
   return (
     <section className="card white" aria-labelledby="post-title">
-      <h2 id="post-title">Make your post</h2>
+      <h2 id="post-title">{t.title}</h2>
       <label className="field">
-        <span>You swap, in XLM</span>
+        <span>{t.amount}</span>
         <input
           inputMode="decimal"
           autoComplete="off"
@@ -80,7 +82,7 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
             setCopied(false);
           }}
         />
-        <small>You get about {fresh?.out ? show(fresh.out) : "…"} AQUA at today’s price</small>
+        <small>{t.quote(fresh?.out ? show(fresh.out) : "…")}</small>
       </label>
       <p key={verdict.className} className={`verdict ${verdict.className}`} role="status">
         {verdict.className !== "wait" && (
@@ -88,12 +90,12 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
         )}
         {verdict.text}
       </p>
-      <p className="post-preview">{post ?? "Your post appears here"}</p>
+      <p className="post-preview">{post ?? t.placeholder}</p>
       <div className="actions">
         <button type="button" className="button" disabled={!post} onClick={() => void copy()}>
-          {copied ? "Copied" : "Copy post"}
+          {copied ? messages.dashboard.copied : t.copy}
         </button>
-        <span className="pill pill-grey">Posting from X: coming soon</span>
+        <span className="pill pill-grey">{t.soon}</span>
       </div>
     </section>
   );

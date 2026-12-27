@@ -1,17 +1,10 @@
+import { useLanguage } from "../i18n/language.tsx";
 import type { OwnerAction } from "@peep/stellar";
 import type { ReactNode } from "react";
 import { Icon } from "../ui/Icon.tsx";
 import { Mascot } from "../ui/Mascot.tsx";
 import { ActionButton, AmountForm, RulesForm } from "./forms.tsx";
 import type { Account, Stage } from "./useAccount.ts";
-
-const TITLES = [
-  "Connect your wallet",
-  "Allow AQUA in your wallet",
-  "Create your vault",
-  "Set your rules",
-  "Deposit XLM",
-] as const;
 
 /** Read from the network, so the owner can leave and continue on any device. */
 export function stepsDone(account: Account | null): number {
@@ -37,21 +30,21 @@ interface SetupProps {
 }
 
 export function Setup({ account, stage, problem, onConnect, onFund, onAction }: SetupProps) {
+  const t = useLanguage().t.setup;
+
   const done = stepsDone(account);
   return (
     <main className="app setup">
       <div className="wrap">
-        <h1>Get started</h1>
-        <p className="large">
-          {done === 0 ? "Five short steps, with free test tokens." : `${String(done)} of 5 done`}
-        </p>
+        <h1>{t.title}</h1>
+        <p className="large">{done === 0 ? t.intro : t.progress(done)}</p>
         <div className="progress" aria-hidden="true">
-          {TITLES.map((title, index) => (
+          {t.steps.map((title, index) => (
             <span key={title} className={index < done ? "full" : ""} />
           ))}
         </div>
         <ol className="setup-steps">
-          {TITLES.map((title, index) => {
+          {t.steps.map((title, index) => {
             const state = index < done ? "done" : index === done ? "current" : "later";
             return (
               <li
@@ -67,10 +60,10 @@ export function Setup({ account, stage, problem, onConnect, onFund, onAction }: 
                 <h2>{title}</h2>
                 {state === "done" && (
                   <span className="pill pill-mint">
-                    <Icon name="check" /> Done
+                    <Icon name="check" /> {t.done}
                   </span>
                 )}
-                {state === "later" && <span className="pill pill-grey">Next</span>}
+                {state === "later" && <span className="pill pill-grey">{t.next}</span>}
                 {state === "current" && (
                   <div className="setup-body">
                     <StepBody
@@ -92,10 +85,7 @@ export function Setup({ account, stage, problem, onConnect, onFund, onAction }: 
             );
           })}
         </ol>
-        <p className="note">
-          Test network: no real money, not audited. You sign every step in your own wallet, and Peep
-          never sees your secret key.
-        </p>
+        <p className="note">{t.note}</p>
       </div>
     </main>
   );
@@ -104,16 +94,17 @@ export function Setup({ account, stage, problem, onConnect, onFund, onAction }: 
 type StepBodyProps = Omit<SetupProps, "problem"> & { step: number };
 
 function StepBody({ step, account, stage, ...on }: StepBodyProps): ReactNode {
+  const {
+    t: { setup: t, forms },
+  } = useLanguage();
+
   if (!account) {
     return (
       <>
-        <p className="large">
-          Peep works with Varial, the Stellar wallet that used to be called Freighter. Set it to
-          Testnet first.
-        </p>
+        <p className="large">{t.connectBody}</p>
         <div className="actions">
           <ActionButton stage={stage} onClick={on.onConnect}>
-            Connect Varial
+            {t.connect}
           </ActionButton>
           <a
             className="button outline"
@@ -121,7 +112,7 @@ function StepBody({ step, account, stage, ...on }: StepBodyProps): ReactNode {
             target="_blank"
             rel="noreferrer"
           >
-            Get Varial <Icon name="out" />
+            {t.install} <Icon name="out" />
           </a>
         </div>
       </>
@@ -131,46 +122,45 @@ function StepBody({ step, account, stage, ...on }: StepBodyProps): ReactNode {
     case 0:
       return (
         <>
-          <p className="large">Your wallet is connected but empty. Test XLM is free.</p>
+          <p className="large">{t.fundBody}</p>
           <ActionButton stage={stage} onClick={on.onFund}>
-            Get free test XLM
+            {t.fund}
           </ActionButton>
         </>
       );
     case 1:
       return (
         <>
-          <p className="large">So you can receive the tokens you swap.</p>
+          <p className="large">{t.allowBody}</p>
           <ActionButton
             stage={stage}
             onClick={() => {
               on.onAction({ kind: "allowAqua" });
             }}
           >
-            Allow AQUA
+            {" "}
+            {t.allow}{" "}
           </ActionButton>
         </>
       );
     case 2:
       return (
         <>
-          <p className="large">
-            A contract on Stellar that belongs to you. It holds your XLM and checks every swap.
-          </p>
+          <p className="large">{t.vaultBody}</p>
           <ActionButton
             stage={stage}
             onClick={() => {
               on.onAction({ kind: "createVault" });
             }}
           >
-            Create my vault
+            {t.vault}
           </ActionButton>
         </>
       );
     case 3:
       return (
         <>
-          <p className="large">Peep can never go past them, and you can change them any time.</p>
+          <p className="large">{t.rulesBody}</p>
           <RulesForm
             operator={account.bot?.operator ?? null}
             price={account.price}
@@ -184,11 +174,11 @@ function StepBody({ step, account, stage, ...on }: StepBodyProps): ReactNode {
     default:
       return (
         <>
-          <p className="large">Your XLM goes to your own vault. Withdraw it any time.</p>
+          <p className="large">{t.depositBody}</p>
           <AmountForm
-            verb="Deposit"
+            verb={forms.deposit}
             max={account.wallet.spendable}
-            maxLabel="In your wallet"
+            maxLabel={forms.inWallet}
             initial="10"
             stage={stage}
             onSubmit={(amount) => {

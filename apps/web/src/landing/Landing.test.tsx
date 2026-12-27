@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { en } from "../i18n/en.ts";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
@@ -9,6 +10,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -31,7 +33,7 @@ describe("practice", () => {
     ["swap 2 XLM to AQUA", "unclear", "Start with @peep"],
     ["@peep withdraw 2 XLM", "unclear", "only the command"],
   ])("%s", (post, verdict, detail) => {
-    const result = practice(post, 3);
+    const result = practice(post, 3, en.practice);
     expect(result.verdict).toBe(verdict);
     expect(result.detail).toContain(detail);
   });
@@ -73,6 +75,25 @@ describe("Landing", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("switch"));
     expect(screen.getByText("No swaps while Peep is off")).toBeDefined();
+  });
+
+  it("switches to Spanish and remembers it, but keeps the command in English", () => {
+    const { unmount } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar a español" }));
+    expect(screen.getByText("Un bot de trading que controlas desde X")).toBeDefined();
+    expect(document.documentElement.lang).toBe("es");
+    expect(screen.getByDisplayValue("@peep swap 2 XLM to AQUA")).toBeDefined();
+    unmount();
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Switch to English" }));
+    expect(screen.getByText("A trading bot you control from X")).toBeDefined();
+  });
+
+  it("starts in Spanish when the browser is in Spanish", () => {
+    vi.stubGlobal("navigator", { language: "es-CR" });
+    render(<App />);
+    expect(screen.getByText("Cómo funciona", { selector: "h2" })).toBeDefined();
   });
 
   it("opens the dashboard without leaving the page", async () => {

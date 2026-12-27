@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language.tsx";
 import { useEffect, useState } from "react";
 import { BOT_HANDLE } from "../bot.ts";
 import { Icon } from "../ui/Icon.tsx";
@@ -16,6 +17,10 @@ const PHASES = [
 
 /** The whole product in one loop: a post, the check, and what came of it. */
 export function HeroStory() {
+  const {
+    t: { story },
+  } = useLanguage();
+
   // Starts at the end of the first scene, so the still page already tells it.
   const [beat, setBeat] = useState(2);
   const [playing, setPlaying] = useState(
@@ -46,65 +51,61 @@ export function HeroStory() {
       </svg>
       <div className="story-stack">
         <Mascot mood={mood} curious className={`story-mascot mascot-${phase.name}`} />
-        <span className="sticker sticker-top">You set the limits</span>
+        <span className="sticker sticker-top">{story.youSet}</span>
 
         <div className="sheet story-card" data-phase={phase.name}>
           <div className="story-post">
-            <span className="avatar">You</span>
+            <span className="avatar">{story.you}</span>
             <div>
-              <strong>You post on X</strong>
+              <strong>{story.youPost}</strong>
               <p key={beat < 3 ? "swap" : "blocked"} className="typed">
                 @{BOT_HANDLE} swap {amount} XLM to AQUA
               </p>
             </div>
           </div>
 
-          <ul className="story-checks" aria-label="Rules that Peep checks">
-            <Check ok={passes}>Max 3 XLM</Check>
-            <Check ok={passes}>Budget</Check>
-            <Check ok={passes}>Price</Check>
+          <ul className="story-checks" aria-label={story.rules}>
+            <Check state={passes ? "passed" : "failed"}>{story.max}</Check>
+            <Check state={passes ? "passed" : "skipped"}>{story.budget}</Check>
+            <Check state={passes ? "passed" : "skipped"}>{story.price}</Check>
           </ul>
 
           <div>
             <p className="story-wait" aria-hidden="true">
-              Your vault is checking…
+              {story.checking}
             </p>
             <div className="story-result">
               <div className="story-reply">
-                <strong>Peep replies</strong>
+                <strong>{story.replies}</strong>
                 <span className={`pill ${passes ? "pill-gold" : "pill-coral"}`}>
-                  {passes ? "Swapped" : "Blocked"}
+                  {passes ? story.swapped : story.blocked}
                 </span>
               </div>
               {passes ? (
                 <dl className="story-amounts">
                   <div>
-                    <dt>Sold</dt>
+                    <dt>{story.sold}</dt>
                     <dd>2 XLM</dd>
                   </div>
                   <div>
-                    <dt>Got</dt>
+                    <dt>{story.got}</dt>
                     <dd>905 AQUA</dd>
                   </div>
                 </dl>
               ) : (
-                <p className="story-stop">Nothing moved</p>
+                <p className="story-stop">{story.nothingMoved}</p>
               )}
-              <p>
-                {passes
-                  ? "From your vault, straight to your wallet."
-                  : "8 XLM is over your 3 XLM limit."}
-              </p>
+              <p>{passes ? story.delivered : story.overLimit}</p>
             </div>
           </div>
         </div>
 
         <div className="story-foot">
-          <span className="sticker sticker-bottom">The bot can’t withdraw</span>
+          <span className="sticker sticker-bottom">{story.cantWithdraw}</span>
           <button
             type="button"
             className="round-button"
-            aria-label={playing ? "Pause the example" : "Play the example"}
+            aria-label={playing ? story.pause : story.play}
             onClick={() => {
               setPlaying(!playing);
             }}
@@ -117,13 +118,13 @@ export function HeroStory() {
   );
 }
 
-function Check({ ok, children }: { ok: boolean; children: string }) {
-  // Only the first rule fails in the blocked scene; the rest are never reached.
-  const failed = !ok && children.startsWith("Max");
-  const skipped = !ok && !failed;
+/** The first rule that fails ends the check, so the ones after it are skipped. */
+function Check({ state, children }: { state: "passed" | "failed" | "skipped"; children: string }) {
   return (
-    <li className={failed ? "failed" : skipped ? "skipped" : ""}>
-      <span className="tick">{!skipped && <Icon name={failed ? "cross" : "check"} />}</span>
+    <li className={state}>
+      <span className="tick">
+        {state !== "skipped" && <Icon name={state === "failed" ? "cross" : "check"} />}
+      </span>
       {children}
     </li>
   );

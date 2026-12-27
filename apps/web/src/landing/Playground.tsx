@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language.tsx";
 import { useState, type CSSProperties } from "react";
 import { BOT_HANDLE } from "../bot.ts";
 import { Mascot, type Mood } from "../ui/Mascot.tsx";
@@ -16,9 +17,11 @@ const PILLS: Record<PracticeResult["verdict"], string> = {
 };
 
 export function Playground() {
+  const t = useLanguage().t.practice;
+
   const [limit, setLimit] = useState(3);
   const [post, setPost] = useState(`@${BOT_HANDLE} swap 2 XLM to AQUA`);
-  const result = practice(post, limit);
+  const result = practice(post, limit, t);
   const amount = Number(/\d+(\.\d+)?/.exec(post)?.[0] ?? 1);
   const position = (value: number) =>
     `${String(((Math.min(Math.max(value, 1), MAX) - 1) / (MAX - 1)) * 100)}%`;
@@ -27,7 +30,7 @@ export function Playground() {
     <div className="playground">
       <div className="playground-controls">
         <label className="field">
-          <span>Write your post</span>
+          <span>{t.write}</span>
           <input
             type="text"
             value={post}
@@ -41,7 +44,7 @@ export function Playground() {
         </label>
         <label className="slider">
           <span>
-            Swap size <output>{amount} XLM</output>
+            {t.size} <output>{amount} XLM</output>
           </span>
           <input
             type="range"
@@ -55,12 +58,12 @@ export function Playground() {
             }}
           />
           <span className="slider-mark" aria-hidden="true">
-            <span style={{ left: position(limit) }}>Your limit</span>
+            <span style={{ left: position(limit) }}>{t.mark}</span>
           </span>
         </label>
         <label className="slider">
           <span>
-            Your max per swap <output>{limit} XLM</output>
+            {t.limit} <output>{limit} XLM</output>
           </span>
           <input
             type="range"
