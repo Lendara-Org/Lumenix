@@ -158,7 +158,7 @@ export const en = {
     done: "Done",
     next: "Next",
     after: "After step 5, link your X in the dashboard.",
-    note: "Test network: no real money, not audited. You sign every step in your own wallet, and Peep never sees your secret key.",
+    note: "You sign every step in your own wallet, and Peep never sees your secret key.",
     connectBody:
       "Peep works with Varial, the Stellar wallet that used to be called Freighter. Set it to Testnet first.",
     connect: "Connect Varial",
@@ -268,7 +268,7 @@ export const en = {
     placeholder: "Your post appears here",
     copy: "Copy post",
     soon: "X bot: invite-only test",
-    note: "Nothing moves until you publish. The X bot is invite-only for now.",
+    note: "Nothing moves until you publish.",
     linkFirst: "Link your X to post",
     postOnX: "Post on X",
   },

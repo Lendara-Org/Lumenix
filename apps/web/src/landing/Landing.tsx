@@ -152,7 +152,6 @@ export function Landing() {
             <Link href="/app" className="button">
               {hero.setup}
             </Link>
-            <p className="closing-computer">{hero.computer}</p>
           </div>
         </section>
       </main>

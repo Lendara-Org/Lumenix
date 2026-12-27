@@ -155,7 +155,7 @@ export const es: Messages = {
     done: "Listo",
     next: "Después",
     after: "Después del paso 5, vincula tu X en el panel.",
-    note: "Red de pruebas: sin dinero real y sin auditar. Firmas cada paso en tu propia billetera, y Peep nunca ve tu clave secreta.",
+    note: "Firmas cada paso en tu propia billetera, y Peep nunca ve tu clave secreta.",
     connectBody:
       "Peep funciona con Varial, la billetera de Stellar que antes se llamaba Freighter. Primero ponla en Testnet.",
     connect: "Conectar Varial",
@@ -270,7 +270,7 @@ export const es: Messages = {
     placeholder: "Tu post aparece aquí",
     copy: "Copiar post",
     soon: "Bot de X: prueba por invitación",
-    note: "Nada se mueve hasta que publiques. El bot de X es por invitación por ahora.",
+    note: "Nada se mueve hasta que publiques.",
     linkFirst: "Vincula tu X para publicar",
     postOnX: "Publicar en X",
   },
