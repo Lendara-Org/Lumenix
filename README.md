@@ -18,13 +18,13 @@ the bought tokens go to the owner's wallet. Only the owner can withdraw, change 
   (called Freighter until October 2026), creates the vault, sets its rules, moves funds, turns the
   bot off and lists what happened on chain.
   Everything is in English and Spanish; commands are always in English.
-- **X account link:** the owner signs a message with the wallet and gives permission on X. Tested
-  with a simulated X; the real X app is not configured yet.
+- **X account link:** the owner signs a message with the wallet and gives permission on X.
+- **X bot:** reads its mentions, runs the commands of linked accounts and replies with the result.
+  Both were tested against a simulated X only, and the bot is off unless `X_BOT_LIVE=true`.
 - **Order worker:** reads a command, quotes it, asks the vault to swap and verifies the result on the
   network.
 
-**Simulated for now:** the X posts. The bot does not read X yet, so commands reach the worker
-through `pnpm demo:swap`. The practice mode of the landing page uses the bot's parser with a sample
+**Simulated for now:** with the bot off, `pnpm demo:swap` plays the part of an X post. The practice mode of the landing page uses the bot's parser with a sample
 price, and says that nothing real moves.
 
 ## How to run
@@ -45,7 +45,8 @@ it everything works except setting the rules, because there is no bot to give pe
 
 To link X accounts, create an X app with OAuth 2.0 (confidential client), add the callback
 `http://127.0.0.1:5173/api/auth/x/callback` and set `X_OAUTH_CLIENT_ID` and `X_OAUTH_CLIENT_SECRET`
-in `.env`.
+in `.env`. To run the bot, also set `X_BOT_HANDLE`, `X_BOT_REFRESH_TOKEN` and `X_BOT_LIVE=true`. It
+replies in public and spends X credits; `X_DAILY_MENTIONS` limits how much.
 
 ## Try a swap on testnet
 
