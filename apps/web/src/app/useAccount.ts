@@ -7,6 +7,7 @@ import {
   type WalletState,
 } from "@peep/stellar";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LinkProblem, linkResult } from "./link.ts";
 import type { Bot, Services } from "./services.ts";
 import { ONE } from "./text.ts";
 
@@ -18,6 +19,8 @@ export interface Account {
   vaultXlm: bigint;
   activity: ActivityEvent[];
   bot: Bot | null;
+  /** The X account that may give orders, known after signing in on this browser. */
+  xHandle: string | null;
   /** AQUA for 1 XLM right now. Null when the pool does not answer. */
   price: bigint | null;
   /** Unix seconds of this reading. */
@@ -36,10 +39,11 @@ export type AccountStatus = "restoring" | "disconnected" | "ready";
 async function readAccount(services: Services, address: string): Promise<Account> {
   const { stellar } = services;
   const vaultId = vaultAddress(address);
-  const [wallet, vault, bot, price] = await Promise.all([
+  const [wallet, vault, bot, session, price] = await Promise.all([
     stellar.wallet(address),
     stellar.findVault(address),
     services.bot(),
+    services.x.session(),
     stellar.quote(ONE).catch(() => null),
   ]);
   const [vaultXlm, activity] = vault
@@ -50,15 +54,19 @@ async function readAccount(services: Services, address: string): Promise<Account
       ])
     : [0n, []];
   const readAt = Math.floor(Date.now() / 1000);
-  return { address, wallet, vaultId, vault, vaultXlm, activity, bot, price, readAt };
+  const xHandle = session?.wallet === address ? session.xHandle : null;
+  return { address, wallet, vaultId, vault, vaultXlm, activity, bot, xHandle, price, readAt };
 }
 
-/** Everything comes from the network. This page stores nothing about the user. */
+/** The vault comes from the network. Only the link with X comes from the API. */
 export function useAccount(services: Services) {
   const [status, setStatus] = useState<AccountStatus>("restoring");
   const [account, setAccount] = useState<Account | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(() => {
+    const result = linkResult(window.location.search);
+    return result && { error: new LinkProblem(result) };
+  });
   const [lastHash, setLastHash] = useState<string | null>(null);
   const busy = useRef(false);
 
@@ -85,6 +93,13 @@ export function useAccount(services: Services) {
     } finally {
       busy.current = false;
       setStage(null);
+    }
+  }, []);
+
+  // The result was read above; reloading must not repeat it.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("x")) {
+      window.history.replaceState(null, "", window.location.pathname);
     }
   }, []);
 
@@ -143,6 +158,27 @@ export function useAccount(services: Services) {
       await load(address);
     });
 
+  const linkX = (address: string) =>
+    attempt(async () => {
+      let session = await services.x.session();
+      if (session?.wallet !== address) {
+        setStage("signing");
+        await services.x.signIn(address, (message) =>
+          services.wallet.signMessage(message, address),
+        );
+        session = await services.x.session();
+      }
+      // It may have been linked before, from another browser.
+      if (session?.xHandle) await load(address);
+      else services.visit(await services.x.start());
+    });
+
+  const unlinkX = (address: string) =>
+    attempt(async () => {
+      await services.x.unlink();
+      await load(address);
+    });
+
   return {
     status,
     account,
@@ -152,6 +188,8 @@ export function useAccount(services: Services) {
     connect,
     fund,
     run,
+    linkX,
+    unlinkX,
     clearProblem: () => {
       setProblem(null);
     },

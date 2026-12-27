@@ -9,6 +9,7 @@ vi.mock("@stellar/varial-sdk", () => ({
   isAllowed: vi.fn(),
   isConnected: vi.fn(),
   requestAccess: vi.fn(),
+  signMessage: vi.fn(),
   signTransaction: vi.fn(),
 }));
 
@@ -35,6 +36,16 @@ describe("varial", () => {
       networkPassphrase: TESTNET.passphrase,
       address: "GABC",
     });
+  });
+
+  it("signs a message, and refuses what it cannot read", async () => {
+    const answer = { signerAddress: "GABC" };
+    vi.mocked(sdk.signMessage).mockResolvedValueOnce({ ...answer, signedMessage: "c2ln" });
+    await expect(varial.signMessage("code", "GABC")).resolves.toBe("c2ln");
+    vi.mocked(sdk.signMessage).mockResolvedValueOnce({ ...answer, signedMessage: null });
+    await expect(varial.signMessage("code", "GABC")).rejects.toMatchObject({ kind: "failed" });
+    vi.mocked(sdk.getNetwork).mockResolvedValue({ network: "PUBLIC", networkPassphrase: "main" });
+    await expect(varial.signMessage("code", "GABC")).rejects.toMatchObject({ kind: "network" });
   });
 
   it("explains a missing wallet", async () => {

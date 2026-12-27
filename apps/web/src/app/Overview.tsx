@@ -10,6 +10,7 @@ import { ActionButton, AmountForm, RulesForm } from "./forms.tsx";
 import { PostComposer } from "./PostComposer.tsx";
 import type { Services } from "./services.ts";
 import { shortAddress, show, timeLeft, transactionUrl } from "./text.ts";
+import { XAccount } from "./XAccount.tsx";
 import type { Account, Stage } from "./useAccount.ts";
 
 type Panel = "deposit" | "withdraw" | "rules" | "revoke";
@@ -22,6 +23,8 @@ interface OverviewProps {
   quote: Services["stellar"]["quote"];
   /** Resolves to true when the network confirmed it. */
   onAction: (action: OwnerAction) => Promise<boolean>;
+  onLinkX: () => void;
+  onUnlinkX: () => void;
   onClearProblem: () => void;
 }
 
@@ -168,6 +171,12 @@ export function Overview(props: OverviewProps) {
           </div>
 
           <div>
+            <XAccount
+              account={account}
+              stage={stage}
+              onLink={props.onLinkX}
+              onUnlink={props.onUnlinkX}
+            />
             <PostComposer account={account} vault={vault} state={state} quote={props.quote} />
             <Activity events={account.activity} />
           </div>

@@ -1,7 +1,8 @@
 # Architecture
 
 This is the target design. Today the vault contract, the dashboard and the order worker run on
-testnet. The X connection is pending, so the worker is fed by simulated X posts.
+testnet. Owners can link their X account, but the bot does not read X yet, so the worker is fed by
+simulated X posts.
 
 ```mermaid
 flowchart LR
@@ -34,14 +35,29 @@ flowchart LR
 
 ## Dashboard
 
-- It talks to Stellar RPC directly. The API only tells it the bot's handle and public account.
+- It talks to Stellar RPC directly. The API only tells it about the bot and the linked X account.
 - Each action is built and simulated in the browser, signed in the wallet and shown as done only when
   the network confirms it. The page never sees a secret key.
 - There is one vault per wallet, at an address derived from the wallet. The owner finds it from any
-  device, and nothing about the user is stored.
+  device.
 - The setup step is worked out from the state on the network, so it can be left and resumed.
 - The activity comes from the contract's events, which the RPC keeps for about seven days.
 - It says in advance what the vault would answer to a swap, but only the vault decides.
+
+## Linking an X account
+
+1. The API sends a message with the site, the wallet, a one-time code and an expiry. The wallet signs
+   it as a message, which can never be a transaction. A valid signature opens a session.
+2. X identifies the visitor with OAuth 2.0 and PKCE. Only the session that started the login can
+   finish it, once, within ten minutes.
+3. The API reads the account's id and handle, revokes the token and stores no X credential. The
+   permission asked for cannot post.
+
+- An X account gives orders to one vault. A second wallet is refused until the first one unlinks it.
+- Orders are matched by X's numeric id, because a handle can change owner.
+- Posts older than the link never run, and linking a different account starts that date again.
+- The session is a cookie that scripts cannot read, stored hashed, valid for seven days. Requests
+  that change something must come from the web app's own address.
 
 ## Life of an order
 

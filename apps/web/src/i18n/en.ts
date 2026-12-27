@@ -1,5 +1,6 @@
 import type { InvalidReason } from "@peep/shared";
 import type { BotState } from "../app/checks.ts";
+import type { LinkProblemKind } from "../app/link.ts";
 import type { Stage } from "../app/useAccount.ts";
 import type { WalletProblemKind } from "../app/wallet.ts";
 
@@ -264,6 +265,16 @@ export const en = {
     copy: "Copy post",
     soon: "Posting from X: coming soon",
   },
+  x: {
+    title: "Your X account",
+    body: "Tell Peep which account is yours, so only your posts can ask for a swap.",
+    link: "Link my X",
+    note: "First you sign a message, which moves no funds. Then X asks for your permission. Peep can’t post for you.",
+    unavailable: "Linking X: coming soon",
+    linked: (handle: string) => `Linked to @${handle}`,
+    linkedBody: "Only posts from this account can use your vault, inside your rules.",
+    unlink: "Unlink",
+  },
   activity: {
     title: "Activity",
     empty: "Nothing in the last seven days.",
@@ -288,6 +299,11 @@ export const en = {
       declined: "You canceled it in your wallet. Nothing moved.",
       failed: "Your wallet did not answer. Unlock it and try again.",
     } satisfies Record<WalletProblemKind, string>,
+    link: {
+      taken: "Another wallet already uses that X account. Unlink it there first.",
+      declined: "You did not give permission on X. Nothing was linked.",
+      failed: "We could not link your X account. Try again.",
+    } satisfies Record<LinkProblemKind, string>,
     submission: {
       rejected: "The network rejected the transaction. Nothing moved.",
       busy: "The network is busy. Try again in a moment.",

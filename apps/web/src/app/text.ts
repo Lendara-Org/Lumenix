@@ -2,6 +2,7 @@ import { formatAmount } from "@peep/shared";
 import { ContractRefusal, SubmissionProblem, UnconfirmedTransaction } from "@peep/stellar";
 import type { Messages } from "../i18n/en.ts";
 import { FaucetProblem } from "./services.ts";
+import { LinkProblem } from "./link.ts";
 import { WalletProblem } from "./wallet.ts";
 
 /** XLM and AQUA both have 7. */
@@ -37,6 +38,7 @@ export function explain(error: unknown, { errors }: Messages): string {
   if (error instanceof WalletProblem) return errors.wallet[error.kind];
   if (error instanceof SubmissionProblem) return errors.submission[error.kind];
   if (error instanceof UnconfirmedTransaction) return errors.unconfirmed;
+  if (error instanceof LinkProblem) return errors.link[error.kind];
   if (error instanceof FaucetProblem) return errors.faucet;
   if (error instanceof ContractRefusal) {
     switch (error.code) {
