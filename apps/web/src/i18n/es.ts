@@ -129,7 +129,7 @@ export const es: Messages = {
       { q: "¿Quién puede ver mis posts?", a: "Cualquiera en X. Tu orden es un post público." },
       {
         q: "¿Puedo usarlo hoy?",
-        a: "Puedes crear tu bóveda, poner tus reglas y mover tokens de prueba. Publicar desde X es lo siguiente.",
+        a: "Puedes crear tu bóveda, poner tus reglas y mover tokens de prueba. Publicar desde X está en prueba privada, solo para cuentas invitadas.",
       },
     ],
   },
@@ -306,6 +306,8 @@ export const es: Messages = {
     link: {
       taken: "Otra billetera ya usa esa cuenta de X. Primero desvincúlala allí.",
       declined: "No diste permiso en X. No se vinculó nada.",
+      not_allowed:
+        "Peep está en una prueba privada, y esa cuenta de X todavía no está en la lista.",
       failed: "No pudimos vincular tu cuenta de X. Inténtalo de nuevo.",
     },
     submission: {

@@ -136,7 +136,7 @@ export const en = {
       { q: "Who can see my posts?", a: "Anyone on X. Your command is a public post." },
       {
         q: "Can I use it today?",
-        a: "You can create your vault, set your rules and move test tokens. Posting from X comes next.",
+        a: "You can create your vault, set your rules and move test tokens. Posting from X is in a private test, only for invited accounts.",
       },
     ],
   },
@@ -304,6 +304,7 @@ export const en = {
     link: {
       taken: "Another wallet already uses that X account. Unlink it there first.",
       declined: "You did not give permission on X. Nothing was linked.",
+      not_allowed: "Peep is in a private test, and that X account is not on the list yet.",
       failed: "We could not link your X account. Try again.",
     } satisfies Record<LinkProblemKind, string>,
     submission: {

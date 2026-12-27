@@ -25,10 +25,16 @@ export interface AuthDeps {
   x: XIdentity | null;
   /** Origin of the web app, such as https://example.com. */
   appUrl: string;
+  /** The only X accounts that can be linked. */
+  allowedHandles: readonly string[];
 }
 
 /** Links a wallet, proven with a signature, to an X account, proven by X. */
-export function registerAuth(app: FastifyInstance, { auth, accounts, x, appUrl }: AuthDeps): void {
+export function registerAuth(
+  app: FastifyInstance,
+  { auth, accounts, x, appUrl, allowedHandles }: AuthDeps,
+): void {
+  const allowed = new Set(allowedHandles.map((handle) => handle.toLowerCase()));
   // Another site cannot act with the visitor's cookie.
   const sameSite = (request: FastifyRequest, reply: FastifyReply, done: () => void) => {
     if (request.headers.origin === appUrl) done();
@@ -87,6 +93,7 @@ export function registerAuth(app: FastifyInstance, { auth, accounts, x, appUrl }
     if (!code) return back(error === "access_denied" ? "declined" : "failed");
     try {
       const user = await x.identify(code, verifier);
+      if (!allowed.has(user.handle.toLowerCase())) return await back("not_allowed");
       const { wallet } = session;
       accounts.linkVault(wallet, user.id, vaultAddress(wallet), user.handle);
       return await back("linked");

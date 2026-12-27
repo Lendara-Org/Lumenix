@@ -41,9 +41,17 @@ const schema = z
     X_BOT_LIVE: z.stringbool().default(false),
     /** Starts the session of the bot's account. It works once; the next ones are stored. */
     X_BOT_REFRESH_TOKEN: z.string().optional(),
+    /** Accounts that may link and give orders, by commas. Empty: nobody. It protects the X credits. */
+    X_ALLOWED_HANDLES: z
+      .string()
+      .default("")
+      .transform((list) => list.split(",").map((name) => name.trim().replace(/^@/, "")))
+      .transform((names) => names.filter(Boolean))
+      // X limits the length of the search that names them all.
+      .pipe(z.array(z.string().regex(/^\w{1,15}$/)).max(15)),
     X_POLL_SECONDS: z.coerce.number().int().min(5).max(300).default(15),
     /** Mentions read in 24 hours. X charges for each one and for each reply. */
-    X_DAILY_MENTIONS: z.coerce.number().int().min(5).max(10_000).default(100),
+    X_DAILY_MENTIONS: z.coerce.number().int().min(10).max(10_000).default(100),
   })
   .refine((env) => !env.X_OAUTH_CLIENT_ID === !env.X_OAUTH_CLIENT_SECRET, {
     error: "Set both or neither",
@@ -52,9 +60,13 @@ const schema = z
   .refine(
     (env) =>
       !env.X_BOT_LIVE ||
-      (env.X_OAUTH_CLIENT_ID && env.X_BOT_REFRESH_TOKEN && env.OPERATOR_SECRET_KEY),
+      (env.X_OAUTH_CLIENT_ID &&
+        env.X_BOT_REFRESH_TOKEN &&
+        env.OPERATOR_SECRET_KEY &&
+        env.X_ALLOWED_HANDLES.length > 0),
     {
-      error: "Needs X_OAUTH_CLIENT_ID, X_BOT_REFRESH_TOKEN and OPERATOR_SECRET_KEY",
+      error:
+        "Needs X_OAUTH_CLIENT_ID, X_BOT_REFRESH_TOKEN, X_ALLOWED_HANDLES and OPERATOR_SECRET_KEY",
       path: ["X_BOT_LIVE"],
     },
   );

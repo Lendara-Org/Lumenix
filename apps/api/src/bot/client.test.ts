@@ -57,6 +57,21 @@ it("does not reveal the token when X refuses it", async () => {
   await expect(tokens().access()).rejects.toThrow("X refused the bot's token: 400");
 });
 
+const FROM = { handle: "peep", authors: ["ana_dev", "bea"] };
+
+it("asks X only for posts by the allowed accounts, and for none without a list", async () => {
+  answers(Response.json({ meta: {} }));
+  await client().mentions({ ...FROM, after: { id: "5" }, limit: 10 });
+  const url = new URL(calls().at(-1) ?? "");
+  expect(url.pathname).toBe("/2/tweets/search/recent");
+  expect(url.searchParams.get("query")).toBe("@peep (from:ana_dev OR from:bea) -is:retweet");
+
+  api.mockClear();
+  const none = { ...FROM, authors: [], after: { id: "5" }, limit: 10 };
+  await expect(client().mentions(none)).resolves.toEqual([]);
+  expect(api).not.toHaveBeenCalled();
+});
+
 it("reads every page, oldest first", async () => {
   const at = "2026-12-27T19:00:00.000Z";
   const raw = (id: string) => ({ id, text: "hi", author_id: "7", created_at: at });
@@ -67,7 +82,7 @@ it("reads every page, oldest first", async () => {
     }),
     Response.json({ data: [raw("10")], meta: {} }),
   );
-  const posts = await client().mentions("1", { after: { time: NOW }, limit: 50 });
+  const posts = await client().mentions({ ...FROM, after: { time: NOW }, limit: 50 });
   expect(posts.map(({ id, originalId }) => [id, originalId])).toEqual([
     ["10", "10"],
     ["12", "12"],
@@ -82,7 +97,7 @@ it("reads every page, oldest first", async () => {
 
 it("reads nothing from an empty answer", async () => {
   answers(Response.json({ meta: { result_count: 0 } }));
-  await expect(client().mentions("1", { after: { id: "5" }, limit: 5 })).resolves.toEqual([]);
+  await expect(client().mentions({ ...FROM, after: { id: "5" }, limit: 10 })).resolves.toEqual([]);
   expect(calls().at(-1)).toContain("since_id=5");
 });
 

@@ -7,7 +7,7 @@ const challengeSchema = z.object({ nonce: z.string(), message: z.string() });
 const startSchema = z.object({ url: z.url({ protocol: /^https$/, hostname: /^x\.com$/ }) });
 
 export type Session = NonNullable<z.infer<typeof sessionSchema>["session"]>;
-export type LinkProblemKind = "taken" | "declined" | "failed";
+export type LinkProblemKind = "taken" | "declined" | "not_allowed" | "failed";
 
 /** The X account was not linked. The page turns the kind into words. */
 export class LinkProblem extends Error {
@@ -64,5 +64,6 @@ export const liveLink: XLink = {
 export function linkResult(search: string): LinkProblemKind | null {
   const result = new URLSearchParams(search).get("x");
   if (result === null || result === "linked") return null;
-  return result === "taken" || result === "declined" ? result : "failed";
+  if (result === "taken" || result === "declined" || result === "not_allowed") return result;
+  return "failed";
 }

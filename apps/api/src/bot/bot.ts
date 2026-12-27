@@ -12,10 +12,12 @@ const BACKOFF_SECONDS = 60;
 
 export interface BotOptions {
   handle: string;
+  /** The only accounts whose posts are read. */
+  authors: readonly string[];
   pollSeconds: number;
   /** A post older than this is never read or run. */
   orderTtlSeconds: number;
-  /** Mentions read in 24 hours. It limits what strangers can make the bot spend. */
+  /** Mentions read in 24 hours. It limits what the bot can spend. */
   dailyMentions: number;
   /** Unix seconds. */
   now: () => number;
@@ -33,7 +35,7 @@ interface BotDeps {
 export class Bot {
   readonly #deps: BotDeps;
   readonly #options: BotOptions;
-  #userId: string | null = null;
+  #checked = false;
   #readAt = 0;
   #replyAt = 0;
 
@@ -82,30 +84,29 @@ export class Bot {
     const limit = dailyMentions - mentions.readToday();
     if (limit < MIN_PAGE) return;
 
-    this.#userId ??= await this.#identify();
+    await this.#checkAccount();
     const oldest = now() - orderTtlSeconds;
     const latest = mentions.latest();
     const after = latest && latest.postedAt > oldest ? { id: latest.id } : { time: oldest };
-    for (const post of await x.mentions(this.#userId, { after, limit })) {
+    const { handle, authors } = this.#options;
+    for (const post of await x.mentions({ handle, authors, after, limit })) {
       // An edited post comes back with a new id, but it is still one order.
       if (!mentions.has(post.originalId)) await this.#handle(post);
     }
   }
 
-  async #identify(): Promise<string> {
-    const { id, handle } = await this.#deps.x.me();
+  /** The replies must come from the right account. */
+  async #checkAccount(): Promise<void> {
+    if (this.#checked) return;
+    const { handle } = await this.#deps.x.me();
     if (handle.toLowerCase() !== this.#options.handle.toLowerCase()) {
       throw new Error(`X_BOT_HANDLE is not the account of the bot, which is ${handle}`);
     }
-    return id;
+    this.#checked = true;
   }
 
   async #handle(post: Post): Promise<void> {
     const { mentions, orders, quote } = this.#deps;
-    if (post.authorId === this.#userId) {
-      mentions.add(post, null);
-      return;
-    }
     const { originalId: sourceId, authorId, text, postedAt } = post;
     let outcome: MentionOutcome;
     try {
