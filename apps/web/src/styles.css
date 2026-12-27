@@ -673,7 +673,7 @@ h1 span {
 /* Playground */
 .limits {
   border-top: 1px solid var(--line);
-  background: linear-gradient(#fff, #fdf3fa 45%, #eaf6f9);
+  background: #fff;
 }
 .limits .wrap {
   display: grid;
@@ -686,42 +686,47 @@ h1 span {
 }
 .playground {
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
+  gap: 28px;
   width: 100%;
   margin-block: 26px 14px;
+  padding: clamp(22px, 4vw, 40px);
   border-radius: 32px;
   background: #fff;
   box-shadow: var(--shadow);
   text-align: left;
-  overflow: hidden;
 }
 .playground-controls {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 28px;
-  padding: clamp(22px, 4vw, 40px);
+}
+.playground-controls .field {
+  grid-column: 1 / -1;
 }
 .playground-result {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 8px;
-  padding: 28px;
-  background: var(--pale-sky);
-  text-align: center;
+  display: flex;
+  align-items: center;
+  min-height: 92px;
+  padding: 18px 22px;
+  border-radius: 20px;
+  background: var(--cream);
   transition: background 0.3s;
-}
-.playground-result.pass {
-  background: var(--lemon);
 }
 .playground-result.blocked {
   background: #ffe4e0;
 }
-.playground-result .mascot {
-  width: 150px;
+.playground-status {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
 }
-.playground-result p {
-  min-height: 4.5em;
-  margin-top: 10px;
+.playground-status p {
+  flex: 1 1 16em;
+  font-weight: 700;
 }
 .field {
   display: grid;
@@ -836,15 +841,17 @@ input[type="range"]::-moz-range-thumb {
   gap: 2px;
   padding: 24px 16px;
   border-radius: 24px;
-  background: var(--ink);
-  color: #fff;
+  background: var(--pale-lilac);
+  box-shadow: var(--shadow);
   transition:
     background 0.3s,
     color 0.3s;
 }
 .flow li:nth-child(2) {
-  background: var(--sky);
-  color: var(--ink);
+  background: var(--pale-sky);
+}
+.flow li:nth-child(3) {
+  background: var(--cream);
 }
 .flow strong {
   font-size: 20px;
@@ -855,16 +862,16 @@ input[type="range"]::-moz-range-thumb {
   top: 50%;
   right: calc(100% + 10px);
   width: 68px;
-  border-top: 3px dashed var(--ink);
+  border-top: 2px dashed rgb(8 7 6 / 28%);
 }
 .flow li + li::after {
   content: "";
   position: absolute;
   top: calc(50% - 10px);
   right: calc(100% + 34px);
-  width: 22px;
-  height: 22px;
-  border: 3px solid var(--ink);
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
   border-radius: 50%;
   background: var(--gold);
 }
@@ -981,7 +988,7 @@ details p {
 }
 .closing {
   padding-block: 72px;
-  background: var(--sky);
+  background: linear-gradient(135deg, #fbfcd6, #fce6f3 40%, #f6e2f5 68%, #dbf0f4);
   text-align: center;
 }
 .closing .wrap {
@@ -990,7 +997,11 @@ details p {
   gap: 14px;
 }
 .closing .mascot {
-  width: 170px;
+  width: 130px;
+}
+.closing-computer {
+  display: none;
+  font-size: 14px;
 }
 
 /* Dashboard */
@@ -1348,7 +1359,6 @@ dialog::backdrop {
   .step:nth-child(n) {
     grid-column: 1 / -1;
   }
-  .playground,
   .promises,
   .questions,
   .cards {
@@ -1393,8 +1403,21 @@ dialog::backdrop {
     justify-items: center;
     text-align: center;
   }
-  .hero-computer {
+  .hero-computer,
+  .closing-computer {
     display: block;
+  }
+  .closing .button {
+    width: 100%;
+  }
+  .closing .wrap {
+    justify-items: stretch;
+  }
+  .closing .mascot {
+    justify-self: center;
+  }
+  .playground-controls {
+    grid-template-columns: minmax(0, 1fr);
   }
   .hero-more,
   .hero-status {
@@ -1460,9 +1483,6 @@ dialog::backdrop {
   }
   .mascot-done .mascot-body {
     animation: wiggle 0.6s var(--out);
-  }
-  .mascot-pop {
-    animation: pop 0.45s var(--spring);
   }
   h1 span {
     animation: rise 0.7s var(--out) backwards;

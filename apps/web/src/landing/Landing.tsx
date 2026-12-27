@@ -150,8 +150,9 @@ export function Landing() {
             <h2>{t.closing.title}</h2>
             <p className="large">{t.closing.body}</p>
             <Link href="/app" className="button">
-              {t.shell.openDashboard}
+              {hero.setup}
             </Link>
+            <p className="closing-computer">{hero.computer}</p>
           </div>
         </section>
       </main>
