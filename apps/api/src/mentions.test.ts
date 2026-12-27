@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "./database.ts";
 import { handleMention, type Mention } from "./mentions.ts";
-import { OrderStore } from "./orders/store.ts";
+import { OrderStore, XAccountTaken } from "./orders/store.ts";
 import { FakeNetwork, NOW, VAULT } from "./testing.ts";
 
 const network = new FakeNetwork();
@@ -72,13 +72,34 @@ describe("linkVault", () => {
   it("refuses an X account that belongs to another wallet", () => {
     expect(() => {
       store.linkVault("GOTHER", "x-1", "COTHER");
-    }).toThrow("UNIQUE");
+    }).toThrow(XAccountTaken);
     expect(store.findAccount("x-1")?.vault).toBe(VAULT);
   });
 
   it("moves to a new vault", () => {
     store.linkVault("GOWNER", "x-1", "CNEW");
     expect(store.findAccount("x-1")?.vault).toBe("CNEW");
+  });
+});
+
+it("ignores posts made before the X account was linked", async () => {
+  let now = NOW;
+  store = new OrderStore(openDatabase(":memory:"), () => now);
+  store.linkVault("GOWNER", "x-1", VAULT);
+  now = NOW + 100;
+  store.linkVault("GOWNER", "x-1", VAULT);
+  expect(store.findAccount("x-1")?.linkedAt).toBe(NOW);
+
+  store.linkVault("GOWNER", "x-2", VAULT);
+  expect(store.findAccount("x-1")).toBeUndefined();
+  await expect(
+    mention("@peep swap 2 XLM to AQUA", { authorId: "x-2", postedAt: NOW + 50 }),
+  ).resolves.toEqual({ kind: "refused", reason: "POSTED_BEFORE_LINKING" });
+
+  store.unlinkX("GOWNER");
+  await expect(mention("@peep status", { authorId: "x-2" })).resolves.toEqual({
+    kind: "refused",
+    reason: "NOT_LINKED",
   });
 });
 

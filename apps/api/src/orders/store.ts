@@ -77,6 +77,9 @@ export interface Submission extends SignedTransaction {
   expiresAt: number;
 }
 
+/** The X account already gives orders to another wallet's vault. */
+export class XAccountTaken extends Error {}
+
 /** Every change of status goes through here, and only from the expected status. */
 export class OrderStore {
   readonly #db: DatabaseSync;
@@ -88,31 +91,55 @@ export class OrderStore {
     this.#now = now;
   }
 
-  linkVault(wallet: string, xUserId: string, vault: string): void {
+  /** Refuses an X account that another wallet already uses. */
+  linkVault(wallet: string, xUserId: string, vault: string, xHandle: string | null = null): void {
     const now = this.#now();
     this.#db.exec("BEGIN IMMEDIATE");
     try {
+      const taken = this.#db
+        .prepare("SELECT 1 FROM users WHERE x_user_id = ? AND wallet <> ?")
+        .get(xUserId, wallet);
+      if (taken) throw new XAccountTaken();
+      const known = this.#db
+        .prepare("SELECT 1 FROM users WHERE x_user_id = ? AND wallet = ?")
+        .get(xUserId, wallet);
       this.#db
         .prepare(
-          `INSERT INTO users (wallet, x_user_id, created_at) VALUES (?, ?, ?)
-           ON CONFLICT (wallet) DO UPDATE SET x_user_id = excluded.x_user_id`,
+          `INSERT INTO users (wallet, x_user_id, x_handle, created_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT (wallet) DO UPDATE
+             SET x_user_id = excluded.x_user_id, x_handle = excluded.x_handle`,
         )
-        .run(wallet, xUserId, now);
-      // Linking the same vault again keeps the date of the first time.
+        .run(wallet, xUserId, xHandle, now);
+      // The date is kept only if nothing changed, so older posts of a new
+      // account can never run.
       this.#db
         .prepare(
           `INSERT INTO vaults (user_id, contract_id, linked_at)
            SELECT id, ?, ? FROM users WHERE wallet = ?
            ON CONFLICT (user_id) DO UPDATE
              SET contract_id = excluded.contract_id, linked_at = excluded.linked_at
-             WHERE contract_id <> excluded.contract_id`,
+             WHERE contract_id <> excluded.contract_id OR ? = 0`,
         )
-        .run(vault, now, wallet);
+        .run(vault, now, wallet, known ? 1 : 0);
       this.#db.exec("COMMIT");
     } catch (error) {
       this.#db.exec("ROLLBACK");
       throw error;
     }
+  }
+
+  /** The bot stops obeying the X account. The vault and past orders stay. */
+  unlinkX(wallet: string): void {
+    this.#db
+      .prepare("UPDATE users SET x_user_id = NULL, x_handle = NULL WHERE wallet = ?")
+      .run(wallet);
+  }
+
+  xUserOf(wallet: string): string | undefined {
+    const row = this.#db
+      .prepare("SELECT x_user_id FROM users WHERE wallet = ? AND x_user_id IS NOT NULL")
+      .get(wallet);
+    return row && z.object({ x_user_id: z.string() }).parse(row).x_user_id;
   }
 
   findAccount(xUserId: string): LinkedAccount | undefined {

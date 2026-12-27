@@ -54,6 +54,29 @@ const MIGRATIONS = [
   -- even with two workers running.
   CREATE UNIQUE INDEX one_order_in_flight ON orders (status) WHERE status = 'submitting';
   `,
+  `
+  ALTER TABLE users ADD COLUMN x_handle TEXT;
+
+  CREATE TABLE challenges (
+    nonce_hash TEXT PRIMARY KEY,
+    wallet TEXT NOT NULL,
+    message TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    wallet TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE x_logins (
+    session_hash TEXT PRIMARY KEY REFERENCES sessions (token_hash) ON DELETE CASCADE,
+    state_hash TEXT NOT NULL,
+    verifier TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+  `,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

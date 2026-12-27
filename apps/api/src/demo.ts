@@ -33,8 +33,9 @@ const store = new OrderStore(db, now);
 
 print("DEMO MODE: X event simulated. Swaps are real, on testnet.");
 const { owner } = await gateway.readVault(vault);
-const authorId = `demo:${owner}`;
-store.linkVault(owner, authorId, vault);
+// A wallet that already linked its real X account keeps it.
+const authorId = store.xUserOf(owner) ?? `demo:${owner}`;
+if (authorId.startsWith("demo:")) store.linkVault(owner, authorId, vault);
 
 const outcome = await handleMention(
   { source: "demo", sourceId: randomUUID(), authorId, text, postedAt: now() },

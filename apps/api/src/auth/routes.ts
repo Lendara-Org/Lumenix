@@ -1,0 +1,119 @@
+import { vaultAddress } from "@peep/stellar";
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { XAccountTaken, type OrderStore } from "../orders/store.ts";
+import { newSecret, SESSION_SECONDS, type AuthStore } from "./store.ts";
+import type { XIdentity } from "./x.ts";
+
+const COOKIE = "peep_session";
+
+const challengeBody = z.object({
+  address: z.string().refine((address) => StrKey.isValidEd25519PublicKey(address)),
+});
+const verifyBody = z.object({ nonce: z.string().max(100), signature: z.base64().max(100) });
+const callbackQuery = z.object({
+  state: z.string().max(500),
+  code: z.string().max(2_000).optional(),
+  error: z.string().optional(),
+});
+
+export interface AuthDeps {
+  auth: AuthStore;
+  accounts: Pick<OrderStore, "linkVault" | "unlinkX">;
+  /** Null when the server has no X app. */
+  x: XIdentity | null;
+  /** Origin of the web app, such as https://example.com. */
+  appUrl: string;
+}
+
+/** Links a wallet, proven with a signature, to an X account, proven by X. */
+export function registerAuth(app: FastifyInstance, { auth, accounts, x, appUrl }: AuthDeps): void {
+  // Another site cannot act with the visitor's cookie.
+  const sameSite = (request: FastifyRequest, reply: FastifyReply, done: () => void) => {
+    if (request.headers.origin === appUrl) done();
+    else void reply.code(403).send({ error: "FORBIDDEN" });
+  };
+  const fail = (reply: FastifyReply, status: number, error: string) =>
+    reply.code(status).send({ error });
+
+  app.post("/auth/challenge", { preHandler: sameSite }, (request, reply) => {
+    const body = challengeBody.safeParse(request.body);
+    if (!body.success) return fail(reply, 400, "BAD_REQUEST");
+    return auth.createChallenge(body.data.address, appUrl);
+  });
+
+  app.post("/auth/verify", { preHandler: sameSite }, (request, reply) => {
+    const body = verifyBody.safeParse(request.body);
+    if (!body.success) return fail(reply, 400, "BAD_REQUEST");
+    const challenge = auth.takeChallenge(body.data.nonce);
+    if (!challenge || !signed(challenge, body.data.signature)) {
+      return fail(reply, 401, "BAD_SIGNATURE");
+    }
+    const secure = appUrl.startsWith("https:") ? "; Secure" : "";
+    // Lax, because the visitor comes back from X through a link.
+    void reply.header(
+      "Set-Cookie",
+      `${COOKIE}=${auth.createSession(challenge.wallet)}; Path=/; HttpOnly; SameSite=Lax; ` +
+        `Max-Age=${String(SESSION_SECONDS)}${secure}`,
+    );
+    return { ok: true };
+  });
+
+  app.get("/me", (request) => {
+    const session = auth.findSession(sessionToken(request));
+    return { session: session ?? null };
+  });
+
+  app.post("/auth/x/start", { preHandler: sameSite }, (request, reply) => {
+    const token = sessionToken(request);
+    if (!auth.findSession(token)) return fail(reply, 401, "NO_SESSION");
+    if (!x) return fail(reply, 503, "X_NOT_CONFIGURED");
+    const state = newSecret();
+    const verifier = newSecret();
+    auth.startXLogin(token, state, verifier);
+    return { url: x.authorizeUrl(state, verifier) };
+  });
+
+  app.get("/auth/x/callback", async (request, reply) => {
+    const back = (result: string) => reply.redirect(`${appUrl}/app?x=${result}`);
+    const token = sessionToken(request);
+    const session = auth.findSession(token);
+    const query = callbackQuery.safeParse(request.query);
+    if (!x || !session || !query.success) return back("failed");
+    const { state, code, error } = query.data;
+    const verifier = auth.takeXLogin(token, state);
+    if (!verifier) return back("failed");
+    if (!code) return back(error === "access_denied" ? "declined" : "failed");
+    try {
+      const user = await x.identify(code, verifier);
+      const { wallet } = session;
+      accounts.linkVault(wallet, user.id, vaultAddress(wallet), user.handle);
+      return await back("linked");
+    } catch (error) {
+      if (error instanceof XAccountTaken) return back("taken");
+      request.log.error({ err: error }, "Could not link the X account");
+      return back("failed");
+    }
+  });
+
+  app.post("/auth/x/unlink", { preHandler: sameSite }, (request, reply) => {
+    const session = auth.findSession(sessionToken(request));
+    if (!session) return fail(reply, 401, "NO_SESSION");
+    accounts.unlinkX(session.wallet);
+    return { ok: true };
+  });
+}
+
+function signed({ wallet, message }: { wallet: string; message: string }, signature: string) {
+  try {
+    return Keypair.fromPublicKey(wallet).verifyMessage(message, Buffer.from(signature, "base64"));
+  } catch {
+    return false;
+  }
+}
+
+function sessionToken(request: FastifyRequest): string {
+  const cookies = (request.headers.cookie ?? "").split(/;\s*/);
+  return cookies.find((cookie) => cookie.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) ?? "";
+}

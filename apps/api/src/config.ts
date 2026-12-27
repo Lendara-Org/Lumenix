@@ -5,30 +5,43 @@ import { z } from "zod";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 
-const schema = z.object({
-  // Mainnet is out of scope: any other value stops the server at startup.
-  NETWORK: z.literal("testnet").default("testnet"),
-  STELLAR_RPC_URL: z.url({ protocol: /^https?$/ }).default(TESTNET.rpcUrl),
-  PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
-  /** Relative paths start at the repository root. */
-  DATABASE_PATH: z
-    .string()
-    .min(1)
-    .default("data/peep.db")
-    .transform((path) => resolve(REPO_ROOT, path)),
-  X_BOT_HANDLE: z
-    .string()
-    .regex(/^\w{1,15}$/)
-    .default("peep"),
-  /** The bot's own testnet account. Without it no swap is executed. */
-  OPERATOR_SECRET_KEY: z
-    .string()
-    .refine((key) => StrKey.isValidEd25519SecretSeed(key), "Not a Stellar secret key")
-    .optional(),
-  MAX_SLIPPAGE_BPS: z.coerce.number().int().min(0).max(1_000).default(100),
-  /** A post older than this is never executed. */
-  ORDER_TTL_SECONDS: z.coerce.number().int().min(30).max(3_600).default(300),
-});
+const schema = z
+  .object({
+    // Mainnet is out of scope: any other value stops the server at startup.
+    NETWORK: z.literal("testnet").default("testnet"),
+    STELLAR_RPC_URL: z.url({ protocol: /^https?$/ }).default(TESTNET.rpcUrl),
+    PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
+    /** Relative paths start at the repository root. */
+    DATABASE_PATH: z
+      .string()
+      .min(1)
+      .default("data/peep.db")
+      .transform((path) => resolve(REPO_ROOT, path)),
+    X_BOT_HANDLE: z
+      .string()
+      .regex(/^\w{1,15}$/)
+      .default("peep"),
+    /** The bot's own testnet account. Without it no swap is executed. */
+    OPERATOR_SECRET_KEY: z
+      .string()
+      .refine((key) => StrKey.isValidEd25519SecretSeed(key), "Not a Stellar secret key")
+      .optional(),
+    MAX_SLIPPAGE_BPS: z.coerce.number().int().min(0).max(1_000).default(100),
+    /** A post older than this is never executed. */
+    ORDER_TTL_SECONDS: z.coerce.number().int().min(30).max(3_600).default(300),
+    /** Where people open the web app. X refuses `localhost`, but accepts 127.0.0.1. */
+    PUBLIC_APP_URL: z
+      .url({ protocol: /^https?$/ })
+      .default("http://127.0.0.1:5173")
+      .transform((url) => new URL(url).origin),
+    /** The X app that identifies users. Without it no X account can be linked. */
+    X_OAUTH_CLIENT_ID: z.string().optional(),
+    X_OAUTH_CLIENT_SECRET: z.string().optional(),
+  })
+  .refine((env) => !env.X_OAUTH_CLIENT_ID === !env.X_OAUTH_CLIENT_SECRET, {
+    error: "Set both or neither",
+    path: ["X_OAUTH_CLIENT_SECRET"],
+  });
 
 export type Config = z.infer<typeof schema>;
 

@@ -1,0 +1,181 @@
+import { vaultAddress } from "@peep/stellar";
+import { Keypair } from "@stellar/stellar-sdk";
+import { beforeEach, expect, it, vi } from "vitest";
+import { loadConfig } from "../config.ts";
+import { openDatabase } from "../database.ts";
+import { OrderStore } from "../orders/store.ts";
+import { buildServer } from "../server.ts";
+import { NOW } from "../testing.ts";
+
+const ORIGIN = "http://127.0.0.1:5173";
+const X_APP = { X_OAUTH_CLIENT_ID: "client", X_OAUTH_CLIENT_SECRET: "app-secret" };
+
+let now: number;
+let xUser: { id: string; username: string };
+let db: ReturnType<typeof openDatabase>;
+let app: ReturnType<typeof buildServer>;
+
+const xApi = vi.fn<typeof fetch>((input) => {
+  const url = input as string;
+  const body = url.endsWith("/token") ? { access_token: "user-token" } : { data: xUser };
+  return Promise.resolve(Response.json(body));
+});
+
+beforeEach(() => {
+  now = NOW;
+  xUser = { id: "42", username: "ana_dev" };
+  xApi.mockClear();
+  db = openDatabase(":memory:");
+  app = buildServer(loadConfig(X_APP), { db, now: () => now, fetch: xApi });
+});
+
+function post(url: string, payload: object = {}, cookie = "", origin = ORIGIN) {
+  return app.inject({ method: "POST", url, payload, headers: { origin, cookie } });
+}
+
+async function challenge(keypair: Keypair) {
+  const response = await post("/auth/challenge", { address: keypair.publicKey() });
+  return response.json<{ nonce: string; message: string }>();
+}
+
+const sign = (keypair: Keypair, message: string) =>
+  Buffer.from(keypair.signMessage(message)).toString("base64");
+
+async function signIn(keypair: Keypair): Promise<string> {
+  const { nonce, message } = await challenge(keypair);
+  const response = await post("/auth/verify", { nonce, signature: sign(keypair, message) });
+  expect(response.statusCode).toBe(200);
+  return String(response.headers["set-cookie"]).split(";", 1).join("");
+}
+
+async function startX(cookie: string): Promise<URL> {
+  const response = await post("/auth/x/start", {}, cookie);
+  return new URL(response.json<{ url: string }>().url);
+}
+
+async function comeBack(cookie: string, query: Record<string, string>) {
+  const url = `/auth/x/callback?${new URLSearchParams(query).toString()}`;
+  const response = await app.inject({ url, headers: { cookie } });
+  return response.headers.location;
+}
+
+async function link(keypair: Keypair) {
+  const cookie = await signIn(keypair);
+  const state = (await startX(cookie)).searchParams.get("state") ?? "";
+  return { cookie, state, location: await comeBack(cookie, { state, code: "one-time" }) };
+}
+
+const me = async (cookie: string) =>
+  (await app.inject({ url: "/me", headers: { cookie } })).json<{ session: unknown }>().session;
+
+it("links a proven wallet to a proven X account, and unlinks it", async () => {
+  const owner = Keypair.random();
+  const { cookie, location } = await link(owner);
+  expect(location).toBe(`${ORIGIN}/app?x=linked`);
+  expect(await me(cookie)).toEqual({ wallet: owner.publicKey(), xHandle: "ana_dev" });
+  const store = new OrderStore(db, () => now);
+  expect(store.findAccount("42")).toMatchObject({
+    vault: vaultAddress(owner.publicKey()),
+    linkedAt: NOW,
+  });
+
+  expect((await post("/auth/x/unlink", {}, cookie)).statusCode).toBe(200);
+  expect(await me(cookie)).toMatchObject({ xHandle: null });
+  expect(store.findAccount("42")).toBeUndefined();
+});
+
+it("asks X only for the identity, with PKCE, and revokes the token", async () => {
+  const cookie = await signIn(Keypair.random());
+  const url = await startX(cookie);
+  expect(url.origin + url.pathname).toBe("https://x.com/i/oauth2/authorize");
+  expect(url.search).toContain("scope=tweet.read%20users.read&");
+  expect(Object.fromEntries(url.searchParams)).toMatchObject({
+    client_id: "client",
+    redirect_uri: `${ORIGIN}/api/auth/x/callback`,
+    code_challenge_method: "S256",
+  });
+  expect(url.href).not.toContain("app-secret");
+
+  await comeBack(cookie, { state: url.searchParams.get("state") ?? "", code: "one-time" });
+  expect(xApi.mock.calls.map(([called]) => called)).toEqual([
+    "https://api.x.com/2/oauth2/token",
+    "https://api.x.com/2/users/me",
+    "https://api.x.com/2/oauth2/revoke",
+  ]);
+});
+
+it("names the site in the message and sets a cookie that scripts cannot read", async () => {
+  const owner = Keypair.random();
+  const { nonce, message } = await challenge(owner);
+  expect(message).toContain(`Site: ${ORIGIN}`);
+  expect(message).toContain(owner.publicKey());
+  const response = await post("/auth/verify", { nonce, signature: sign(owner, message) });
+  expect(response.headers["set-cookie"]).toMatch(/HttpOnly; SameSite=Lax/);
+});
+
+it("refuses a wrong, repeated or late signature", async () => {
+  const owner = Keypair.random();
+  const verify = async (signer: Keypair, late = 0) => {
+    const { nonce, message } = await challenge(owner);
+    now += late;
+    const body = { nonce, signature: sign(signer, message) };
+    return { body, status: (await post("/auth/verify", body)).statusCode };
+  };
+  expect((await verify(Keypair.random())).status).toBe(401);
+  expect((await verify(owner, 301)).status).toBe(401);
+  const { body, status } = await verify(owner);
+  expect(status).toBe(200);
+  expect((await post("/auth/verify", body)).statusCode).toBe(401);
+  expect((await post("/auth/verify", { nonce: "x" })).statusCode).toBe(400);
+  expect((await post("/auth/challenge", { address: "GNOPE" })).statusCode).toBe(400);
+});
+
+it("refuses other sites and visitors without a session", async () => {
+  const cookie = await signIn(Keypair.random());
+  for (const url of ["/auth/challenge", "/auth/verify", "/auth/x/start", "/auth/x/unlink"]) {
+    expect((await post(url, {}, cookie, "https://evil.example")).statusCode).toBe(403);
+  }
+  expect((await post("/auth/x/start")).statusCode).toBe(401);
+  expect((await post("/auth/x/unlink")).statusCode).toBe(401);
+  expect(await me("peep_session=guess")).toBeNull();
+  now += 8 * 86_400;
+  expect(await me(cookie)).toBeNull();
+});
+
+it("finishes a login only once and only in the session that started it", async () => {
+  const cookie = await signIn(Keypair.random());
+  const other = await signIn(Keypair.random());
+  const state = (await startX(cookie)).searchParams.get("state") ?? "";
+  const failed = `${ORIGIN}/app?x=failed`;
+  expect(await comeBack(other, { state, code: "c" })).toBe(failed);
+  expect(await comeBack("", { state, code: "c" })).toBe(failed);
+  expect(await comeBack(cookie, { state: "guess", code: "c" })).toBe(failed);
+  expect(await comeBack(cookie, {})).toBe(failed);
+  expect(xApi).not.toHaveBeenCalled();
+
+  expect(await comeBack(cookie, { state, error: "access_denied" })).toBe(
+    `${ORIGIN}/app?x=declined`,
+  );
+  expect(await comeBack(cookie, { state, code: "c" })).toBe(failed);
+});
+
+it("does not let a second wallet take an X account", async () => {
+  await link(Keypair.random());
+  const second = await link(Keypair.random());
+  expect(second.location).toBe(`${ORIGIN}/app?x=taken`);
+  expect(await me(second.cookie)).toMatchObject({ xHandle: null });
+});
+
+it("links nothing when X fails or answers something else", async () => {
+  xApi.mockResolvedValueOnce(new Response("no", { status: 400 }));
+  expect((await link(Keypair.random())).location).toBe(`${ORIGIN}/app?x=failed`);
+  xUser = { id: "not-a-number", username: "ana_dev" };
+  expect((await link(Keypair.random())).location).toBe(`${ORIGIN}/app?x=failed`);
+});
+
+it("says when the server has no X app", async () => {
+  app = buildServer(loadConfig({}), { db, now: () => now });
+  const cookie = await signIn(Keypair.random());
+  expect((await post("/auth/x/start", {}, cookie)).statusCode).toBe(503);
+  expect(() => loadConfig({ X_OAUTH_CLIENT_ID: "client" })).toThrow("Set both or neither");
+});

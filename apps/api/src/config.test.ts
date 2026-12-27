@@ -8,6 +8,7 @@ describe("loadConfig", () => {
       NETWORK: "testnet",
       STELLAR_RPC_URL: "https://soroban-testnet.stellar.org",
       PORT: 3001,
+      PUBLIC_APP_URL: "http://127.0.0.1:5173",
       DATABASE_PATH: resolve(import.meta.dirname, "../../../data/peep.db"),
       X_BOT_HANDLE: "peep",
       MAX_SLIPPAGE_BPS: 100,

@@ -7,11 +7,21 @@ import { OrderWorker } from "./orders/worker.ts";
 import { buildServer } from "./server.ts";
 
 const config = loadConfig(process.env);
-const app = buildServer(config, { logger: true });
-const stop = new AbortController();
 const now = () => Math.floor(Date.now() / 1000);
-
 const db = openDatabase(config.DATABASE_PATH);
+const app = buildServer(
+  config,
+  { db, now },
+  {
+    logger: {
+      serializers: {
+        // The query is left out: X sends its one-time code there.
+        req: ({ method, url }) => ({ method, url: url.split("?", 1).join("") }),
+      },
+    },
+  },
+);
+const stop = new AbortController();
 let worker = Promise.resolve();
 if (config.OPERATOR_SECRET_KEY) {
   const server = new rpc.Server(config.STELLAR_RPC_URL);
