@@ -23,12 +23,15 @@ export const en = {
   hero: {
     lead: "A trading bot you control from X",
     title: ["Post it.", "Swap it."],
-    body: "Write a post to swap Stellar tokens. Your money stays in your own vault, and the bot only does what your rules allow.",
+    body: "Swap on X. Your rules, your money.",
+    setup: "Set up my Peep",
+    computer: "Set up on your computer, then post from your phone.",
     practice: "Try a sample post",
     proof: "See a real test swap",
-    status: "Early preview: test tokens only. X bot coming soon. Not audited.",
+    status: "Test version: test tokens only. The X bot is invite-only for now. Not audited.",
   },
   story: {
+    receipt: "Receipt",
     youSet: "You set the limits",
     cantWithdraw: "The bot can’t withdraw",
     you: "You",

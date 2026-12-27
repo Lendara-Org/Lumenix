@@ -18,12 +18,16 @@ export const es: Messages = {
   hero: {
     lead: "Un bot de trading que controlas desde X",
     title: ["Publícalo.", "Cámbialo."],
-    body: "Escribe un post para cambiar tokens de Stellar. Tu dinero se queda en tu propia bóveda y el bot solo hace lo que permiten tus reglas.",
+    body: "Cambia desde X. Tus reglas, tu dinero.",
+    setup: "Configurar mi Peep",
+    computer: "Configúralo en tu computadora y después publica desde el celular.",
     practice: "Prueba un post",
     proof: "Ver un cambio de prueba real",
-    status: "Versión preliminar: solo tokens de prueba. El bot de X llega pronto. Sin auditar.",
+    status:
+      "Versión de prueba: solo tokens de prueba. El bot de X es por invitación por ahora. Sin auditar.",
   },
   story: {
+    receipt: "Recibo",
     youSet: "Tú pones los límites",
     cantWithdraw: "El bot no puede retirar",
     you: "Tú",

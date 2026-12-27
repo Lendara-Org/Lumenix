@@ -373,6 +373,28 @@ h1 span {
 }
 .hero-copy .large {
   max-width: 34em;
+  font-size: 22px;
+  font-weight: 700;
+}
+.hero-start {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.hero-computer {
+  display: none;
+  font-size: 14px;
+}
+.hero-proof {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+.hero-status {
+  font-size: 15px;
 }
 .story {
   position: relative;
@@ -420,8 +442,8 @@ h1 span {
 }
 .story-card {
   display: grid;
-  gap: 18px;
-  padding: 26px;
+  gap: 16px;
+  padding: 24px 26px;
 }
 .story-post {
   display: flex;
@@ -455,27 +477,25 @@ h1 span {
   font-size: 14px;
   font-weight: 700;
 }
-.story-checks {
-  padding-block: 14px;
-  border-block: 1px solid var(--line);
-}
 .story-checks li,
 .ticks li {
   display: flex;
   align-items: center;
   gap: 7px;
 }
-.story-checks .tick {
+.story-checks li {
+  padding: 5px 12px;
+  border-radius: 99px;
   background: var(--mint);
+  color: #163822;
 }
-.story-checks .failed .tick {
-  background: var(--coral);
+.story-checks {
+  gap: 8px;
 }
-.story-checks .skipped {
-  color: #6b6570;
-}
-.story-checks .skipped .tick {
-  background: #ece9f0;
+.story-answer {
+  position: relative;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 .story-result {
   display: grid;
@@ -504,28 +524,48 @@ h1 span {
   font-size: 14px;
   font-weight: 700;
 }
-.story-amounts dd,
-.story-stop {
+.story-amounts dd {
   font:
     900 clamp(19px, 2vw, 24px)/30px Unbounded,
     sans-serif;
   letter-spacing: -0.03em;
   white-space: nowrap;
 }
-/* As tall as the amounts and their labels, so the card never jumps. */
-.story-stop {
-  min-height: 54px;
-  align-content: end;
+.story-delivered {
+  font-size: 14px;
 }
+.story-blocked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px 22px;
+  font-size: 15px;
+}
+.story-blocked p {
+  margin-top: 8px;
+}
+.story-blocked .mascot {
+  width: 76px;
+}
+/* The card keeps its size while the story plays: parts fade in, none is removed. */
 .story-result,
-.story-checks li {
+.story-checks li,
+.story-delivered,
+.story-blocked {
   transition:
-    opacity 0.35s var(--out),
-    translate 0.35s var(--out);
+    opacity 0.45s var(--out),
+    translate 0.45s var(--out);
 }
-[data-phase="posting"] .story-checks li,
 [data-phase="posting"] .story-result,
-[data-phase="checking"] .story-result {
+[data-phase="posting"] .story-checks li,
+[data-phase="posting"] .story-delivered,
+[data-phase="checking"] .story-result,
+[data-phase="checking"] .story-delivered,
+[data-phase="posting"] .story-blocked,
+[data-phase="checking"] .story-blocked,
+[data-phase="done"] .story-blocked {
   opacity: 0;
   translate: 0 10px;
   transition-duration: 0.15s;
@@ -1330,6 +1370,36 @@ dialog::backdrop {
   }
   .header-row {
     min-height: 64px;
+  }
+  .hero-grid {
+    gap: 20px;
+  }
+  .hero-copy {
+    display: contents;
+  }
+  .hero-grid > .story,
+  .hero-more,
+  .hero-status {
+    order: 1;
+  }
+  .hero-grid > .story {
+    order: 0;
+  }
+  .hero-start,
+  .hero-start .button,
+  .hero-more,
+  .hero-more .button {
+    width: 100%;
+    justify-items: center;
+    text-align: center;
+  }
+  .hero-computer {
+    display: block;
+  }
+  .hero-more,
+  .hero-status {
+    justify-content: center;
+    text-align: center;
   }
   .story-mascot {
     width: 140px;
