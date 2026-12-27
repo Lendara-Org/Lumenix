@@ -37,7 +37,8 @@ export function Setup({ account, stage, problem, onConnect, onFund, onAction }: 
     <main className="app setup">
       <div className="wrap">
         <h1>{t.title}</h1>
-        <p className="large">{done === 0 ? t.intro : t.progress(done)}</p>
+        <p className="large">{t.intro}</p>
+        <p className="progress-count">{t.progress(done)}</p>
         <div className="progress" aria-hidden="true">
           {t.steps.map((title, index) => (
             <span key={title} className={index < done ? "full" : ""} />
@@ -85,7 +86,11 @@ export function Setup({ account, stage, problem, onConnect, onFund, onAction }: 
             );
           })}
         </ol>
-        <p className="note">{t.note}</p>
+        <p className="note">
+          <strong>{t.after}</strong>
+          <br />
+          {t.note}
+        </p>
       </div>
     </main>
   );

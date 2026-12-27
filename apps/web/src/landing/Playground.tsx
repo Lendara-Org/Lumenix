@@ -74,7 +74,7 @@ export function Playground() {
       <div className={`playground-result ${result.verdict}`}>
         <div className="playground-status" role="status">
           <p>{result.detail}</p>
-          <span key={result.verdict} className={`pill verdict ${PILLS[result.verdict]}`}>
+          <span key={result.verdict} className={`pill pill-pop ${PILLS[result.verdict]}`}>
             {result.title}
           </span>
         </div>

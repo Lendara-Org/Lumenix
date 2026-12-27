@@ -1026,6 +1026,10 @@ details p {
 .setup .wrap {
   max-width: 760px;
 }
+.progress-count {
+  margin-top: 10px;
+  font-weight: 700;
+}
 .progress {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -1156,6 +1160,13 @@ details p {
     700 24px/1.25 "Figtree Variable",
     sans-serif;
   letter-spacing: 0;
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .card.lilac {
   background: var(--pale-lilac);
@@ -1495,6 +1506,7 @@ dialog::backdrop {
   }
   [data-phase="done"] .pill,
   .verdict,
+  .pill-pop,
   .toast,
   dialog[open] {
     animation: pop 0.4s var(--spring);
@@ -1517,7 +1529,39 @@ dialog::backdrop {
   .setup-step.current {
     animation: rise 0.5s var(--out);
   }
+  /* Soft entrances, one after another. */
+  .story-stack {
+    animation: rise 0.8s var(--out) 0.15s backwards;
+  }
+  .story:not([data-paused]) .story-mascot {
+    animation: float 6s ease-in-out infinite;
+  }
+  .bot-status,
+  .cards .card {
+    animation: rise 0.6s var(--out) backwards;
+  }
+  .cards > div > :nth-child(2) {
+    animation-delay: 0.08s;
+  }
+  .cards > div > :nth-child(3) {
+    animation-delay: 0.16s;
+  }
+  details[open] > p {
+    animation: rise 0.35s var(--out);
+  }
+  .flow li {
+    transition:
+      translate 0.3s var(--out),
+      background 0.3s,
+      color 0.3s;
+  }
+  .flow li:hover {
+    translate: 0 -4px;
+  }
   @supports (animation-timeline: view()) {
+    .playground,
+    .promise,
+    .closing .wrap,
     .rise {
       animation: rise linear both;
       animation-timeline: view();
@@ -1549,6 +1593,11 @@ dialog::backdrop {
   }
   97% {
     transform: scaleY(0.08);
+  }
+}
+@keyframes float {
+  50% {
+    translate: 0 -8px;
   }
 }
 @keyframes hop {

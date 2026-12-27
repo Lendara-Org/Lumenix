@@ -38,7 +38,7 @@ export function HeroStory() {
 
   const mood = phase.name === "done" ? "happy" : "awake";
   return (
-    <div className="story" data-phase={phase.name}>
+    <div className="story" data-phase={phase.name} data-paused={!playing || undefined}>
       <svg className="story-blob" viewBox="0 0 560 560" aria-hidden="true">
         <path d="M462 124C514 178 538 256 520 328C502 400 442 465 368 498C294 531 206 534 136 498C66 462 14 386 10 306C6 226 52 142 119 90C186 38 274 18 346 42C418 66 410 70 462 124Z" />
       </svg>

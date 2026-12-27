@@ -26,6 +26,7 @@ export default function DashboardPage({ services: given }: { services?: Services
             <Icon name="wallet" /> {shortAddress(account.address)}
           </span>
         )}
+        {account?.xHandle && <span className="pill pill-grey hide-small">@{account.xHandle}</span>}
       </Header>
 
       {session.status === "restoring" ? (

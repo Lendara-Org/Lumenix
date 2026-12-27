@@ -157,6 +157,7 @@ export const en = {
     ],
     done: "Done",
     next: "Next",
+    after: "After step 5, link your X in the dashboard.",
     note: "Test network: no real money, not audited. You sign every step in your own wallet, and Peep never sees your secret key.",
     connectBody:
       "Peep works with Varial, the Stellar wallet that used to be called Freighter. Set it to Testnet first.",
@@ -266,12 +267,14 @@ export const en = {
     accepts: "Your vault would accept this swap.",
     placeholder: "Your post appears here",
     copy: "Copy post",
-    soon: "Posting from X: coming soon",
+    soon: "X bot: invite-only test",
+    note: "Nothing moves until you publish. The X bot is invite-only for now.",
     linkFirst: "Link your X to post",
     postOnX: "Post on X",
   },
   x: {
     title: "Your X account",
+    notLinked: "X not linked",
     body: "Tell Peep which account is yours, so only your posts can ask for a swap.",
     link: "Link my X",
     note: "First you sign a message, which moves no funds. Then X asks for your permission. Peep can’t post for you.",

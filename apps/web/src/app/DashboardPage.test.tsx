@@ -310,7 +310,7 @@ it("explains why X did not link, once", async () => {
 it("offers to post on X only when the bot is live and the account is linked", async () => {
   const { services, state } = ready();
   const { unmount } = render(<DashboardPage services={services} />);
-  expect(await screen.findByText("Posting from X: coming soon")).toBeDefined();
+  expect(await screen.findByText("X bot: invite-only test")).toBeDefined();
   unmount();
 
   state.live = true;
