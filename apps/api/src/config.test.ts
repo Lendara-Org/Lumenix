@@ -8,8 +8,8 @@ describe("loadConfig", () => {
       NETWORK: "testnet",
       STELLAR_RPC_URL: "https://soroban-testnet.stellar.org",
       PORT: 3001,
-      DATABASE_PATH: resolve(import.meta.dirname, "../../../data/lumenix.db"),
-      X_BOT_HANDLE: "LumenixBot",
+      DATABASE_PATH: resolve(import.meta.dirname, "../../../data/peep.db"),
+      X_BOT_HANDLE: "peep",
       MAX_SLIPPAGE_BPS: 100,
       ORDER_TTL_SECONDS: 300,
     });

@@ -1,5 +1,5 @@
-import { parseCommand, type InvalidReason } from "@lumenix/shared";
-import { TESTNET, type SwapGateway } from "@lumenix/stellar";
+import { parseCommand, type InvalidReason } from "@peep/shared";
+import { TESTNET, type SwapGateway } from "@peep/stellar";
 import type { Order, OrderSource, OrderStore } from "./orders/store.ts";
 
 export interface Mention {

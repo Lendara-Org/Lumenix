@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TESTNET, type Vault } from "@lumenix/stellar";
+import { TESTNET, type Vault } from "@peep/stellar";
 import { fakeVault, NOW, OPERATOR } from "../testing.ts";
 import type { OrderError } from "./errors.ts";
 import { checkVault, minimumOutput } from "./plan.ts";

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import type { SignedTransaction } from "@lumenix/stellar";
+import type { SignedTransaction } from "@peep/stellar";
 import { ORDER_ERRORS, type OrderError } from "./errors.ts";
 
 export type OrderSource = "x" | "demo";

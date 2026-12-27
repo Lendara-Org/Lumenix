@@ -1,5 +1,5 @@
 {
-  "name": "lumenix",
+  "name": "peep",
   "version": "0.0.0",
   "private": true,
   "description": "Trade Stellar assets from X with limited, revocable on-chain permissions",
@@ -12,9 +12,9 @@
   "scripts": {
     "prepare": "husky",
     "dev": "pnpm --parallel --filter \"./apps/*\" dev",
-    "demo:swap": "pnpm --silent --filter @lumenix/api demo:swap",
+    "demo:swap": "pnpm --silent --filter @peep/api demo:swap",
     "build": "pnpm build:web && pnpm build:contract",
-    "build:web": "pnpm --filter @lumenix/web build",
+    "build:web": "pnpm --filter @peep/web build",
     "build:contract": "PATH=\"$PWD/.tools/bin:$PATH\" stellar contract build --locked",
     "setup:stellar": "scripts/install-stellar-cli.sh",
     "format": "prettier --write . && cargo fmt --all",

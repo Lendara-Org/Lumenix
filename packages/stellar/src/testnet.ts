@@ -1,5 +1,5 @@
 /**
- * Testnet deployment used by Lumenix. How each value was checked is recorded in
+ * Testnet deployment used by Peep. How each value was checked is recorded in
  * docs/integration.md.
  */
 export const TESTNET = {
@@ -11,7 +11,12 @@ export const TESTNET = {
     pool: "CCSXYUVLYALKJGIIYMGYLZI447VS6TDWFTVDL43B4IKK2WERHLWUVCRC",
   },
   /** Vault builds the bot may operate; any other contract is refused. */
-  vaultWasmHashes: ["ce3db3339c39fdc7a914cc9b6dff8d36251ea6d1b24a303832c66d2c47d3ebef"],
+  vaultWasmHashes: [
+    // Current build; new vaults use this one.
+    "9b2909652653f47f9d284735252766f236e693b1d9ee406670a99a9aacdf2692",
+    // Same source, built before the package was renamed from Lumenix to Peep.
+    "ce3db3339c39fdc7a914cc9b6dff8d36251ea6d1b24a303832c66d2c47d3ebef",
+  ],
   assets: {
     XLM: {
       contract: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",

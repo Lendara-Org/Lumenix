@@ -6,7 +6,7 @@ import {
   type SwapRequest,
   type TransactionLookup,
   type Vault,
-} from "@lumenix/stellar";
+} from "@peep/stellar";
 
 export const NOW = 1_800_000_000;
 export const OPERATOR = "GOPERATOR";

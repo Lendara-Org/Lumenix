@@ -1,4 +1,4 @@
-# Lumenix
+# Peep
 
 Trade Stellar assets from X with limited, revocable on-chain permissions.
 
@@ -37,7 +37,7 @@ funded vault whose policy allows the bot's account, and that account's secret ke
 `OPERATOR_SECRET_KEY`. The dashboard that will create the vault does not exist yet.
 
 ```bash
-pnpm demo:swap <VAULT_ID> "@LumenixBot swap 2 XLM to AQUA"
+pnpm demo:swap <VAULT_ID> "@peep swap 2 XLM to AQUA"
 ```
 
 The commands are `swap 2 XLM to AQUA`, `quote 2 XLM to AQUA` and `status`.
