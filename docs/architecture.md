@@ -1,7 +1,7 @@
 # Architecture
 
-This is the target design. Today the vault contract and the order worker run on testnet, fed by
-simulated X posts. The X connection and the dashboard are pending.
+This is the target design. Today the vault contract, the dashboard and the order worker run on
+testnet. The X connection is pending, so the worker is fed by simulated X posts.
 
 ```mermaid
 flowchart LR
@@ -31,6 +31,17 @@ flowchart LR
 - The vault measures its own balances instead of trusting what the pool returns.
 - All state is archived and restored together with the contract, so none of it can silently reset.
 - The owner can withdraw any token at any time, even with the policy expired or revoked.
+
+## Dashboard
+
+- It talks to Stellar RPC directly. The API only tells it the bot's handle and public account.
+- Each action is built and simulated in the browser, signed in the wallet and shown as done only when
+  the network confirms it. The page never sees a secret key.
+- There is one vault per wallet, at an address derived from the wallet. The owner finds it from any
+  device, and nothing about the user is stored.
+- The setup step is worked out from the state on the network, so it can be left and resumed.
+- The activity comes from the contract's events, which the RPC keeps for about seven days.
+- It says in advance what the vault would answer to a swap, but only the vault decides.
 
 ## Life of an order
 

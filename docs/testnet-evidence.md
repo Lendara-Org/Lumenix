@@ -12,6 +12,16 @@ not the source, so earlier evidence below refers to the previous build.
   [53c7acdc](https://stellar.expert/explorer/testnet/tx/53c7acdcbf3edd45cffce454f2073b770575c32cc5d4f6b5708c0363290e7178).
 - The bot accepts vaults of both builds.
 
+## Dashboard, 2026-12-27
+
+Run in a real browser, from an empty wallet, with a test script signing in place of the extension.
+
+- Owner: `GDJ5253LITZRCRATGVGBOC32TGK4T7PLBMSZIAKPQ4NBFKZJGVQ5YX4P`
+- Vault: `CAPAYCESQNTWXIZIWTEDAG5OFBXRAGT2J7GOH3Q4XXD5TOJUXDT5EK55`, with the new Wasm hash
+- The five setup steps, then `swap 2 XLM to AQUA` through the worker: 913.6164877 AQUA,
+  [c8ade51f](https://stellar.expert/explorer/testnet/tx/c8ade51f0540d7eb3a55b18bac069532afe2c34de6c604867327e33e4ef116bc).
+- A withdrawal of 3 XLM and turning the bot off, both confirmed and shown in the activity.
+
 ## Order worker, 2026-12-26
 
 Same vault as below, with a new deposit and policy. The X posts were simulated with
