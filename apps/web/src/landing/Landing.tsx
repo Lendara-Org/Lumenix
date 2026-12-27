@@ -1,3 +1,4 @@
+import { useLanguage } from "../i18n/language.tsx";
 import { useState } from "react";
 import { BOT_HANDLE } from "../bot.ts";
 import { Link } from "../router.tsx";
@@ -10,34 +11,17 @@ import { Playground } from "./Playground.tsx";
 const SAMPLE_TX =
   "https://stellar.expert/explorer/testnet/tx/5cd5530f59aa575d41a1324f9162c46b84413868b12f21c29be9ae44234c2d5e";
 
-const QUESTIONS = [
-  [
-    "Can the bot take my money?",
-    "No. It can’t withdraw or choose where tokens go. It can only ask your vault to swap, and the vault refuses anything outside your rules.",
-  ],
-  [
-    "What are XLM and AQUA?",
-    "Two tokens on Stellar, a network for moving money. XLM is the network’s own token, and AQUA belongs to Aquarius, the exchange where Peep swaps.",
-  ],
-  [
-    "Is this real money?",
-    "Not yet. This is an early preview on a test network, where tokens are free and worth nothing. It is not audited.",
-  ],
-  ["Who can see my posts?", "Anyone on X. Your command is a public post."],
-  [
-    "Can I use it today?",
-    "You can create your vault, set your rules and move test tokens. Posting from X comes next.",
-  ],
-] as const;
-
 export function Landing() {
+  const { t } = useLanguage();
+  const { hero, steps } = t;
+
   return (
     <>
       <Header
         wide={
-          <nav className="header-nav" aria-label="Main">
-            <a href="#how-it-works">How it works</a>
-            <a href="#limits">Limits</a>
+          <nav className="header-nav" aria-label={t.shell.main}>
+            <a href="#how-it-works">{t.shell.howItWorks}</a>
+            <a href="#limits">{t.shell.limits}</a>
             <a href={GITHUB_URL} target="_blank" rel="noreferrer">
               GitHub
             </a>
@@ -45,30 +29,29 @@ export function Landing() {
         }
       >
         <Link href="/app" className="button">
-          Open dashboard
+          {t.shell.openDashboard}
         </Link>
       </Header>
       <main>
         <section className="hero">
           <div className="wrap hero-grid">
             <div className="hero-copy">
-              <p className="hero-lead">A trading bot you control from X</p>
+              <p className="hero-lead">{hero.lead}</p>
               <h1>
-                <span>Post it.</span> <span>Swap it.</span>
+                {hero.title.map((line) => (
+                  <span key={line}>{line} </span>
+                ))}
               </h1>
-              <p className="large">
-                Write a post to swap Stellar tokens. Your money stays in your own vault, and the bot
-                only does what your rules allow.
-              </p>
+              <p className="large">{hero.body}</p>
               <div className="actions">
                 <a href="#limits" className="button">
-                  Try a sample post
+                  {hero.practice}
                 </a>
                 <a href={SAMPLE_TX} target="_blank" rel="noreferrer" className="button light">
-                  See a real test swap <Icon name="out" />
+                  {hero.proof} <Icon name="out" />
                 </a>
               </div>
-              <p>Early preview: test tokens only. X bot coming soon. Not audited.</p>
+              <p>{hero.status}</p>
             </div>
             <HeroStory />
           </div>
@@ -76,35 +59,35 @@ export function Landing() {
 
         <section id="how-it-works" className="band">
           <div className="wrap">
-            <h2>How it works</h2>
-            <p className="large">Set it up once. After that, you only post.</p>
+            <h2>{steps.title}</h2>
+            <p className="large">{steps.intro}</p>
             <ol className="steps">
               <li className="step rise">
                 <Mascot className="peek-top" />
-                <StepTitle number={1} title="Set your rules">
-                  Deposit into your own vault and choose how much the bot may swap.
+                <StepTitle number={1} title={steps.rules.title}>
+                  {steps.rules.body}
                 </StepTitle>
                 <div className="chips">
-                  <span>Max 3 XLM</span>
-                  <span>Budget 5 XLM</span>
-                  <span>Ends in 7 days</span>
+                  {steps.rules.chips.map((chip) => (
+                    <span key={chip}>{chip}</span>
+                  ))}
                 </div>
               </li>
               <li className="step rise">
-                <StepTitle number={2} title="Post a command">
-                  Mention @{BOT_HANDLE} on X, from anywhere.
+                <StepTitle number={2} title={steps.post.title}>
+                  {steps.post.body(BOT_HANDLE)}
                 </StepTitle>
                 <div className="mini-post">
                   <span className="caret">@{BOT_HANDLE} swap 2 XLM to AQUA</span>
-                  <span className="mini-button">Post</span>
+                  <span className="mini-button">{steps.post.button}</span>
                 </div>
               </li>
               <li className="step rise">
-                <StepTitle number={3} title="Your vault checks">
-                  If your post breaks a rule, nothing moves.
+                <StepTitle number={3} title={steps.check.title}>
+                  {steps.check.body}
                 </StepTitle>
                 <ul className="ticks">
-                  {["Amount", "Budget", "Price"].map((rule) => (
+                  {steps.check.ticks.map((rule) => (
                     <li key={rule}>
                       <span className="tick">
                         <Icon name="check" />
@@ -116,14 +99,14 @@ export function Landing() {
               </li>
               <li className="step rise">
                 <Mascot mood="happy" className="peek-bottom mascot-hop" />
-                <StepTitle number={4} title="Get your tokens">
-                  They go straight to your wallet. Peep replies with the result.
+                <StepTitle number={4} title={steps.receive.title}>
+                  {steps.receive.body}
                 </StepTitle>
                 <div className="mini-post reply">
                   <span>
-                    Sold 2 XLM <Icon name="arrow" /> Got 905 AQUA
+                    {steps.receive.sold} <Icon name="arrow" /> {steps.receive.got}
                   </span>
-                  <span className="pill pill-gold">Swapped</span>
+                  <span className="pill pill-gold">{t.story.swapped}</span>
                 </div>
               </li>
             </ol>
@@ -132,13 +115,10 @@ export function Landing() {
 
         <section id="limits" className="band limits">
           <div className="wrap narrow">
-            <h2>Try your limit</h2>
-            <p className="large">Edit the post or move the sliders. Nothing real moves here.</p>
+            <h2>{t.practice.title}</h2>
+            <p className="large">{t.practice.intro}</p>
             <Playground />
-            <p>
-              Your vault also checks your total budget, a minimum price and an end date. The rules
-              live in a contract on Stellar, so the bot can’t skip them.
-            </p>
+            <p>{t.practice.outro}</p>
           </div>
         </section>
 
@@ -146,12 +126,12 @@ export function Landing() {
 
         <section className="band">
           <div className="wrap questions">
-            <h2>Quick questions</h2>
+            <h2>{t.questions.title}</h2>
             <div>
-              {QUESTIONS.map(([question, answer], index) => (
-                <details key={question} name="questions" open={index === 0}>
-                  <summary>{question}</summary>
-                  <p>{answer}</p>
+              {t.questions.list.map(({ q, a }, index) => (
+                <details key={index} name="questions" open={index === 0}>
+                  <summary>{q}</summary>
+                  <p>{a}</p>
                 </details>
               ))}
             </div>
@@ -161,10 +141,10 @@ export function Landing() {
         <section className="closing">
           <div className="wrap">
             <Mascot curious />
-            <h2>Meet your vault</h2>
-            <p className="large">Five short steps, with free test tokens.</p>
+            <h2>{t.closing.title}</h2>
+            <p className="large">{t.closing.body}</p>
             <Link href="/app" className="button">
-              Open dashboard
+              {t.shell.openDashboard}
             </Link>
           </div>
         </section>
@@ -198,42 +178,40 @@ function StepTitle({
 
 /** Shows where the money is, with Peep on and off. */
 function Ownership() {
+  const t = useLanguage().t.ownership;
+
   const [on, setOn] = useState(true);
   return (
     <section className="band ownership">
       <div className="wrap">
-        <h2>Your money stays yours</h2>
-        <p className="large">Peep never holds it. Turn the bot off below and see what changes.</p>
+        <h2>{t.title}</h2>
+        <p className="large">{t.intro}</p>
         <ol className={`flow ${on ? "on" : "off"}`}>
           <li>
-            <strong>Your vault</strong>
-            <span>Holds the XLM you deposit</span>
+            <strong>{t.vault}</strong>
+            <span>{t.vaultBody}</span>
           </li>
           <li>
             <strong>Aquarius</strong>
-            <span>{on ? "Swaps XLM for AQUA" : "No swaps while Peep is off"}</span>
+            <span>{on ? t.exchangeOn : t.exchangeOff}</span>
           </li>
           <li>
-            <strong>Your wallet</strong>
-            <span>{on ? "Receives every AQUA" : "Take your XLM back any time"}</span>
+            <strong>{t.wallet}</strong>
+            <span>{on ? t.walletOn : t.walletOff}</span>
           </li>
         </ol>
         <div className="promises">
           <div className="sheet promise">
             <Mascot mood={on ? "awake" : "asleep"} />
             <div>
-              <h3>Turn off Peep any time</h3>
-              <p role="status">
-                {on
-                  ? "Peep can swap, inside your rules."
-                  : "Peep is off. Your money has not moved."}
-              </p>
+              <h3>{t.turnOff}</h3>
+              <p role="status">{on ? t.on : t.off}</p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={on}
-              aria-label="Peep in this example"
+              aria-label={t.toggle}
               className="switch"
               onClick={() => {
                 setOn(!on);
@@ -242,10 +220,10 @@ function Ownership() {
           </div>
           <div className="sheet promise">
             <div>
-              <h3>Only you can withdraw</h3>
-              <p>Every deposit, withdrawal and rule needs your signature, never the bot’s.</p>
+              <h3>{t.onlyYou}</h3>
+              <p>{t.onlyYouBody}</p>
             </div>
-            <span className="pill pill-coral">Bot blocked</span>
+            <span className="pill pill-coral">{t.botBlocked}</span>
           </div>
         </div>
       </div>

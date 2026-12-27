@@ -121,7 +121,7 @@ describe("OwnerClient", () => {
       }).submit(signed);
 
     await expect(submit("PENDING", SUCCESS)).resolves.toBe("aa");
-    await expect(submit("PENDING", FAILED)).rejects.toThrow("Nothing moved");
+    await expect(submit("PENDING", FAILED)).rejects.toThrow("failed");
     await expect(submit("PENDING", NOT_FOUND)).rejects.toEqual(new UnconfirmedTransaction("aa"));
     await expect(submit("ERROR")).rejects.toThrow("rejected");
     await expect(submit("TRY_AGAIN_LATER")).rejects.toThrow("busy");

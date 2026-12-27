@@ -20,6 +20,8 @@ export interface Services {
   fund(address: string): Promise<void>;
 }
 
+export class FaucetProblem extends Error {}
+
 export function liveServices(): Services {
   return {
     stellar: new OwnerClient(new rpc.Server(TESTNET.rpcUrl)),
@@ -34,7 +36,7 @@ export function liveServices(): Services {
     async fund(address) {
       const url = `https://friendbot.stellar.org/?addr=${encodeURIComponent(address)}`;
       if (!(await fetch(url)).ok) {
-        throw new Error("The test faucet did not answer. Try again in a minute.");
+        throw new FaucetProblem();
       }
     },
   };

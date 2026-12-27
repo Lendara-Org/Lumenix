@@ -1,4 +1,12 @@
-import { ContractRefusal, UnconfirmedTransaction, type Vault } from "@peep/stellar";
+import { en } from "../i18n/en.ts";
+import { es } from "../i18n/es.ts";
+import { FaucetProblem } from "./services.ts";
+import {
+  ContractRefusal,
+  SubmissionProblem,
+  UnconfirmedTransaction,
+  type Vault,
+} from "@peep/stellar";
 import { describe, expect, it } from "vitest";
 import { botState, refusal } from "./checks.ts";
 import { explain, show, timeLeft } from "./text.ts";
@@ -16,16 +24,25 @@ describe("show", () => {
 });
 
 it("says how long is left", () => {
-  expect(timeLeft(10, 0)).toBe("1 minute");
-  expect(timeLeft(7_200, 0)).toBe("2 hours");
-  expect(timeLeft(7 * 86_400 - 30, 0)).toBe("7 days");
+  expect(timeLeft(10, 0, en)).toBe("1 minute");
+  expect(timeLeft(7_200, 0, en)).toBe("2 hours");
+  expect(timeLeft(7 * 86_400 - 30, 0, en)).toBe("7 days");
 });
 
 it("explains errors in plain words", () => {
-  expect(explain(new ContractRefusal(10))).toContain("not enough balance");
-  expect(explain(new ContractRefusal(9999))).toContain("9999");
-  expect(explain(new UnconfirmedTransaction("aa"))).toContain("before you try again");
-  expect(explain("?")).toContain("Something went wrong");
+  expect(explain(new ContractRefusal(10), en)).toContain("not enough balance");
+  expect(explain(new ContractRefusal(9999), en)).toContain("9999");
+  expect(explain(new UnconfirmedTransaction("aa"), en)).toContain("before you try again");
+  expect(explain("?", en)).toContain("Something went wrong");
+});
+
+it("explains the same errors in Spanish", () => {
+  expect(explain(new SubmissionProblem("busy"), es)).toContain("ocupada");
+  expect(explain(new FaucetProblem(), es)).toContain("XLM de prueba");
+  expect(explain(new ContractRefusal(13), es)).toContain("no acepta AQUA");
+  expect(explain(new ContractRefusal(9003), es)).toContain("reglas");
+  expect(explain(new ContractRefusal(9004), es)).toContain("mayor que cero");
+  expect(timeLeft(86_400 * 7, 0, es)).toBe("7 días");
 });
 
 describe("what the vault would answer", () => {
@@ -50,11 +67,13 @@ describe("what the vault would answer", () => {
   });
 
   it("applies each rule at its exact limit", () => {
-    expect(refusal(vault(), 99n, "on", 30n, 12_000n)).toBeNull();
-    expect(refusal(vault(), 99n, "on", 30n, 11_999n)).toContain("below your minimum");
-    expect(refusal(vault(), 99n, "on", 31n, 99_999n)).toContain("limit per swap");
-    expect(refusal(vault({ remainingBudget: 29n }), 99n, "on", 30n, 99_999n)).toContain("budget");
-    expect(refusal(vault(), 29n, "on", 30n, 99_999n)).toContain("Your vault has only");
-    expect(refusal(vault(), 99n, "off", 1n, 99_999n)).toContain("No swaps");
+    expect(refusal(vault(), 99n, "on", 30n, 12_000n, en)).toBeNull();
+    expect(refusal(vault(), 99n, "on", 30n, 11_999n, en)).toContain("below your minimum");
+    expect(refusal(vault(), 99n, "on", 31n, 99_999n, en)).toContain("limit per swap");
+    expect(refusal(vault({ remainingBudget: 29n }), 99n, "on", 30n, 99_999n, en)).toContain(
+      "budget",
+    );
+    expect(refusal(vault(), 29n, "on", 30n, 99_999n, en)).toContain("Your vault has only");
+    expect(refusal(vault(), 99n, "off", 1n, 99_999n, en)).toContain("No swaps");
   });
 });

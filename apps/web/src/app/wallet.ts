@@ -12,18 +12,12 @@ export interface Wallet {
 
 export type WalletProblemKind = "missing" | "network" | "declined" | "failed";
 
-const MESSAGES: Record<WalletProblemKind, string> = {
-  missing: "We can’t find the Varial wallet in this browser. Install it and reload this page.",
-  network: "Your wallet is on another network. Switch Varial to Testnet and try again.",
-  declined: "You canceled it in your wallet. Nothing moved.",
-  failed: "Your wallet did not answer. Unlock it and try again.",
-};
-
+/** The page turns the kind into words, in the visitor's language. */
 export class WalletProblem extends Error {
   readonly kind: WalletProblemKind;
 
   constructor(kind: WalletProblemKind) {
-    super(MESSAGES[kind]);
+    super(`Wallet problem: ${kind}`);
     this.name = "WalletProblem";
     this.kind = kind;
   }

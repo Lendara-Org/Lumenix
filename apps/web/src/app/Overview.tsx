@@ -1,8 +1,10 @@
+import type { Messages } from "../i18n/en.ts";
+import { useLanguage } from "../i18n/language.tsx";
 import { TESTNET, type ActivityEvent, type OwnerAction, type Vault } from "@peep/stellar";
 import { useState } from "react";
 import { Icon } from "../ui/Icon.tsx";
 import { Mascot, type Mood } from "../ui/Mascot.tsx";
-import { BOT_STATES, botState, type BotState } from "./checks.ts";
+import { botState, type BotState } from "./checks.ts";
 import { Dialog } from "./Dialog.tsx";
 import { ActionButton, AmountForm, RulesForm } from "./forms.tsx";
 import { PostComposer } from "./PostComposer.tsx";
@@ -11,13 +13,6 @@ import { shortAddress, show, timeLeft, transactionUrl } from "./text.ts";
 import type { Account, Stage } from "./useAccount.ts";
 
 type Panel = "deposit" | "withdraw" | "rules" | "revoke";
-
-const TITLES: Record<Panel, string> = {
-  deposit: "Deposit XLM",
-  withdraw: "Withdraw XLM",
-  rules: "Your rules",
-  revoke: "Turn off Peep?",
-};
 
 interface OverviewProps {
   account: Account;
@@ -32,6 +27,15 @@ interface OverviewProps {
 
 export function Overview(props: OverviewProps) {
   const { account, vault, stage, problem, onAction } = props;
+  const { t: messages } = useLanguage();
+  const { dashboard: t, forms } = messages;
+  const titles: Record<Panel, string> = {
+    deposit: t.depositTitle,
+    withdraw: t.withdrawTitle,
+    rules: t.rules,
+    revoke: t.turnOffTitle,
+  };
+
   const [panel, setPanel] = useState<Panel | null>(null);
   const { policy } = vault;
   const state = botState(vault, account.vaultXlm, account.bot?.operator ?? null, account.readAt);
@@ -52,8 +56,8 @@ export function Overview(props: OverviewProps) {
       <div className="wrap">
         <div className="page-head">
           <div>
-            <h1>Dashboard</h1>
-            <p className="large">Your vault, your rules and what Peep did.</p>
+            <h1>{t.title}</h1>
+            <p className="large">{t.intro}</p>
           </div>
           <BotStatus state={state} />
         </div>
@@ -67,7 +71,7 @@ export function Overview(props: OverviewProps) {
         <div className="cards">
           <div>
             <section className="card lilac" aria-labelledby="vault-title">
-              <h2 id="vault-title">Your vault</h2>
+              <h2 id="vault-title">{t.vault}</h2>
               <p className="balance">{show(account.vaultXlm)} XLM</p>
               <div className="actions">
                 <button
@@ -77,7 +81,8 @@ export function Overview(props: OverviewProps) {
                     open("deposit");
                   }}
                 >
-                  Deposit
+                  {" "}
+                  {forms.deposit}{" "}
                 </button>
                 <button
                   type="button"
@@ -87,29 +92,31 @@ export function Overview(props: OverviewProps) {
                     open("withdraw");
                   }}
                 >
-                  Withdraw
+                  {" "}
+                  {forms.withdraw}{" "}
                 </button>
               </div>
               <p>
-                In your wallet: {show(account.wallet.spendable)} XLM and{" "}
-                {show(account.wallet.aqua ?? 0n)} AQUA
+                {t.walletHolds(show(account.wallet.spendable), show(account.wallet.aqua ?? 0n))}
               </p>
               <CopyVault id={account.vaultId} />
             </section>
 
             <section className="card sky" aria-labelledby="rules-title">
-              <h2 id="rules-title">{policy?.enabled ? "Your rules" : "Your last rules"}</h2>
+              <h2 id="rules-title">{policy?.enabled ? t.rules : t.lastRules}</h2>
               {policy && (
                 <dl className="rows">
                   <div>
-                    <dt>Max per swap</dt>
+                    <dt>{t.max}</dt>
                     <dd>{show(policy.maxPerTrade)} XLM</dd>
                   </div>
                   <div>
-                    <dt>Budget left</dt>
+                    <dt>{t.budgetLeft}</dt>
                     <dd>
-                      {show(policy.remainingBudget)}
-                      {budget !== null && ` of ${show(budget)}`} XLM
+                      {budget === null
+                        ? show(policy.remainingBudget)
+                        : t.of(show(policy.remainingBudget), show(budget))}{" "}
+                      XLM
                     </dd>
                     {budget !== null && budget > 0n && (
                       <div className="meter" aria-hidden="true">
@@ -122,15 +129,15 @@ export function Overview(props: OverviewProps) {
                     )}
                   </div>
                   <div>
-                    <dt>Lowest price for 1 XLM</dt>
+                    <dt>{t.lowestPrice}</dt>
                     <dd>{show((policy.minRateNum * 10n ** 7n) / policy.minRateDen)} AQUA</dd>
                   </div>
                   <div>
-                    <dt>Rules end in</dt>
+                    <dt>{t.ends}</dt>
                     <dd>
                       {state === "expired"
-                        ? "Ended"
-                        : timeLeft(Number(policy.validUntil), account.readAt)}
+                        ? t.ended
+                        : timeLeft(Number(policy.validUntil), account.readAt, messages)}{" "}
                     </dd>
                   </div>
                 </dl>
@@ -143,7 +150,7 @@ export function Overview(props: OverviewProps) {
                     open("rules");
                   }}
                 >
-                  {policy?.enabled ? "Change rules" : "Turn on Peep"}
+                  {policy?.enabled ? t.change : t.turnOn}
                 </button>
                 {policy?.enabled && (
                   <button
@@ -153,7 +160,7 @@ export function Overview(props: OverviewProps) {
                       open("revoke");
                     }}
                   >
-                    Turn off Peep
+                    {t.turnOff}
                   </button>
                 )}
               </div>
@@ -169,7 +176,7 @@ export function Overview(props: OverviewProps) {
 
       {panel && (
         <Dialog
-          title={TITLES[panel]}
+          title={titles[panel]}
           onClose={() => {
             open(null);
           }}
@@ -177,18 +184,18 @@ export function Overview(props: OverviewProps) {
           <div className="form">
             {panel === "deposit" && (
               <AmountForm
-                verb="Deposit"
+                verb={forms.deposit}
                 max={account.wallet.spendable}
-                maxLabel="In your wallet"
+                maxLabel={forms.inWallet}
                 stage={stage}
                 onSubmit={(amount) => void act({ kind: "deposit", vault: account.vaultId, amount })}
               />
             )}
             {panel === "withdraw" && (
               <AmountForm
-                verb="Withdraw"
+                verb={forms.withdraw}
                 max={account.vaultXlm}
-                maxLabel="In your vault"
+                maxLabel={forms.inVault}
                 stage={stage}
                 onSubmit={(amount) =>
                   void act({
@@ -202,7 +209,7 @@ export function Overview(props: OverviewProps) {
             )}
             {panel === "rules" && (
               <>
-                <p>New rules replace the old ones and start the budget again.</p>
+                <p>{t.replaceRules}</p>
                 <RulesForm
                   operator={account.bot?.operator ?? null}
                   price={account.price}
@@ -221,17 +228,14 @@ export function Overview(props: OverviewProps) {
             )}
             {panel === "revoke" && (
               <>
-                <p>
-                  All swaps stop at once, even one already on its way. Your money stays in your
-                  vault.
-                </p>
+                <p>{t.turnOffBody}</p>
                 <div className="actions">
                   <ActionButton
                     stage={stage}
                     className="danger"
                     onClick={() => void act({ kind: "revoke", vault: account.vaultId })}
                   >
-                    Turn off Peep
+                    {t.turnOff}
                   </ActionButton>
                 </div>
               </>
@@ -249,6 +253,8 @@ export function Overview(props: OverviewProps) {
 }
 
 function CopyVault({ id }: { id: string }) {
+  const t = useLanguage().t.dashboard;
+
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await navigator.clipboard.writeText(id);
@@ -256,17 +262,19 @@ function CopyVault({ id }: { id: string }) {
   };
   return (
     <p>
-      Address: {shortAddress(id)}{" "}
+      {t.address} {shortAddress(id)}{" "}
       <button type="button" className="link-button" onClick={() => void copy()}>
-        {copied ? "Copied" : "Copy address"}
+        {copied ? t.copied : t.copyAddress}
       </button>
     </p>
   );
 }
 
 function BotStatus({ state }: { state: BotState }) {
+  const { t } = useLanguage();
+
   const mood: Mood = state === "on" ? "awake" : state === "off" ? "asleep" : "blocked";
-  const { label, detail } = BOT_STATES[state];
+  const { label, detail } = t.botStates[state];
   return (
     <div className="sheet bot-status" role="status">
       <Mascot mood={mood} curious />
@@ -278,64 +286,64 @@ function BotStatus({ state }: { state: BotState }) {
   );
 }
 
-function describe(event: ActivityEvent): { text: string; label: string; pill: string } {
+const PILLS: Record<ActivityEvent["name"], string> = {
+  swapped: "pill-gold",
+  deposited: "pill-sky",
+  withdrawn: "pill-sky",
+  policy_set: "pill-mint",
+  revoked: "pill-coral",
+};
+
+function describe(event: ActivityEvent, t: Messages["activity"]): string {
   switch (event.name) {
     case "swapped":
-      return {
-        text: `Swapped ${show(event.amount_in)} XLM for ${show(event.amount_out)} AQUA`,
-        label: "Swapped",
-        pill: "pill-gold",
-      };
+      return t.swapped(show(event.amount_in), show(event.amount_out));
     case "deposited":
-      return { text: `Deposited ${show(event.amount)} XLM`, label: "Deposit", pill: "pill-sky" };
-    case "withdrawn": {
-      const token = event.token === TESTNET.assets.XLM.contract ? "XLM" : "AQUA";
-      return {
-        text: `Withdrew ${show(event.amount)} ${token}`,
-        label: "Withdrawal",
-        pill: "pill-sky",
-      };
-    }
+      return t.deposited(show(event.amount));
+    case "withdrawn":
+      return t.withdrawn(
+        show(event.amount),
+        event.token === TESTNET.assets.XLM.contract ? "XLM" : "AQUA",
+      );
     case "policy_set":
-      return {
-        text: `New rules: up to ${show(event.max_per_trade)} XLM per swap`,
-        label: "Rules",
-        pill: "pill-mint",
-      };
+      return t.rules(show(event.max_per_trade));
     case "revoked":
-      return { text: "You turned off Peep", label: "Off", pill: "pill-coral" };
+      return t.revoked;
   }
 }
 
-const TIME = new Intl.DateTimeFormat("en", {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
 function Activity({ events }: { events: ActivityEvent[] }) {
+  const {
+    language,
+    t: { activity: t },
+  } = useLanguage();
+  const time = new Intl.DateTimeFormat(language, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
   return (
     <section className="card white" aria-labelledby="activity-title">
-      <h2 id="activity-title">Activity</h2>
+      <h2 id="activity-title">{t.title}</h2>
       {events.length === 0 ? (
-        <p>Nothing in the last seven days.</p>
+        <p>{t.empty}</p>
       ) : (
         <ul className="activity">
           {events.slice(0, 8).map((event) => {
-            const { text, label, pill } = describe(event);
             return (
               <li key={event.id}>
                 <div>
-                  <strong>{text}</strong>
+                  <strong>{describe(event, t)}</strong>
                   <br />
                   <a href={transactionUrl(event.txHash)} target="_blank" rel="noreferrer">
-                    {TIME.format(new Date(event.at))}&nbsp;
+                    {time.format(new Date(event.at))}&nbsp;
                     <Icon name="out" />
-                    <span className="visually-hidden"> See the transaction</span>
+                    <span className="visually-hidden"> {t.see}</span>
                   </a>
                 </div>
-                <span className={`pill ${pill}`}>{label}</span>
+                <span className={`pill ${PILLS[event.name]}`}>{t.labels[event.name]}</span>
               </li>
             );
           })}

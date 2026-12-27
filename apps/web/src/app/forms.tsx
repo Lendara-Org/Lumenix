@@ -1,14 +1,9 @@
+import { useLanguage } from "../i18n/language.tsx";
 import { formatAmount, parseAmount } from "@peep/shared";
 import type { Rules } from "@peep/stellar";
 import { useState, type ReactNode, type SyntheticEvent } from "react";
 import { DECIMALS, ONE, show } from "./text.ts";
 import type { Stage } from "./useAccount.ts";
-
-const STAGES: Record<Stage, string> = {
-  preparing: "Getting it ready…",
-  signing: "Confirm in your wallet…",
-  confirming: "Waiting for Stellar…",
-};
 
 interface ActionButtonProps {
   stage: Stage | null;
@@ -20,6 +15,8 @@ interface ActionButtonProps {
 
 /** Submits its form unless it has its own click. */
 export function ActionButton({ stage, children, onClick, disabled, className }: ActionButtonProps) {
+  const { t } = useLanguage();
+
   return (
     <button
       type={onClick ? "button" : "submit"}
@@ -27,7 +24,7 @@ export function ActionButton({ stage, children, onClick, disabled, className }: 
       disabled={stage !== null || disabled}
       onClick={onClick}
     >
-      {stage ? STAGES[stage] : children}
+      {stage ? t.forms.stages[stage] : children}
     </button>
   );
 }
@@ -52,16 +49,12 @@ interface AmountFormProps {
 }
 
 export function AmountForm({ verb, max, maxLabel, initial, stage, onSubmit }: AmountFormProps) {
+  const t = useLanguage().t.forms;
+
   const [text, setText] = useState(initial ?? "");
   const amount = readAmount(text);
   const error =
-    text === ""
-      ? null
-      : amount === null
-        ? "Use a plain number, such as 2 or 2.5."
-        : amount > max
-          ? `The most you can use is ${show(max)} XLM.`
-          : null;
+    text === "" ? null : amount === null ? t.badAmount : amount > max ? t.tooMuch(show(max)) : null;
 
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
@@ -70,7 +63,7 @@ export function AmountForm({ verb, max, maxLabel, initial, stage, onSubmit }: Am
   return (
     <form className="form" onSubmit={submit}>
       <label className="field">
-        <span>Amount in XLM</span>
+        <span>{t.amount}</span>
         <input
           inputMode="decimal"
           autoComplete="off"
@@ -94,7 +87,7 @@ export function AmountForm({ verb, max, maxLabel, initial, stage, onSubmit }: Am
             setText(formatAmount(max, DECIMALS));
           }}
         >
-          Use all
+          {t.useAll}
         </button>
       </div>
     </form>
@@ -114,6 +107,9 @@ interface RulesFormProps {
 }
 
 export function RulesForm({ operator, price, current, stage, onSubmit }: RulesFormProps) {
+  const { t: messages } = useLanguage();
+  const t = messages.forms;
+
   const [max, setMax] = useState(current ? formatAmount(current.maxPerTrade, DECIMALS) : "3");
   const [budget, setBudget] = useState(current ? formatAmount(current.budget, DECIMALS) : "10");
   // Leaves room for the price to move 10% before swaps stop.
@@ -124,26 +120,20 @@ export function RulesForm({ operator, price, current, stage, onSubmit }: RulesFo
   const budgetAmount = readAmount(budget);
   const minRate = /^\d{1,12}$/.test(rate) ? BigInt(rate) : 0n;
   const errors = {
-    max: maxAmount === null ? "Use a number greater than zero." : null,
+    max: maxAmount === null ? t.positive : null,
     budget:
       budgetAmount === null
-        ? "Use a number greater than zero."
+        ? t.positive
         : maxAmount !== null && budgetAmount < maxAmount
-          ? "It can’t be less than one swap."
+          ? t.budgetTooLow
           : null,
-    rate:
-      minRate === 0n
-        ? "Use a whole number greater than zero."
-        : price !== null && minRate * ONE > price
-          ? "Above today’s price, so swaps would be blocked."
-          : null,
+    rate: minRate === 0n ? t.whole : price !== null && minRate * ONE > price ? t.rateTooHigh : null,
   };
 
   if (!operator) {
     return (
       <p className="problem" role="alert">
-        Peep’s bot is not running, so there is no account to give permission to. Start the API with
-        its key and reload.
+        {t.noBot}
       </p>
     );
   }
@@ -163,29 +153,29 @@ export function RulesForm({ operator, price, current, stage, onSubmit }: RulesFo
     <form className="form" onSubmit={submit}>
       <div className="form-pair">
         <TextField
-          label="Max per swap, in XLM"
-          hint="The biggest single swap"
+          label={t.max}
+          hint={t.maxHint}
           value={max}
           error={errors.max}
           onChange={setMax}
         />
         <TextField
-          label="Total budget, in XLM"
-          hint="All swaps together"
+          label={t.budget}
+          hint={t.budgetHint}
           value={budget}
           error={errors.budget}
           onChange={setBudget}
         />
       </div>
       <TextField
-        label="Lowest price: AQUA for each XLM"
-        hint={price ? `Today 1 XLM gets about ${show(price)} AQUA` : "Swaps below it are blocked"}
+        label={t.rate}
+        hint={price ? t.rateToday(show(price)) : t.rateHint}
         value={rate}
         error={errors.rate}
         onChange={setRate}
       />
       <fieldset className="choices">
-        <legend>Rules end in</legend>
+        <legend>{t.ends}</legend>
         {DURATIONS.map((option) => (
           <label key={option}>
             <input
@@ -196,7 +186,7 @@ export function RulesForm({ operator, price, current, stage, onSubmit }: RulesFo
                 setDays(option);
               }}
             />
-            {option === 1 ? "1 day" : `${String(option)} days`}
+            {messages.units.day(option)}
           </label>
         ))}
       </fieldset>
@@ -205,7 +195,7 @@ export function RulesForm({ operator, price, current, stage, onSubmit }: RulesFo
           stage={stage}
           disabled={errors.max !== null || errors.budget !== null || minRate === 0n}
         >
-          Save rules
+          {t.save}
         </ActionButton>
       </div>
     </form>
