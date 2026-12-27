@@ -1,0 +1,248 @@
+// @vitest-environment jsdom
+import {
+  TESTNET,
+  type ActivityEvent,
+  type OwnerAction,
+  type Vault,
+  vaultAddress,
+} from "@peep/stellar";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import DashboardPage from "./DashboardPage.tsx";
+import type { Services } from "./services.ts";
+import { WalletProblem } from "./wallet.ts";
+
+const OWNER = "GAZGFZ7VPLDFZLBN5LGPEE3MXZ4NMSOU5MKNNIPFPWX47PRRKYTB7UFI";
+const BOT = "GAQE5GR43AK5FYJFCEPBZRTWDFHAYYJDMVW62F4OK5ACSNJJPTIYRFQA";
+const XLM = 10_000_000n;
+
+/** A tiny network: actions change it only after a signature. */
+function world() {
+  const state = {
+    connected: false,
+    funded: false,
+    aqua: null as bigint | null,
+    vault: null as Vault | null,
+    balance: 0n,
+    events: [] as ActivityEvent[],
+    operator: BOT as string | null,
+    pending: null as OwnerAction | null,
+  };
+  const log = (event: object) => {
+    const id = String(state.events.length);
+    state.events.unshift({ id, at: "2026-12-27T17:32:20Z", txHash: id, ...event } as ActivityEvent);
+  };
+  const apply = (action: OwnerAction) => {
+    const { vault } = state;
+    if (action.kind === "allowAqua") state.aqua = 0n;
+    if (action.kind === "createVault") {
+      state.vault = { generation: 0, nextNonce: 0n, policy: null } as Vault;
+    }
+    if (action.kind === "setRules" && vault) {
+      const { operator, maxPerTrade, budget, minRate, validUntil } = action.rules;
+      state.vault = {
+        ...vault,
+        policy: {
+          operator,
+          enabled: true,
+          maxPerTrade,
+          remainingBudget: budget,
+          minRateNum: minRate,
+          minRateDen: 1n,
+          validUntil: BigInt(validUntil),
+        },
+      };
+      log({ name: "policy_set", max_per_trade: maxPerTrade, budget });
+    }
+    if (action.kind === "revoke" && vault?.policy) {
+      state.vault = { ...vault, policy: { ...vault.policy, enabled: false } };
+      log({ name: "revoked" });
+    }
+    if (action.kind === "deposit") {
+      state.balance += action.amount;
+      log({ name: "deposited", amount: action.amount });
+    }
+    if (action.kind === "withdraw") {
+      state.balance -= action.amount;
+      log({ name: "withdrawn", amount: action.amount, token: action.token });
+    }
+  };
+  const sign = vi.fn((xdr: string) => Promise.resolve(xdr));
+  const services: Services = {
+    stellar: {
+      wallet: () =>
+        Promise.resolve({
+          exists: state.funded,
+          spendable: state.funded ? 100n * XLM : 0n,
+          aqua: state.aqua,
+        }),
+      findVault: () => Promise.resolve(state.vault),
+      balance: () => Promise.resolve(state.balance),
+      quote: (amount) => Promise.resolve(amount * 450n),
+      activity: () => Promise.resolve([...state.events]),
+      prepare: (_owner, action) => {
+        state.pending = action;
+        return Promise.resolve("xdr");
+      },
+      submit: () => {
+        if (state.pending) apply(state.pending);
+        return Promise.resolve("cafe");
+      },
+    },
+    wallet: {
+      connect: () => {
+        state.connected = true;
+        return Promise.resolve(OWNER);
+      },
+      restore: () => Promise.resolve(state.connected ? OWNER : null),
+      sign,
+    },
+    bot: () => Promise.resolve({ handle: "peep", operator: state.operator }),
+    fund: () => {
+      state.funded = true;
+      return Promise.resolve();
+    },
+  };
+  return { state, services, sign, log };
+}
+
+async function click(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name }));
+}
+
+function ready() {
+  const network = world();
+  Object.assign(network.state, {
+    connected: true,
+    funded: true,
+    aqua: 0n,
+    balance: 8n * XLM,
+    vault: {
+      nextNonce: 1n,
+      policy: {
+        operator: BOT,
+        enabled: true,
+        maxPerTrade: 3n * XLM,
+        remainingBudget: 8n * XLM,
+        minRateNum: 400n,
+        minRateDen: 1n,
+        validUntil: BigInt(Math.floor(Date.now() / 1000) + 7 * 86_400),
+      },
+    },
+  });
+  network.log({ name: "policy_set", max_per_trade: 3n * XLM, budget: 10n * XLM });
+  network.log({ name: "swapped", amount_in: 2n * XLM, amount_out: 905n * XLM });
+  return network;
+}
+
+beforeEach(() => {
+  // jsdom has no modal dialogs.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+});
+afterEach(cleanup);
+
+it("takes a new owner from no wallet to a working vault", async () => {
+  const { services, state, sign } = world();
+  render(<DashboardPage services={services} />);
+
+  await click("Connect Varial");
+  await click("Get free test XLM");
+
+  sign.mockRejectedValueOnce(new WalletProblem("declined"));
+  await click("Allow AQUA");
+  expect((await screen.findByRole("alert")).textContent).toContain("Nothing moved");
+  expect(state.aqua).toBeNull();
+
+  await click("Allow AQUA");
+  await click("Create my vault");
+  await screen.findByRole("button", { name: "Save rules" });
+  expect(screen.getByLabelText(/Lowest price/)).toHaveProperty("value", "405");
+  fireEvent.change(screen.getByLabelText(/Total budget/), { target: { value: "1" } });
+  expect(screen.getByRole("alert").textContent).toContain("less than one swap");
+  fireEvent.change(screen.getByLabelText(/Total budget/), { target: { value: "10" } });
+  fireEvent.click(screen.getByLabelText("1 day"));
+  await click("Save rules");
+  await click("Deposit");
+
+  expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeDefined();
+  expect(screen.getByText("Peep: On")).toBeDefined();
+  expect(state.vault?.policy).toMatchObject({ operator: BOT, maxPerTrade: 3n * XLM });
+  expect(state.balance).toBe(10n * XLM);
+  expect(screen.getByRole("link", { name: "See it" }).getAttribute("href")).toContain("cafe");
+});
+
+it("says before posting what the vault would answer", async () => {
+  render(<DashboardPage services={ready().services} />);
+  expect(await screen.findByText("Your vault would accept this swap.")).toBeDefined();
+  expect(screen.getByText("8 of 10 XLM")).toBeDefined();
+  expect(screen.getByText("Swapped 2 XLM for 905 AQUA")).toBeDefined();
+
+  const amount = screen.getByLabelText(/You swap/);
+  fireEvent.change(amount, { target: { value: "8" } });
+  expect(await screen.findByText("Over your 3 XLM limit per swap.")).toBeDefined();
+  fireEvent.change(amount, { target: { value: "x" } });
+  expect(screen.getByText("Write an amount, such as 2 or 2.5.")).toBeDefined();
+  fireEvent.change(amount, { target: { value: "2.5" } });
+
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.assign(navigator, { clipboard: { writeText } });
+  await click("Copy post");
+  await screen.findByRole("button", { name: "Copied" });
+  expect(writeText).toHaveBeenCalledWith("@peep swap 2.5 XLM to AQUA");
+  await click("Copy address");
+  expect(writeText).toHaveBeenLastCalledWith(vaultAddress(OWNER));
+});
+
+it("lets the owner deposit, withdraw and turn Peep off and on", async () => {
+  const { services, state } = ready();
+  render(<DashboardPage services={services} />);
+
+  const inDialog = async (open: string, confirm: string, amount?: string) => {
+    await click(open);
+    const dialog = within(screen.getByRole("dialog"));
+    if (amount === "all") fireEvent.click(dialog.getByRole("button", { name: "Use all" }));
+    else if (amount) {
+      fireEvent.change(dialog.getByLabelText(/Amount/), { target: { value: amount } });
+    }
+    fireEvent.click(dialog.getByRole("button", { name: confirm }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  };
+
+  await inDialog("Deposit", "Deposit", "2");
+  expect(state.balance).toBe(10n * XLM);
+  await inDialog("Turn off Peep", "Turn off Peep");
+  expect(screen.getByText("Peep: Off")).toBeDefined();
+  await inDialog("Withdraw", "Withdraw", "all");
+  expect(state.balance).toBe(0n);
+  expect(state.pending).toMatchObject({ token: TESTNET.assets.XLM.contract });
+  await inDialog("Turn on Peep", "Save rules");
+  expect(screen.getByText("Peep: Vault empty")).toBeDefined();
+});
+
+it("refuses an amount above the balance", async () => {
+  const { services, sign } = ready();
+  render(<DashboardPage services={services} />);
+  await click("Withdraw");
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText(/Amount/), { target: { value: "9" } });
+  expect(dialog.getByRole("alert").textContent).toContain("8 XLM");
+  fireEvent.submit(dialog.getByLabelText(/Amount/));
+  expect(sign).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("does not ask for permission when the bot has no account", async () => {
+  const { services, state } = ready();
+  state.operator = null;
+  render(<DashboardPage services={services} />);
+  await click("Change rules");
+  expect(screen.getByRole("alert").textContent).toContain("bot is not running");
+});

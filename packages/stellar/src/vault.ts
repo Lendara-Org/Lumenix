@@ -60,7 +60,7 @@ export function decodeVault(entry: xdr.LedgerEntryData): Vault {
   const policy = policySchema.optional().parse(values.get("Policy"));
 
   return {
-    wasmHash: Buffer.from(executable.wasmHash.value).toString("hex"),
+    wasmHash: toHex(executable.wasmHash.value),
     owner: config.owner,
     pool: config.pool,
     tokenIn: config.token_in,
@@ -79,4 +79,9 @@ export function decodeVault(entry: xdr.LedgerEntryData): Vault {
         }
       : null,
   };
+}
+
+/** This also runs in the browser, which has no Buffer. */
+export function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

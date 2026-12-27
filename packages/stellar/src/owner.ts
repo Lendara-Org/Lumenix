@@ -1,0 +1,272 @@
+import {
+  Address,
+  Asset,
+  Contract,
+  hash,
+  Keypair,
+  nativeToScVal,
+  Operation,
+  rpc,
+  scValToNative,
+  StrKey,
+  TransactionBuilder,
+  xdr,
+} from "@stellar/stellar-sdk";
+import { z } from "zod";
+import { build, StellarReader } from "./reader.ts";
+import { TESTNET } from "./testnet.ts";
+import type { Vault } from "./vault.ts";
+
+const AQUA = new Asset("AQUA", TESTNET.assets.AQUA.issuer);
+
+/** Time to read and sign in the wallet before the transaction expires. */
+const SIGNING_SECONDS = 300;
+
+/** Half an XLM, kept by the network for each entry an account owns. */
+const BASE_RESERVE = 5_000_000n;
+/** Left in the wallet so that the owner can always pay to revoke or withdraw. */
+const FEE_RESERVE = 10_000_000n;
+
+/** Ledgers the RPC scans in one request for events. */
+const EVENT_WINDOW = 10_000;
+
+export interface Rules {
+  operator: string;
+  maxPerTrade: bigint;
+  budget: bigint;
+  /** Whole AQUA the owner accepts, at least, for each XLM. */
+  minRate: bigint;
+  /** Unix seconds. */
+  validUntil: number;
+}
+
+export type OwnerAction =
+  | { kind: "allowAqua" }
+  | { kind: "createVault" }
+  | { kind: "setRules"; vault: string; rules: Rules }
+  | { kind: "revoke"; vault: string }
+  | { kind: "deposit"; vault: string; amount: bigint }
+  | { kind: "withdraw"; vault: string; token: string; amount: bigint };
+
+export interface WalletState {
+  /** False until the account receives its first XLM. */
+  exists: boolean;
+  /** XLM that can leave the wallet, after reserves and room for fees. */
+  spendable: bigint;
+  /** Null when the wallet does not accept AQUA yet. */
+  aqua: bigint | null;
+}
+
+const amount = z.bigint();
+const eventSchema = z.discriminatedUnion("name", [
+  z.object({ name: z.literal("swapped"), amount_in: amount, amount_out: amount }),
+  z.object({ name: z.literal("deposited"), amount }),
+  z.object({ name: z.literal("withdrawn"), amount, token: z.string() }),
+  z.object({ name: z.literal("policy_set"), max_per_trade: amount, budget: amount }),
+  z.object({ name: z.literal("revoked") }),
+]);
+
+export type ActivityEvent = z.infer<typeof eventSchema> & {
+  id: string;
+  /** ISO time at which the ledger closed. */
+  at: string;
+  txHash: string;
+};
+
+/** It was sent, but the network has not said what happened to it. */
+export class UnconfirmedTransaction extends Error {
+  readonly hash: string;
+
+  constructor(hash: string) {
+    super("The network has not confirmed the transaction");
+    this.name = "UnconfirmedTransaction";
+    this.hash = hash;
+  }
+}
+
+type Rpc = Pick<
+  rpc.Server,
+  | "getAccount"
+  | "getContractData"
+  | "getEvents"
+  | "getHealth"
+  | "getLedgerEntries"
+  | "pollTransaction"
+  | "sendTransaction"
+  | "simulateTransaction"
+>;
+
+/** What the owner does from the dashboard. It never sees a secret key. */
+export class OwnerClient extends StellarReader<Rpc> {
+  readonly #now: () => number;
+
+  constructor(server: Rpc, now: () => number = () => Math.floor(Date.now() / 1000)) {
+    super(server);
+    this.#now = now;
+  }
+
+  async wallet(owner: string): Promise<WalletState> {
+    const accountId = Keypair.fromPublicKey(owner).xdrAccountId();
+    const { entries } = await this.rpc.getLedgerEntries(
+      xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId })),
+      xdr.LedgerKey.trustline(
+        new xdr.LedgerKeyTrustLine({ accountId, asset: AQUA.toTrustLineXdrObject() }),
+      ),
+    );
+    const state: WalletState = { exists: false, spendable: 0n, aqua: null };
+    for (const { val } of entries) {
+      if (val.type === "account") {
+        state.exists = true;
+        const reserve = BASE_RESERVE * BigInt(2 + val.account.numSubEntries) + FEE_RESERVE;
+        const spendable = val.account.balance - reserve;
+        state.spendable = spendable > 0n ? spendable : 0n;
+      } else if (val.type === "trustline") {
+        state.aqua = val.trustLine.balance;
+      }
+    }
+    return state;
+  }
+
+  /** The owner's vault, or null before it is created. */
+  async findVault(owner: string): Promise<Vault | null> {
+    const contract = new Contract(vaultAddress(owner));
+    const { entries } = await this.rpc.getLedgerEntries(contract.getFootprint());
+    const entry = entries[0];
+    if (!entry) return null;
+    return this.readVault(contract.contractId());
+  }
+
+  /** Builds and simulates an action. The result still needs the owner's signature. */
+  async prepare(owner: string, action: OwnerAction): Promise<string> {
+    const source = await this.rpc.getAccount(owner);
+    const draft = build(source, operationFor(owner, action), this.#now() + SIGNING_SECONDS);
+    // Only contract calls are simulated.
+    if (action.kind === "allowAqua") return draft.toXdr();
+    return rpc
+      .assembleTransaction(draft, await this.simulate(draft))
+      .build()
+      .toXdr();
+  }
+
+  /** Sends a signed transaction and returns its hash once the network confirms it. */
+  async submit(signedXdr: string): Promise<string> {
+    const transaction = TransactionBuilder.fromXdr(signedXdr, TESTNET.passphrase);
+    const sent = await this.rpc.sendTransaction(transaction);
+    if (sent.status === "ERROR") throw new Error("The network rejected the transaction");
+    if (sent.status === "TRY_AGAIN_LATER") throw new Error("The network is busy. Try again");
+
+    const result = await this.rpc.pollTransaction(sent.hash, { attempts: 30 });
+    switch (result.status) {
+      case rpc.Api.GetTransactionStatus.SUCCESS:
+        return sent.hash;
+      case rpc.Api.GetTransactionStatus.FAILED:
+        throw new Error("The transaction failed. Nothing moved");
+      case rpc.Api.GetTransactionStatus.NOT_FOUND:
+        throw new UnconfirmedTransaction(sent.hash);
+    }
+  }
+
+  /** What happened in a vault, newest first. The RPC keeps about seven days. */
+  async activity(vault: string): Promise<ActivityEvent[]> {
+    const { latestLedger, oldestLedger } = await this.rpc.getHealth();
+    const windows: number[] = [];
+    // The oldest ledger may be dropped while these requests travel.
+    for (let start = latestLedger - EVENT_WINDOW + 1; ; start -= EVENT_WINDOW) {
+      windows.push(Math.max(start, oldestLedger + 20));
+      if (start <= oldestLedger + 20) break;
+    }
+    const pages = await Promise.all(
+      windows.map((startLedger, index) =>
+        this.rpc.getEvents({
+          startLedger,
+          // Its end is exclusive, so windows never repeat an event.
+          ...(index > 0 && { endLedger: windows[index - 1] }),
+          filters: [{ type: "contract", contractIds: [vault] }],
+          limit: 100,
+        }),
+      ),
+    );
+    return pages.flatMap(({ events }) => events.map(decodeEvent).reverse()).filter((e) => !!e);
+  }
+}
+
+/**
+ * One vault per wallet, at an address that depends only on the wallet. The
+ * owner finds it again from any device and nobody has to store it.
+ */
+export function vaultAddress(owner: string): string {
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
+    new xdr.HashIdPreimageContractId({
+      networkId: hash(utf8(TESTNET.passphrase)),
+      contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+        new xdr.ContractIdPreimageFromAddress({
+          address: new Address(owner).toScAddress(),
+          salt: vaultSalt(),
+        }),
+      ),
+    }),
+  );
+  return StrKey.encodeContract(hash(preimage.toXdr()));
+}
+
+function operationFor(owner: string, action: OwnerAction): xdr.Operation {
+  const { assets, aquarius, vaultWasmHashes } = TESTNET;
+  const i128 = (value: bigint) => nativeToScVal(value, { type: "i128" });
+  switch (action.kind) {
+    case "allowAqua":
+      return Operation.changeTrust({ asset: AQUA });
+    case "createVault":
+      return Operation.createCustomContract({
+        address: new Address(owner),
+        wasmHash: fromHex(vaultWasmHashes[0]),
+        salt: vaultSalt(),
+        constructorArgs: [owner, aquarius.pool, assets.XLM.contract, assets.AQUA.contract].map(
+          (address) => new Address(address).toScVal(),
+        ),
+      });
+    case "setRules": {
+      const { operator, maxPerTrade, budget, minRate, validUntil } = action.rules;
+      // Both tokens have 7 decimals, so the rate needs no scaling.
+      return new Contract(action.vault).call(
+        "set_policy",
+        new Address(operator).toScVal(),
+        i128(maxPerTrade),
+        i128(budget),
+        i128(minRate),
+        i128(1n),
+        nativeToScVal(validUntil, { type: "u64" }),
+      );
+    }
+    case "revoke":
+      return new Contract(action.vault).call("revoke");
+    case "deposit":
+      return new Contract(action.vault).call("deposit", i128(action.amount));
+    case "withdraw":
+      return new Contract(action.vault).call(
+        "withdraw",
+        new Address(action.token).toScVal(),
+        i128(action.amount),
+      );
+  }
+}
+
+function decodeEvent(event: rpc.Api.EventResponse): ActivityEvent | null {
+  const [name, , token] = event.topic.map((topic): unknown => scValToNative(topic));
+  const data = scValToNative(event.value) as object;
+  // A later contract version may add events; they are left out, not guessed.
+  const parsed = eventSchema.safeParse({ ...data, name, token });
+  if (!parsed.success) return null;
+  return { ...parsed.data, id: event.id, at: event.ledgerClosedAt, txHash: event.txHash };
+}
+
+function vaultSalt(): Uint8Array {
+  return hash(utf8("peep-vault-v1"));
+}
+
+function utf8(text: string): Uint8Array {
+  return new TextEncoder().encode(text);
+}
+
+function fromHex(hex: string): Uint8Array {
+  return Uint8Array.from(hex.match(/../g) ?? [], (byte) => Number.parseInt(byte, 16));
+}

@@ -6,7 +6,7 @@ behavior and [docs/integration.md](docs/integration.md) before touching Aquarius
 
 ## Layout
 
-- `apps/web`: React dashboard.
+- `apps/web`: React landing page (`src/landing`) and dashboard (`src/app`).
 - `apps/api`: Fastify API and the order worker, with SQLite.
 - `packages/shared`: code with no network access, such as amount handling.
 - `packages/stellar`: Stellar and Aquarius configuration and clients.

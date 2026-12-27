@@ -1,10 +1,19 @@
 export {
-  ContractRefusal,
   StellarGateway,
   type SignedTransaction,
   type SwapGateway,
   type SwapRequest,
   type TransactionLookup,
 } from "./gateway.ts";
+export {
+  OwnerClient,
+  UnconfirmedTransaction,
+  vaultAddress,
+  type ActivityEvent,
+  type OwnerAction,
+  type Rules,
+  type WalletState,
+} from "./owner.ts";
+export { ContractRefusal } from "./reader.ts";
 export { TESTNET } from "./testnet.ts";
 export { type Vault, type VaultPolicy } from "./vault.ts";

@@ -12,29 +12,37 @@ the bought tokens go to the owner's wallet. Only the owner can withdraw, change 
 
 ## What works today
 
-The vault contract works on testnet: deposit, policy, a real swap on Aquarius, revocation and
-withdrawal, with the [transactions](docs/testnet-evidence.md) to prove it. The order worker reads a command, quotes it,
-asks the vault to swap and verifies the result on the network. For now the commands come from a
-simulated X post. The X bot and wallet connection are not implemented yet, and the web page is a
-placeholder.
+- **Vault contract:** deposit, policy, a real swap on Aquarius, revocation and withdrawal, with the
+  [transactions](docs/testnet-evidence.md) to prove it.
+- **Web app:** a landing page with a practice mode, and a dashboard that connects the Varial wallet
+  (called Freighter until October 2026), creates the vault, sets its rules, moves funds, turns the
+  bot off and lists what happened on chain.
+- **Order worker:** reads a command, quotes it, asks the vault to swap and verifies the result on the
+  network.
+
+**Simulated for now:** the X posts. The bot is not connected to X, so commands reach the worker
+through `pnpm demo:swap`. The practice mode of the landing page uses the bot's parser with a sample
+price, and says that nothing real moves.
 
 ## How to run
 
-Needs Node.js 24 and pnpm 9.15.
+Needs Node.js 24, pnpm 9.15 and the [Varial](https://varialwallet.com) extension set to Testnet.
 
 ```bash
 pnpm install
 cp .env.example .env
+pnpm setup:stellar
+.tools/bin/stellar keys generate peep-bot --network testnet --fund
+.tools/bin/stellar keys secret peep-bot   # paste it as OPERATOR_SECRET_KEY in .env
 pnpm dev
 ```
 
-The web app opens on http://localhost:5173 and the API on http://localhost:3001/health.
+Open http://localhost:5173. The key belongs to the bot's own test account, never to a user. Without
+it everything works except setting the rules, because there is no bot to give permission to.
 
 ## Try a swap on testnet
 
-This runs a simulated X post through the real parser, database, worker and contracts. It needs a
-funded vault whose policy allows the bot's account, and that account's secret key in
-`OPERATOR_SECRET_KEY`. The dashboard that will create the vault does not exist yet.
+Finish the five steps of the dashboard and use **Copy address** under your vault. Then run a simulated X post through the real parser, database, worker and contracts:
 
 ```bash
 pnpm demo:swap <VAULT_ID> "@peep swap 2 XLM to AQUA"
