@@ -10,7 +10,7 @@ describe("loadConfig", () => {
       PORT: 3001,
       PUBLIC_APP_URL: "http://127.0.0.1:5173",
       DATABASE_PATH: resolve(import.meta.dirname, "../../../data/peep.db"),
-      X_BOT_HANDLE: "peep",
+      X_BOT_HANDLE: "Peep_Trade",
       X_BOT_LIVE: false,
       X_DAILY_MENTIONS: 100,
       X_POLL_SECONDS: 15,

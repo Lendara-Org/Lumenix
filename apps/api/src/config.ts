@@ -20,7 +20,7 @@ const schema = z
     X_BOT_HANDLE: z
       .string()
       .regex(/^\w{1,15}$/)
-      .default("peep"),
+      .default("Peep_Trade"),
     /** The bot's own testnet account. Without it no swap is executed. */
     OPERATOR_SECRET_KEY: z
       .string()

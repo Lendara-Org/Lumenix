@@ -23,15 +23,15 @@ function advance(ms: number) {
 
 describe("practice", () => {
   it.each([
-    ["@peep swap 2 XLM to AQUA", "pass", "905 AQUA"],
-    ["@peep swap 3 XLM to AQUA", "pass", "3 XLM"],
-    ["@peep swap 3.1 XLM to AQUA", "blocked", "over your 3 XLM limit"],
-    ["@peep quote 8 XLM to AQUA", "pass", "Nothing moves"],
-    ["@peep status", "pass", "last swap"],
-    ["@peep swap 2 AQUA to XLM", "unclear", "only swaps XLM to AQUA"],
-    ["@peep swap lots XLM to AQUA", "unclear", "plain number"],
-    ["swap 2 XLM to AQUA", "unclear", "Start with @peep"],
-    ["@peep withdraw 2 XLM", "unclear", "only the command"],
+    ["@Peep_Trade swap 2 XLM to AQUA", "pass", "905 AQUA"],
+    ["@Peep_Trade swap 3 XLM to AQUA", "pass", "3 XLM"],
+    ["@Peep_Trade swap 3.1 XLM to AQUA", "blocked", "over your 3 XLM limit"],
+    ["@Peep_Trade quote 8 XLM to AQUA", "pass", "Nothing moves"],
+    ["@Peep_Trade status", "pass", "last swap"],
+    ["@Peep_Trade swap 2 AQUA to XLM", "unclear", "only swaps XLM to AQUA"],
+    ["@Peep_Trade swap lots XLM to AQUA", "unclear", "plain number"],
+    ["swap 2 XLM to AQUA", "unclear", "Start with @Peep_Trade"],
+    ["@Peep_Trade withdraw 2 XLM", "unclear", "only the command"],
   ])("%s", (post, verdict, detail) => {
     const result = practice(post, 3, en.practice);
     expect(result.verdict).toBe(verdict);
@@ -63,7 +63,7 @@ describe("Landing", () => {
     const [size, limit] = screen.getAllByRole("slider");
     if (!size || !limit) throw new Error("Missing sliders");
     fireEvent.change(size, { target: { value: "8" } });
-    expect(screen.getByDisplayValue("@peep swap 8 XLM to AQUA")).toBeDefined();
+    expect(screen.getByDisplayValue("@Peep_Trade swap 8 XLM to AQUA")).toBeDefined();
     expect(screen.getByText(/8 XLM is over your 3 XLM limit\. Nothing moves/)).toBeDefined();
     fireEvent.change(limit, { target: { value: "9" } });
     expect(screen.getByText("Would swap")).toBeDefined();
@@ -82,7 +82,7 @@ describe("Landing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cambiar a español" }));
     expect(screen.getByText("Un bot de trading que controlas desde X")).toBeDefined();
     expect(document.documentElement.lang).toBe("es");
-    expect(screen.getByDisplayValue("@peep swap 2 XLM to AQUA")).toBeDefined();
+    expect(screen.getByDisplayValue("@Peep_Trade swap 2 XLM to AQUA")).toBeDefined();
     unmount();
 
     render(<App />);
