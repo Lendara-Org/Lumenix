@@ -1,0 +1,165 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { ContractRefusal, type SwapGateway } from "@peep/stellar";
+import { handleMention, type MentionOutcome } from "../mentions.ts";
+import type { OrderStore } from "../orders/store.ts";
+import { MIN_PAGE, XRefusal, type Post, type XApi } from "./client.ts";
+import { NO_PRICE, orderReply, quoteReply, refusalReply } from "./replies.ts";
+import type { MentionStore, NextReply } from "./store.ts";
+
+const TICK_MS = 1_000;
+/** Wait after an error, unless X says when to come back. */
+const BACKOFF_SECONDS = 60;
+
+export interface BotOptions {
+  handle: string;
+  pollSeconds: number;
+  /** A post older than this is never read or run. */
+  orderTtlSeconds: number;
+  /** Mentions read in 24 hours. It limits what strangers can make the bot spend. */
+  dailyMentions: number;
+  /** Unix seconds. */
+  now: () => number;
+  onError: (error: unknown, step: "read" | "reply") => void;
+}
+
+interface BotDeps {
+  x: XApi;
+  mentions: MentionStore;
+  orders: OrderStore;
+  quote: SwapGateway["quote"];
+}
+
+/** Reads mentions, hands them to the orders and answers when they finish. */
+export class Bot {
+  readonly #deps: BotDeps;
+  readonly #options: BotOptions;
+  #userId: string | null = null;
+  #readAt = 0;
+  #replyAt = 0;
+
+  constructor(deps: BotDeps, options: BotOptions) {
+    this.#deps = deps;
+    this.#options = options;
+  }
+
+  async run(signal: AbortSignal): Promise<void> {
+    this.#deps.mentions.closeInterrupted();
+    while (!signal.aborted) {
+      await this.tick();
+      await sleep(TICK_MS, undefined, { signal }).catch(() => undefined);
+    }
+  }
+
+  async tick(): Promise<void> {
+    const { now, pollSeconds, onError } = this.#options;
+    if (now() >= this.#readAt) {
+      this.#readAt = now() + pollSeconds;
+      try {
+        await this.#read();
+      } catch (error) {
+        this.#readAt = this.#retryAt(error);
+        onError(error, "read");
+      }
+    }
+    if (now() >= this.#replyAt) {
+      try {
+        await this.#reply();
+      } catch (error) {
+        this.#replyAt = this.#retryAt(error);
+        onError(error, "reply");
+      }
+    }
+  }
+
+  #retryAt(error: unknown): number {
+    const later = this.#options.now() + BACKOFF_SECONDS;
+    return error instanceof XRefusal && error.retryAt ? Math.max(error.retryAt, later) : later;
+  }
+
+  async #read(): Promise<void> {
+    const { x, mentions } = this.#deps;
+    const { now, orderTtlSeconds, dailyMentions } = this.#options;
+    const limit = dailyMentions - mentions.readToday();
+    if (limit < MIN_PAGE) return;
+
+    this.#userId ??= await this.#identify();
+    const oldest = now() - orderTtlSeconds;
+    const latest = mentions.latest();
+    const after = latest && latest.postedAt > oldest ? { id: latest.id } : { time: oldest };
+    for (const post of await x.mentions(this.#userId, { after, limit })) {
+      // An edited post comes back with a new id, but it is still one order.
+      if (!mentions.has(post.originalId)) await this.#handle(post);
+    }
+  }
+
+  async #identify(): Promise<string> {
+    const { id, handle } = await this.#deps.x.me();
+    if (handle.toLowerCase() !== this.#options.handle.toLowerCase()) {
+      throw new Error(`X_BOT_HANDLE is not the account of the bot, which is ${handle}`);
+    }
+    return id;
+  }
+
+  async #handle(post: Post): Promise<void> {
+    const { mentions, orders, quote } = this.#deps;
+    if (post.authorId === this.#userId) {
+      mentions.add(post, null);
+      return;
+    }
+    const { originalId: sourceId, authorId, text, postedAt } = post;
+    let outcome: MentionOutcome;
+    try {
+      outcome = await handleMention(
+        { source: "x", sourceId, authorId, text, postedAt },
+        { store: orders, quote, handle: this.#options.handle },
+      );
+    } catch (error) {
+      // The pool cannot quote that amount. Any other error is tried again later.
+      if (!(error instanceof ContractRefusal)) throw error;
+      mentions.add(post, { text: NO_PRICE });
+      return;
+    }
+    const invite = outcome.kind === "refused" && outcome.reason === "NOT_LINKED";
+    mentions.add(post, this.#next(outcome, authorId), invite);
+  }
+
+  #next(outcome: MentionOutcome, authorId: string): NextReply {
+    const { mentions, orders } = this.#deps;
+    switch (outcome.kind) {
+      case "order":
+        return { orderId: outcome.order.id };
+      case "quote":
+        return { text: quoteReply(outcome.amountIn, outcome.amountOut) };
+      case "status":
+        return { text: orderReply(outcome.order) };
+      case "refused": {
+        const { reason } = outcome;
+        // People may just be talking about the bot.
+        if (reason === "NOT_ADDRESSED") return null;
+        const silent =
+          reason === "NOT_LINKED" ? mentions.wasInvited(authorId) : !orders.findAccount(authorId);
+        return silent ? null : { text: refusalReply(reason, this.#options.handle) };
+      }
+    }
+  }
+
+  async #reply(): Promise<void> {
+    const { x, mentions, orders } = this.#deps;
+    for (const { originalId, orderId } of mentions.waiting()) {
+      const order = orders.get(orderId);
+      if (order && order.status !== "pending" && order.status !== "submitting") {
+        mentions.ready(originalId, orderReply(order));
+      }
+    }
+    const reply = mentions.takeReply();
+    if (!reply) return;
+    try {
+      mentions.sent(reply.originalId, await x.reply(reply.postId, reply.text));
+    } catch (error) {
+      const refused = error instanceof XRefusal;
+      const state = !refused ? "unknown" : error.status === 429 ? "ready" : "failed";
+      mentions.notSent(reply.originalId, state);
+      throw error;
+    }
+  }
+}

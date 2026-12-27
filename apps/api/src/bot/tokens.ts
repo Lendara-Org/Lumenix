@@ -1,0 +1,101 @@
+import { createHash } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import type { XAppCredentials } from "../auth/x.ts";
+
+const TOKEN_URL = "https://api.x.com/2/oauth2/token";
+const TIMEOUT_MS = 10_000;
+/** Renew this many seconds before the access token expires. */
+const MARGIN_SECONDS = 60;
+
+const rowSchema = z.object({
+  seed_hash: z.string(),
+  access_token: z.string(),
+  refresh_token: z.string(),
+  expires_at: z.number(),
+});
+const answerSchema = z.object({
+  access_token: z.string().min(1),
+  refresh_token: z.string().min(1),
+  expires_in: z.number().positive(),
+});
+
+export interface BotTokens {
+  access(): Promise<string>;
+  /** The next call to `access` asks X for a new token. */
+  expire(): void;
+}
+
+/**
+ * The bot's own X session. X gives a new refresh token on every use and cancels
+ * the old one, so the new pair is saved before anything else happens. The one
+ * in the environment only starts the chain; changing it starts another.
+ */
+export class XTokens implements BotTokens {
+  readonly #db: DatabaseSync;
+  readonly #app: XAppCredentials;
+  readonly #seed: string;
+  readonly #now: () => number;
+  readonly #fetch: typeof fetch;
+
+  constructor(
+    db: DatabaseSync,
+    app: XAppCredentials,
+    refreshToken: string,
+    now: () => number,
+    fetchFn: typeof fetch = fetch,
+  ) {
+    this.#db = db;
+    this.#app = app;
+    this.#now = now;
+    this.#fetch = fetchFn;
+    this.#seed = createHash("sha256").update(refreshToken).digest("hex");
+    if (this.#row()?.seed_hash !== this.#seed) this.#save("", refreshToken, 0);
+  }
+
+  async access(): Promise<string> {
+    const row = this.#row();
+    if (!row) throw new Error("The bot has no X token");
+    if (row.expires_at - MARGIN_SECONDS > this.#now()) return row.access_token;
+
+    const { clientId, clientSecret } = this.#app;
+    const response = await this.#fetch(TOKEN_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
+      },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: row.refresh_token,
+      }).toString(),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    // The answer may repeat secrets, so only its status is reported.
+    if (!response.ok) throw new Error(`X refused the bot's token: ${String(response.status)}`);
+    const next = answerSchema.parse(await response.json());
+    this.#save(next.access_token, next.refresh_token, this.#now() + next.expires_in);
+    return next.access_token;
+  }
+
+  expire(): void {
+    this.#db.prepare("UPDATE x_bot_token SET expires_at = 0").run();
+  }
+
+  #row() {
+    const row = this.#db.prepare("SELECT * FROM x_bot_token").get();
+    return row && rowSchema.parse(row);
+  }
+
+  #save(access: string, refresh: string, expiresAt: number): void {
+    this.#db
+      .prepare(
+        `INSERT INTO x_bot_token (id, seed_hash, access_token, refresh_token, expires_at)
+         VALUES (1, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET seed_hash = excluded.seed_hash,
+           access_token = excluded.access_token, refresh_token = excluded.refresh_token,
+           expires_at = excluded.expires_at`,
+      )
+      .run(this.#seed, access, refresh, expiresAt);
+  }
+}

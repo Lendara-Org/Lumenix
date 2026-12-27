@@ -1,0 +1,264 @@
+import { ContractRefusal } from "@peep/stellar";
+import { beforeEach, expect, it, vi } from "vitest";
+import { openDatabase } from "../database.ts";
+import { OrderStore } from "../orders/store.ts";
+import { OrderWorker } from "../orders/worker.ts";
+import { fakeVault, FakeNetwork, NOW, VAULT } from "../testing.ts";
+import { Bot } from "./bot.ts";
+import { XRefusal, type MentionQuery, type Post, type XApi } from "./client.ts";
+import { MentionStore } from "./store.ts";
+
+const SWAP = "@peep swap 2 XLM to AQUA";
+let now: number;
+let posts: Post[];
+let sent: { to: string; text: string }[];
+let queries: MentionQuery[];
+let network: FakeNetwork;
+let orders: OrderStore;
+let mentions: MentionStore;
+let worker: OrderWorker;
+let bot: Bot;
+const onError = vi.fn();
+const reply = vi.fn<XApi["reply"]>();
+const me = vi.fn<XApi["me"]>();
+
+function start(dailyMentions = 100) {
+  const x: XApi = {
+    me,
+    reply,
+    mentions: (_user, query) => {
+      queries.push(query);
+      const { after } = query;
+      return Promise.resolve(
+        posts.filter((post) =>
+          "id" in after ? Number(post.id) > Number(after.id) : post.postedAt >= after.time,
+        ),
+      );
+    },
+  };
+  return new Bot(
+    { x, mentions, orders, quote: (amount) => network.quote(amount) },
+    {
+      handle: "peep",
+      pollSeconds: 15,
+      orderTtlSeconds: 300,
+      dailyMentions,
+      now: () => now,
+      onError,
+    },
+  );
+}
+
+beforeEach(() => {
+  now = NOW;
+  posts = [];
+  sent = [];
+  queries = [];
+  onError.mockReset();
+  me.mockReset().mockResolvedValue({ id: "1", handle: "Peep" });
+  reply.mockReset().mockImplementation((to, text) => {
+    sent.push({ to, text });
+    return Promise.resolve(`9${to}`);
+  });
+  network = new FakeNetwork();
+  network.held = 100_000_000n;
+  const vault = fakeVault();
+  if (vault.policy) {
+    network.vault = {
+      ...vault,
+      policy: { ...vault.policy, maxPerTrade: 30_000_000n, remainingBudget: 100_000_000n },
+    };
+  }
+  const db = openDatabase(":memory:");
+  orders = new OrderStore(db, () => now);
+  orders.linkVault("GOWNER", "7", VAULT, "ana_dev");
+  mentions = new MentionStore(db, () => now);
+  worker = new OrderWorker(orders, network, {
+    slippageBps: 100,
+    orderTtlSeconds: 300,
+    now: () => now,
+    onError,
+  });
+  bot = start();
+});
+
+function post(id: string, text: string, change: Partial<Post> = {}) {
+  posts.push({ id, originalId: id, authorId: "7", text, postedAt: now, ...change });
+}
+
+/** Moves to the next reading and lets the replies leave. */
+async function next() {
+  now += 15;
+  await bot.tick();
+  await bot.tick();
+}
+
+it("runs a swap from a post and answers once, when the network confirms it", async () => {
+  post("100", SWAP);
+  await bot.tick();
+  expect(sent).toEqual([]);
+  await worker.tick();
+  await worker.tick();
+  await next();
+  await next();
+  expect(network.executed).toHaveLength(1);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.to).toBe("100");
+  expect(sent[0]?.text).toBe("Swapped 2 XLM for 900 AQUA on Stellar testnet.\nTransaction: hash-0");
+});
+
+it("says why the vault blocked a swap", async () => {
+  post("100", "@peep swap 8 XLM to AQUA");
+  await bot.tick();
+  await worker.tick();
+  await next();
+  expect(sent[0]?.text).toBe(
+    "Blocked: 8 XLM. The amount is above the limit per swap. Nothing moved.",
+  );
+  expect(network.received).toEqual([]);
+});
+
+it("makes one order of a post that was edited", async () => {
+  post("100", SWAP);
+  await bot.tick();
+  post("101", "@peep swap 3 XLM to AQUA", { originalId: "100" });
+  await next();
+  expect(orders.nextPending()?.amountIn).toBe(20_000_000n);
+  orders.reject(1, "REFUSED");
+  expect(orders.nextPending()).toBeUndefined();
+});
+
+it("answers quotes, status and mistakes of a linked account", async () => {
+  post("100", "@peep quote 2 XLM to AQUA");
+  post("101", "@peep status");
+  post("102", "@peep buy everything");
+  post("103", "@peep swap 2 AQUA to XLM");
+  post("104", "@peep swap two XLM to AQUA");
+  await next();
+  await next();
+  await next();
+  expect(sent.map(({ text }) => text)).toEqual([
+    expect.stringContaining("2 XLM gets about 900 AQUA"),
+    "You have no swaps yet.",
+    expect.stringContaining("@peep swap 2 XLM to AQUA"),
+    expect.stringContaining("only swap XLM to AQUA"),
+    expect.stringContaining("could not read the amount"),
+  ]);
+  expect(sent.some(({ text }) => /https?:|www\./.test(text))).toBe(false);
+});
+
+it("invites a stranger once and ignores small talk", async () => {
+  const stranger = { authorId: "8" };
+  post("100", SWAP, stranger);
+  post("101", SWAP, stranger);
+  post("102", "@peep hello", stranger);
+  post("103", "I like @peep");
+  post("104", SWAP, { authorId: "1" });
+  await next();
+  await next();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]?.text).toContain("not linked");
+  expect(orders.nextPending()).toBeUndefined();
+});
+
+it("reads from the last mention, but never older than an order may be", async () => {
+  await bot.tick();
+  post("100", "@peep status");
+  await next();
+  await next();
+  now += 400;
+  await next();
+  expect(queries.map(({ after }) => after)).toEqual([
+    { time: NOW - 300 },
+    { time: NOW - 285 },
+    { id: "100" },
+    { time: now - 300 },
+  ]);
+});
+
+it("stops reading at the daily limit", async () => {
+  bot = start(5);
+  post("100", "@peep status");
+  await bot.tick();
+  await next();
+  expect(queries).toHaveLength(1);
+  now += 86_400;
+  await next();
+  expect(queries).toHaveLength(2);
+});
+
+it("does not repeat a reply when nobody knows if it left", async () => {
+  reply.mockRejectedValueOnce(new Error("Connection reset"));
+  post("100", "@peep status");
+  await bot.tick();
+  now += 120;
+  await next();
+  expect(reply).toHaveBeenCalledTimes(1);
+
+  post("101", "@peep status");
+  await next();
+  expect(sent.map(({ to }) => to)).toEqual(["101"]);
+});
+
+it("waits as long as X asks and then sends the reply", async () => {
+  reply.mockRejectedValueOnce(new XRefusal(429, NOW + 200));
+  post("100", "@peep status");
+  await bot.tick();
+  now = NOW + 199;
+  await bot.tick();
+  expect(reply).toHaveBeenCalledTimes(1);
+  now = NOW + 200;
+  await bot.tick();
+  expect(sent).toHaveLength(1);
+});
+
+it("gives up on a reply that X refuses", async () => {
+  reply.mockRejectedValueOnce(new XRefusal(403, null));
+  post("100", "@peep status");
+  await bot.tick();
+  now += 120;
+  await next();
+  expect(reply).toHaveBeenCalledTimes(1);
+  expect(onError).toHaveBeenCalledWith(expect.any(XRefusal), "reply");
+});
+
+it("tries a mention again after a network fault, and not after a refusal", async () => {
+  network.offline = true;
+  post("100", "@peep quote 2 XLM to AQUA");
+  await bot.tick();
+  expect(onError).toHaveBeenCalledWith(expect.any(Error), "read");
+  network.offline = false;
+  now += 60;
+  await bot.tick();
+  expect(sent).toHaveLength(1);
+
+  vi.spyOn(network, "quote").mockRejectedValueOnce(new ContractRefusal(2006));
+  post("101", "@peep quote 9 XLM to AQUA");
+  await next();
+  expect(sent[1]?.text).toContain("gave no price");
+});
+
+it("does nothing with the session of another account", async () => {
+  me.mockResolvedValue({ id: "1", handle: "other" });
+  post("100", SWAP);
+  await bot.tick();
+  expect(queries).toEqual([]);
+  expect(String(onError.mock.calls[0]?.[0])).toContain("which is other");
+});
+
+it("loses a reply that a crash interrupted instead of repeating it", async () => {
+  post("100", "@peep status");
+  mentions.add(
+    { id: "99", originalId: "99", authorId: "7", text: "", postedAt: now },
+    { text: "x" },
+  );
+  mentions.takeReply();
+  const stop = new AbortController();
+  reply.mockImplementation((to, text) => {
+    sent.push({ to, text });
+    stop.abort();
+    return Promise.resolve("1");
+  });
+  await bot.run(stop.signal);
+  expect(sent.map(({ to }) => to)).toEqual(["100"]);
+});

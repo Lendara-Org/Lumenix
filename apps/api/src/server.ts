@@ -38,7 +38,12 @@ export function buildServer(
   const operator = config.OPERATOR_SECRET_KEY
     ? Keypair.fromSecret(config.OPERATOR_SECRET_KEY).publicKey()
     : null;
-  app.get("/bot", () => ({ handle: config.X_BOT_HANDLE, operator, canLinkX: x !== null }));
+  app.get("/bot", () => ({
+    handle: config.X_BOT_HANDLE,
+    operator,
+    canLinkX: x !== null,
+    live: config.X_BOT_LIVE,
+  }));
 
   registerAuth(app, {
     auth: new AuthStore(deps.db, deps.now),
