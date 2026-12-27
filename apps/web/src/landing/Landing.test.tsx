@@ -48,14 +48,17 @@ describe("Landing", () => {
 
   it("tells the swap and then the blocked order, and can be paused", () => {
     vi.useFakeTimers();
-    render(<App />);
+    const { container } = render(<App />);
+    const phase = () => container.querySelector(".story")?.getAttribute("data-phase");
     expect(screen.getByText("905 AQUA")).toBeDefined();
-    for (let beat = 0; beat < 3; beat += 1) advance(4_300);
-    expect(screen.getByText("Nothing moved")).toBeDefined();
+    expect(screen.getByText(/over your 3 XLM limit\. Nothing moved/)).toBeDefined();
+    expect(phase()).toBe("blocked");
+    advance(4_800);
+    expect(phase()).toBe("posting");
 
     fireEvent.click(screen.getByRole("button", { name: "Pause the example" }));
     advance(30_000);
-    expect(screen.getByText("Nothing moved")).toBeDefined();
+    expect(phase()).toBe("posting");
   });
 
   it("answers a sample post as the limit changes", () => {

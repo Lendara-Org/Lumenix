@@ -98,7 +98,9 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
         {!account.bot?.live ? (
           <span className="pill pill-grey">{t.soon}</span>
         ) : !account.xHandle ? (
-          <span className="pill pill-grey">{t.linkFirst}</span>
+          <button type="button" className="button light outline" disabled>
+            {t.linkFirst}
+          </button>
         ) : (
           post && (
             <a
@@ -112,6 +114,7 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
           )
         )}
       </div>
+      <small>{t.note}</small>
     </section>
   );
 }

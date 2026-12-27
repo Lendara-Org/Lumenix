@@ -6,7 +6,7 @@ const BODY =
 export type Mood = "awake" | "happy" | "blocked" | "asleep";
 
 const COLORS: Record<Mood, [string, string, string]> = {
-  awake: ["#F7D254", "#E49BE0", "#87CEDC"],
+  awake: ["#F2A7D2", "#E49BE0", "#87CEDC"],
   happy: ["#F7D254", "#F3F475", "#E49BE0"],
   blocked: ["#FF7868", "#E49BE0", "#F7D254"],
   asleep: ["#87CEDC", "#C9BEDD", "#8E8798"],
@@ -64,13 +64,19 @@ export function Mascot({ mood = "awake", curious = false, className = "" }: Masc
           <stop offset="1" stopColor="#080706" stopOpacity=".18" />
         </radialGradient>
         <linearGradient id={`${id}gloss`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity=".9" />
+          <stop offset="0" stopColor="#fff" stopOpacity=".55" />
           <stop offset="1" stopColor="#fff" stopOpacity=".06" />
         </linearGradient>
+        <filter id={`${id}velvet`} x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" result="noise" />
+          <feColorMatrix in="noise" type="saturate" values="0" result="grain" />
+          <feComposite in="grain" in2="SourceAlpha" operator="in" result="clipped" />
+          <feBlend in="clipped" in2="SourceGraphic" mode="soft-light" />
+        </filter>
       </defs>
       <ellipse cx="122" cy="216" rx="62" ry="9" fill="#080706" fillOpacity=".12" />
       <g className="mascot-body">
-        <path d={BODY} fill={`url(#${id}body)`} />
+        <path d={BODY} fill={`url(#${id}body)`} filter={`url(#${id}velvet)`} />
         <path d={BODY} fill={`url(#${id}rim)`} />
         <ellipse
           cx="86"

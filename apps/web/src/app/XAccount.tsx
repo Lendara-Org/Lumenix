@@ -16,7 +16,10 @@ export function XAccount({ account, stage, onLink, onUnlink }: XAccountProps) {
   const { xHandle, bot } = account;
   return (
     <section className="card white" aria-labelledby="x-title">
-      <h2 id="x-title">{t.title}</h2>
+      <div className="card-head">
+        <h2 id="x-title">{t.title}</h2>
+        {!xHandle && <span className="pill pill-coral">{t.notLinked}</span>}
+      </div>
       {xHandle ? (
         <>
           <p className="verdict yes">

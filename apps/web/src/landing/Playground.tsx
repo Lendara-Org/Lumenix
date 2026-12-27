@@ -1,15 +1,9 @@
 import { useLanguage } from "../i18n/language.tsx";
 import { useState, type CSSProperties } from "react";
 import { BOT_HANDLE } from "../bot.ts";
-import { Mascot, type Mood } from "../ui/Mascot.tsx";
 import { practice, type PracticeResult } from "./practice.ts";
 
 const MAX = 10;
-const MOODS: Record<PracticeResult["verdict"], Mood> = {
-  pass: "happy",
-  blocked: "blocked",
-  unclear: "awake",
-};
 const PILLS: Record<PracticeResult["verdict"], string> = {
   pass: "pill-mint",
   blocked: "pill-coral",
@@ -78,10 +72,11 @@ export function Playground() {
         </label>
       </div>
       <div className={`playground-result ${result.verdict}`}>
-        <Mascot key={result.verdict} mood={MOODS[result.verdict]} className="mascot-pop" />
-        <div role="status">
-          <span className={`pill ${PILLS[result.verdict]}`}>{result.title}</span>
+        <div className="playground-status" role="status">
           <p>{result.detail}</p>
+          <span key={result.verdict} className={`pill pill-pop ${PILLS[result.verdict]}`}>
+            {result.title}
+          </span>
         </div>
       </div>
     </div>

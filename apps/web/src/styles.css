@@ -268,7 +268,8 @@ a {
 .header-nav,
 .footer nav {
   display: flex;
-  gap: 32px;
+  flex-wrap: wrap;
+  gap: 0 32px;
 }
 .header-nav a,
 .footer nav a {
@@ -373,12 +374,34 @@ h1 span {
 }
 .hero-copy .large {
   max-width: 34em;
+  font-size: 22px;
+  font-weight: 700;
+}
+.hero-start {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.hero-computer {
+  display: none;
+  font-size: 14px;
+}
+.hero-proof {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+.hero-status {
+  font-size: 15px;
 }
 .story {
   position: relative;
   display: grid;
   place-items: center;
-  padding-block: 116px 0;
+  padding-block: 60px 0;
 }
 .story-blob {
   position: absolute;
@@ -394,7 +417,7 @@ h1 span {
 .story-mascot {
   position: absolute;
   z-index: 1;
-  top: -132px;
+  top: -68px;
   right: 4px;
   width: 172px;
 }
@@ -420,8 +443,8 @@ h1 span {
 }
 .story-card {
   display: grid;
-  gap: 18px;
-  padding: 26px;
+  gap: 16px;
+  padding: 24px 26px;
 }
 .story-post {
   display: flex;
@@ -455,27 +478,25 @@ h1 span {
   font-size: 14px;
   font-weight: 700;
 }
-.story-checks {
-  padding-block: 14px;
-  border-block: 1px solid var(--line);
-}
 .story-checks li,
 .ticks li {
   display: flex;
   align-items: center;
   gap: 7px;
 }
-.story-checks .tick {
+.story-checks li {
+  padding: 5px 12px;
+  border-radius: 99px;
   background: var(--mint);
+  color: #163822;
 }
-.story-checks .failed .tick {
-  background: var(--coral);
+.story-checks {
+  gap: 8px;
 }
-.story-checks .skipped {
-  color: #6b6570;
-}
-.story-checks .skipped .tick {
-  background: #ece9f0;
+.story-answer {
+  position: relative;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 .story-result {
   display: grid;
@@ -504,28 +525,48 @@ h1 span {
   font-size: 14px;
   font-weight: 700;
 }
-.story-amounts dd,
-.story-stop {
+.story-amounts dd {
   font:
     900 clamp(19px, 2vw, 24px)/30px Unbounded,
     sans-serif;
   letter-spacing: -0.03em;
   white-space: nowrap;
 }
-/* As tall as the amounts and their labels, so the card never jumps. */
-.story-stop {
-  min-height: 54px;
-  align-content: end;
+.story-delivered {
+  font-size: 14px;
 }
+.story-blocked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px 22px;
+  font-size: 15px;
+}
+.story-blocked p {
+  margin-top: 8px;
+}
+.story-blocked .mascot {
+  width: 76px;
+}
+/* The card keeps its size while the story plays: parts fade in, none is removed. */
 .story-result,
-.story-checks li {
+.story-checks li,
+.story-delivered,
+.story-blocked {
   transition:
-    opacity 0.35s var(--out),
-    translate 0.35s var(--out);
+    opacity 0.45s var(--out),
+    translate 0.45s var(--out);
 }
-[data-phase="posting"] .story-checks li,
 [data-phase="posting"] .story-result,
-[data-phase="checking"] .story-result {
+[data-phase="posting"] .story-checks li,
+[data-phase="posting"] .story-delivered,
+[data-phase="checking"] .story-result,
+[data-phase="checking"] .story-delivered,
+[data-phase="posting"] .story-blocked,
+[data-phase="checking"] .story-blocked,
+[data-phase="done"] .story-blocked {
   opacity: 0;
   translate: 0 10px;
   transition-duration: 0.15s;
@@ -633,7 +674,7 @@ h1 span {
 /* Playground */
 .limits {
   border-top: 1px solid var(--line);
-  background: linear-gradient(#fff, #fdf3fa 45%, #eaf6f9);
+  background: #fff;
 }
 .limits .wrap {
   display: grid;
@@ -646,42 +687,47 @@ h1 span {
 }
 .playground {
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
+  gap: 28px;
   width: 100%;
   margin-block: 26px 14px;
+  padding: clamp(22px, 4vw, 40px);
   border-radius: 32px;
   background: #fff;
   box-shadow: var(--shadow);
   text-align: left;
-  overflow: hidden;
 }
 .playground-controls {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 28px;
-  padding: clamp(22px, 4vw, 40px);
+}
+.playground-controls .field {
+  grid-column: 1 / -1;
 }
 .playground-result {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 8px;
-  padding: 28px;
-  background: var(--pale-sky);
-  text-align: center;
+  display: flex;
+  align-items: center;
+  min-height: 92px;
+  padding: 18px 22px;
+  border-radius: 20px;
+  background: var(--cream);
   transition: background 0.3s;
-}
-.playground-result.pass {
-  background: var(--lemon);
 }
 .playground-result.blocked {
   background: #ffe4e0;
 }
-.playground-result .mascot {
-  width: 150px;
+.playground-status {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
 }
-.playground-result p {
-  min-height: 4.5em;
-  margin-top: 10px;
+.playground-status p {
+  flex: 1 1 16em;
+  font-weight: 700;
 }
 .field {
   display: grid;
@@ -796,15 +842,17 @@ input[type="range"]::-moz-range-thumb {
   gap: 2px;
   padding: 24px 16px;
   border-radius: 24px;
-  background: var(--ink);
-  color: #fff;
+  background: var(--pale-lilac);
+  box-shadow: var(--shadow);
   transition:
     background 0.3s,
     color 0.3s;
 }
 .flow li:nth-child(2) {
-  background: var(--sky);
-  color: var(--ink);
+  background: var(--pale-sky);
+}
+.flow li:nth-child(3) {
+  background: var(--cream);
 }
 .flow strong {
   font-size: 20px;
@@ -815,16 +863,16 @@ input[type="range"]::-moz-range-thumb {
   top: 50%;
   right: calc(100% + 10px);
   width: 68px;
-  border-top: 3px dashed var(--ink);
+  border-top: 2px dashed rgb(8 7 6 / 28%);
 }
 .flow li + li::after {
   content: "";
   position: absolute;
   top: calc(50% - 10px);
   right: calc(100% + 34px);
-  width: 22px;
-  height: 22px;
-  border: 3px solid var(--ink);
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
   border-radius: 50%;
   background: var(--gold);
 }
@@ -941,7 +989,7 @@ details p {
 }
 .closing {
   padding-block: 72px;
-  background: var(--sky);
+  background: linear-gradient(135deg, #fbfcd6, #fce6f3 40%, #f6e2f5 68%, #dbf0f4);
   text-align: center;
 }
 .closing .wrap {
@@ -950,7 +998,7 @@ details p {
   gap: 14px;
 }
 .closing .mascot {
-  width: 170px;
+  width: 130px;
 }
 
 /* Dashboard */
@@ -974,6 +1022,10 @@ details p {
 }
 .setup .wrap {
   max-width: 760px;
+}
+.progress-count {
+  margin-top: 10px;
+  font-weight: 700;
 }
 .progress {
   display: grid;
@@ -1105,6 +1157,13 @@ details p {
     700 24px/1.25 "Figtree Variable",
     sans-serif;
   letter-spacing: 0;
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .card.lilac {
   background: var(--pale-lilac);
@@ -1302,13 +1361,15 @@ dialog::backdrop {
     padding-block: 48px 64px;
   }
   .story {
-    padding-top: 100px;
+    padding-top: 48px;
+  }
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
   }
   .step,
   .step:nth-child(n) {
     grid-column: 1 / -1;
   }
-  .playground,
   .promises,
   .questions,
   .cards {
@@ -1331,9 +1392,57 @@ dialog::backdrop {
   .header-row {
     min-height: 64px;
   }
+  h1 {
+    font-size: clamp(38px, 12.4vw, 46px);
+  }
+  .hero-grid {
+    gap: 20px;
+  }
+  .hero-copy {
+    display: contents;
+  }
+  .hero-grid > .story,
+  .hero-more,
+  .hero-status {
+    order: 1;
+  }
+  .hero-grid > .story {
+    order: 0;
+  }
+  .hero-start,
+  .hero-start .button,
+  .hero-more,
+  .hero-more .button {
+    width: 100%;
+    justify-items: center;
+    text-align: center;
+  }
+  .hero-computer {
+    display: block;
+  }
+  .closing .button {
+    width: 100%;
+  }
+  .closing .wrap {
+    justify-items: stretch;
+  }
+  .closing .mascot {
+    justify-self: center;
+  }
+  .playground-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero-more,
+  .hero-status {
+    justify-content: center;
+    text-align: center;
+  }
+  .story {
+    padding-top: 24px;
+  }
   .story-mascot {
     width: 140px;
-    top: -104px;
+    top: -40px;
   }
   .sticker-top {
     margin-left: -4px;
@@ -1377,6 +1486,69 @@ dialog::backdrop {
   }
 }
 
+@media (width <= 400px) {
+  .wrap {
+    width: calc(100% - 32px);
+  }
+  .brand {
+    font-size: 20px;
+  }
+  .brand .mascot {
+    width: 34px;
+  }
+  .header-row,
+  .header-end {
+    gap: 6px;
+  }
+  .header .button {
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+  .header-end > .pill {
+    display: none;
+  }
+  .story-mascot {
+    top: -14px;
+    width: 108px;
+  }
+  .promise {
+    gap: 12px;
+  }
+  .promise .mascot {
+    width: 48px;
+  }
+  .setup-step > .mascot {
+    top: -46px;
+    right: 12px;
+    width: 60px;
+  }
+}
+
+/* Short laptop screens: the whole story starts higher. */
+@media (width > 940px) and (height <= 820px) {
+  .hero-grid {
+    padding-block: 32px 48px;
+  }
+  .story {
+    padding-top: 40px;
+  }
+  .story-mascot {
+    top: -34px;
+    width: 132px;
+  }
+  .story-card {
+    gap: 12px;
+    padding-block: 18px;
+  }
+}
+
+/* The link keeps its name for screen readers. */
+@media (width <= 340px) {
+  .brand span {
+    display: none;
+  }
+}
+
 /* Motion only adds to a page that is already complete without it. */
 @media (prefers-reduced-motion: no-preference) {
   .mascot-blink {
@@ -1391,9 +1563,6 @@ dialog::backdrop {
   .mascot-done .mascot-body {
     animation: wiggle 0.6s var(--out);
   }
-  .mascot-pop {
-    animation: pop 0.45s var(--spring);
-  }
   h1 span {
     animation: rise 0.7s var(--out) backwards;
   }
@@ -1405,6 +1574,7 @@ dialog::backdrop {
   }
   [data-phase="done"] .pill,
   .verdict,
+  .pill-pop,
   .toast,
   dialog[open] {
     animation: pop 0.4s var(--spring);
@@ -1427,7 +1597,39 @@ dialog::backdrop {
   .setup-step.current {
     animation: rise 0.5s var(--out);
   }
+  /* Soft entrances, one after another. */
+  .story-stack {
+    animation: rise 0.8s var(--out) 0.15s backwards;
+  }
+  .story:not([data-paused]) .story-mascot {
+    animation: float 6s ease-in-out infinite;
+  }
+  .bot-status,
+  .cards .card {
+    animation: rise 0.6s var(--out) backwards;
+  }
+  .cards > div > :nth-child(2) {
+    animation-delay: 0.08s;
+  }
+  .cards > div > :nth-child(3) {
+    animation-delay: 0.16s;
+  }
+  details[open] > p {
+    animation: rise 0.35s var(--out);
+  }
+  .flow li {
+    transition:
+      translate 0.3s var(--out),
+      background 0.3s,
+      color 0.3s;
+  }
+  .flow li:hover {
+    translate: 0 -4px;
+  }
   @supports (animation-timeline: view()) {
+    .playground,
+    .promise,
+    .closing .wrap,
     .rise {
       animation: rise linear both;
       animation-timeline: view();
@@ -1459,6 +1661,11 @@ dialog::backdrop {
   }
   97% {
     transform: scaleY(0.08);
+  }
+}
+@keyframes float {
+  50% {
+    translate: 0 -8px;
   }
 }
 @keyframes hop {

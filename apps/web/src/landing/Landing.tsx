@@ -43,15 +43,21 @@ export function Landing() {
                 ))}
               </h1>
               <p className="large">{hero.body}</p>
-              <div className="actions">
-                <a href="#limits" className="button">
+              <div className="hero-start">
+                <Link href="/app" className="button">
+                  {hero.setup}
+                </Link>
+                <p className="hero-computer">{hero.computer}</p>
+              </div>
+              <div className="actions hero-more">
+                <a href="#limits" className="button light">
                   {hero.practice}
                 </a>
-                <a href={SAMPLE_TX} target="_blank" rel="noreferrer" className="button light">
+                <a href={SAMPLE_TX} target="_blank" rel="noreferrer" className="hero-proof">
                   {hero.proof} <Icon name="out" />
                 </a>
               </div>
-              <p>{hero.status}</p>
+              <p className="hero-status">{hero.status}</p>
             </div>
             <HeroStory />
           </div>
@@ -144,7 +150,7 @@ export function Landing() {
             <h2>{t.closing.title}</h2>
             <p className="large">{t.closing.body}</p>
             <Link href="/app" className="button">
-              {t.shell.openDashboard}
+              {hero.setup}
             </Link>
           </div>
         </section>
