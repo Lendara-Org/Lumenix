@@ -18,10 +18,12 @@ the bought tokens go to the owner's wallet. Only the owner can withdraw, change 
   (called Freighter until October 2026), creates the vault, sets its rules, moves funds, turns the
   bot off and lists what happened on chain.
   Everything is in English and Spanish; commands are always in English.
+- **X account link:** the owner signs a message with the wallet and gives permission on X. Tested
+  with a simulated X; the real X app is not configured yet.
 - **Order worker:** reads a command, quotes it, asks the vault to swap and verifies the result on the
   network.
 
-**Simulated for now:** the X posts. The bot is not connected to X, so commands reach the worker
+**Simulated for now:** the X posts. The bot does not read X yet, so commands reach the worker
 through `pnpm demo:swap`. The practice mode of the landing page uses the bot's parser with a sample
 price, and says that nothing real moves.
 
@@ -38,8 +40,12 @@ pnpm setup:stellar
 pnpm dev
 ```
 
-Open http://localhost:5173. The key belongs to the bot's own test account, never to a user. Without
+Open http://127.0.0.1:5173. The key belongs to the bot's own test account, never to a user. Without
 it everything works except setting the rules, because there is no bot to give permission to.
+
+To link X accounts, create an X app with OAuth 2.0 (confidential client), add the callback
+`http://127.0.0.1:5173/api/auth/x/callback` and set `X_OAUTH_CLIENT_ID` and `X_OAUTH_CLIENT_SECRET`
+in `.env`.
 
 ## Try a swap on testnet
 
