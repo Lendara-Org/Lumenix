@@ -4,7 +4,7 @@ import type { BotTokens } from "./tokens.ts";
 const API_URL = "https://api.x.com/2";
 const TIMEOUT_MS = 10_000;
 /** The smallest and largest page that X accepts. */
-export const MIN_PAGE = 5;
+export const MIN_PAGE = 10;
 const MAX_PAGE = 100;
 
 const id = z.string().regex(/^\d{1,19}$/);
@@ -36,6 +36,10 @@ export interface Post {
 }
 
 export interface MentionQuery {
+  /** The account they mention. */
+  handle: string;
+  /** Only posts by these accounts. X does not return, or bill, any other. */
+  authors: readonly string[];
   /** Newer than this post, or posted from this moment on (Unix seconds). */
   after: { id: string } | { time: number };
   /** Every post that X returns is billed. */
@@ -46,7 +50,7 @@ export interface MentionQuery {
 export interface XApi {
   me(): Promise<{ id: string; handle: string }>;
   /** Oldest first. */
-  mentions(userId: string, query: MentionQuery): Promise<Post[]>;
+  mentions(query: MentionQuery): Promise<Post[]>;
   reply(postId: string, text: string): Promise<string>;
 }
 
@@ -78,12 +82,16 @@ export class XClient implements XApi {
     return { id: data.id, handle: data.username };
   }
 
-  async mentions(userId: string, { after, limit }: MentionQuery): Promise<Post[]> {
+  async mentions({ handle, authors, after, limit }: MentionQuery): Promise<Post[]> {
+    // Without a name the search would return, and bill, posts by anyone.
+    if (authors.length === 0) return [];
+    const from = authors.map((author) => `from:${author}`).join(" OR ");
     const posts: Post[] = [];
     let next: string | undefined;
     // X sends the newest first, so every page is needed to begin with the oldest.
     do {
       const query = new URLSearchParams({
+        query: `@${handle} (${from}) -is:retweet`,
         max_results: String(Math.min(MAX_PAGE, limit - posts.length)),
         "tweet.fields": "author_id,created_at,edit_history_tweet_ids",
         ...("id" in after
@@ -92,7 +100,7 @@ export class XClient implements XApi {
         ...(next && { pagination_token: next }),
       });
       const page = pageSchema.parse(
-        await this.#request(`/users/${userId}/mentions?${query.toString()}`),
+        await this.#request(`/tweets/search/recent?${query.toString()}`),
       );
       for (const post of page.data) {
         posts.push({

@@ -50,6 +50,7 @@ export function buildServer(
     accounts: new OrderStore(deps.db, deps.now),
     x,
     appUrl: config.PUBLIC_APP_URL,
+    allowedHandles: config.X_ALLOWED_HANDLES,
   });
   return app;
 }

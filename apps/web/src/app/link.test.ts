@@ -41,6 +41,7 @@ it.each([
   ["?x=linked", null],
   ["?x=taken", "taken"],
   ["?x=declined", "declined"],
+  ["?x=not_allowed", "not_allowed"],
   ["?x=<b>", "failed"],
 ])("reads the result of X from %s", (search, expected) => {
   expect(linkResult(search)).toBe(expected);

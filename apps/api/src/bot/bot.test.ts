@@ -26,7 +26,7 @@ function start(dailyMentions = 100) {
   const x: XApi = {
     me,
     reply,
-    mentions: (_user, query) => {
+    mentions: (query) => {
       queries.push(query);
       const { after } = query;
       return Promise.resolve(
@@ -40,6 +40,7 @@ function start(dailyMentions = 100) {
     { x, mentions, orders, quote: (amount) => network.quote(amount) },
     {
       handle: "peep",
+      authors: ["ana_dev", "bea"],
       pollSeconds: 15,
       orderTtlSeconds: 300,
       dailyMentions,
@@ -147,13 +148,12 @@ it("answers quotes, status and mistakes of a linked account", async () => {
   expect(sent.some(({ text }) => /https?:|www\./.test(text))).toBe(false);
 });
 
-it("invites a stranger once and ignores small talk", async () => {
-  const stranger = { authorId: "8" };
-  post("100", SWAP, stranger);
-  post("101", SWAP, stranger);
-  post("102", "@peep hello", stranger);
+it("invites an account without a vault once and ignores small talk", async () => {
+  const unlinked = { authorId: "8" };
+  post("100", SWAP, unlinked);
+  post("101", SWAP, unlinked);
+  post("102", "@peep hello", unlinked);
   post("103", "I like @peep");
-  post("104", SWAP, { authorId: "1" });
   await next();
   await next();
   expect(sent).toHaveLength(1);
@@ -168,6 +168,7 @@ it("reads from the last mention, but never older than an order may be", async ()
   await next();
   now += 400;
   await next();
+  expect(queries[0]).toMatchObject({ handle: "peep", authors: ["ana_dev", "bea"] });
   expect(queries.map(({ after }) => after)).toEqual([
     { time: NOW - 300 },
     { time: NOW - 285 },
@@ -177,7 +178,7 @@ it("reads from the last mention, but never older than an order may be", async ()
 });
 
 it("stops reading at the daily limit", async () => {
-  bot = start(5);
+  bot = start(10);
   post("100", "@peep status");
   await bot.tick();
   await next();

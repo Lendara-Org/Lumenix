@@ -1,6 +1,6 @@
 /**
  * Runs a simulated X post through the real parser, database, worker and
- * testnet contracts. Usage: pnpm demo:swap <VAULT_ID> "@peep swap 2 XLM to AQUA"
+ * testnet contracts. Usage: pnpm demo:swap <VAULT_ID> "@Peep_Trade swap 2 XLM to AQUA"
  */
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
@@ -19,7 +19,7 @@ const now = () => Math.floor(Date.now() / 1000);
 
 const [vault = "", text = ""] = parseArgs({ allowPositionals: true }).positionals;
 if (!StrKey.isValidContract(vault) || !text) {
-  throw new Error('Usage: pnpm demo:swap <VAULT_ID> "@peep swap 2 XLM to AQUA"');
+  throw new Error('Usage: pnpm demo:swap <VAULT_ID> "@Peep_Trade swap 2 XLM to AQUA"');
 }
 const config = loadConfig(process.env);
 if (!config.OPERATOR_SECRET_KEY) throw new Error("Set OPERATOR_SECRET_KEY in .env");

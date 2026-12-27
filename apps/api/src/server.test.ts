@@ -20,7 +20,7 @@ it("names the bot's account without revealing its key", async () => {
   const app = buildServer(loadConfig({ OPERATOR_SECRET_KEY: keypair.secret() }), deps);
 
   expect((await app.inject("/bot")).json()).toEqual({
-    handle: "peep",
+    handle: "Peep_Trade",
     operator: keypair.publicKey(),
     canLinkX: false,
     live: false,

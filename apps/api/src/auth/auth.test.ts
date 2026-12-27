@@ -8,7 +8,11 @@ import { buildServer } from "../server.ts";
 import { NOW } from "../testing.ts";
 
 const ORIGIN = "http://127.0.0.1:5173";
-const X_APP = { X_OAUTH_CLIENT_ID: "client", X_OAUTH_CLIENT_SECRET: "app-secret" };
+const X_APP = {
+  X_OAUTH_CLIENT_ID: "client",
+  X_OAUTH_CLIENT_SECRET: "app-secret",
+  X_ALLOWED_HANDLES: "Ana_Dev",
+};
 
 let now: number;
 let xUser: { id: string; username: string };
@@ -164,6 +168,21 @@ it("does not let a second wallet take an X account", async () => {
   const second = await link(Keypair.random());
   expect(second.location).toBe(`${ORIGIN}/app?x=taken`);
   expect(await me(second.cookie)).toMatchObject({ xHandle: null });
+});
+
+it("links only the accounts on the list", async () => {
+  xUser = { id: "43", username: "stranger" };
+  const { cookie, location } = await link(Keypair.random());
+  expect(location).toBe(`${ORIGIN}/app?x=not_allowed`);
+  expect(await me(cookie)).toMatchObject({ xHandle: null });
+
+  xUser = { id: "42", username: "ana_dev" };
+  app = buildServer(loadConfig({ ...X_APP, X_ALLOWED_HANDLES: "" }), {
+    db,
+    now: () => now,
+    fetch: xApi,
+  });
+  expect((await link(Keypair.random())).location).toBe(`${ORIGIN}/app?x=not_allowed`);
 });
 
 it("links nothing when X fails or answers something else", async () => {

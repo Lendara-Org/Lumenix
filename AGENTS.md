@@ -8,7 +8,8 @@ behavior and [docs/integration.md](docs/integration.md) before touching Aquarius
 
 - `apps/web`: React landing page (`src/landing`) and dashboard (`src/app`). Texts are in
   `src/i18n`, in English and Spanish.
-- `apps/api`: Fastify API and the order worker, with SQLite.
+- `apps/api`: Fastify API, with SQLite. `src/auth` links wallets to X accounts, `src/bot` reads and
+  answers mentions, and `src/orders` runs the swaps.
 - `packages/shared`: code with no network access, such as amount handling.
 - `packages/stellar`: Stellar and Aquarius configuration and clients.
 - `contracts/vault`: the Soroban vault.
@@ -35,9 +36,25 @@ behavior and [docs/integration.md](docs/integration.md) before touching Aquarius
 8. Resolve assets by contract ID, never by ticker alone.
 9. Say what is simulated or pending. Do not document as working what has not run.
 
+## The bot on X
+
+- Its account is @Peep_Trade. The handle is in `X_BOT_HANDLE` (`.env`) and in `apps/web/src/bot.ts`,
+  and must change in both.
+- Only the accounts in `X_ALLOWED_HANDLES` can link and use the bot, because X charges for each post
+  read. Never remove that list, and never read mentions without it.
+- Do not set `X_BOT_LIVE=true` without the team's OK. The bot replies in public and spends credits.
+- Run it on one computer at a time. X replaces its refresh token on every use, so two copies end each
+  other's session, and each has its own links.
+- Never print, commit or paste the values of `.env`. Share them only through a private channel.
+- Replies have no links, because X charges much more for them.
+- The README has the steps to test with the real X and a table of problems.
+
 ## Workflow
 
 - Branch from `develop` and open pull requests against it. `main` only receives `develop`.
 - Commits follow Conventional Commits, in English, with at most 14 words. A hook checks it.
 - New behavior comes with tests, including the cases that must be refused.
+- New texts of the web app go in both files of `src/i18n`. Bot commands stay in English.
+- Merge with a merge commit, not squash: `.gitleaksignore` names a commit by its id.
+- When something is tested for real, update the README and `docs/testnet-evidence.md`.
 - Pin dependency versions and commit lockfiles.

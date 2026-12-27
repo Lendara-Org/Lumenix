@@ -10,7 +10,8 @@ describe("loadConfig", () => {
       PORT: 3001,
       PUBLIC_APP_URL: "http://127.0.0.1:5173",
       DATABASE_PATH: resolve(import.meta.dirname, "../../../data/peep.db"),
-      X_BOT_HANDLE: "peep",
+      X_ALLOWED_HANDLES: [],
+      X_BOT_HANDLE: "Peep_Trade",
       X_BOT_LIVE: false,
       X_DAILY_MENTIONS: 100,
       X_POLL_SECONDS: 15,
@@ -42,6 +43,9 @@ describe("loadConfig", () => {
 });
 
 it("starts the bot only with everything it needs", () => {
-  expect(() => loadConfig({ X_BOT_LIVE: "true" })).toThrow("X_BOT_REFRESH_TOKEN");
+  expect(() => loadConfig({ X_BOT_LIVE: "true" })).toThrow("X_ALLOWED_HANDLES");
+  const handles = (list: string) => loadConfig({ X_ALLOWED_HANDLES: list }).X_ALLOWED_HANDLES;
+  expect(handles(" @ana_dev, bea ,")).toEqual(["ana_dev", "bea"]);
+  expect(() => handles("ana OR from:anyone")).toThrow("X_ALLOWED_HANDLES");
   expect(loadConfig({ X_BOT_LIVE: "false" }).X_BOT_LIVE).toBe(false);
 });

@@ -54,6 +54,7 @@ if (config.OPERATOR_SECRET_KEY) {
       },
       {
         handle: config.X_BOT_HANDLE,
+        authors: config.X_ALLOWED_HANDLES,
         pollSeconds: config.X_POLL_SECONDS,
         orderTtlSeconds: config.ORDER_TTL_SECONDS,
         dailyMentions: config.X_DAILY_MENTIONS,
@@ -64,7 +65,10 @@ if (config.OPERATOR_SECRET_KEY) {
       },
     );
     running.push(bot.run(stop.signal));
-    app.log.info({ handle: config.X_BOT_HANDLE }, "Bot is live on X");
+    app.log.info(
+      { handle: config.X_BOT_HANDLE, authors: config.X_ALLOWED_HANDLES },
+      "Bot is live on X",
+    );
   }
 } else {
   app.log.warn("OPERATOR_SECRET_KEY is not set, so no order will be executed");
