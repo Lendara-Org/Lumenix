@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="https://peep-rho.vercel.app/">
+  <a href="https://peep-trade.vercel.app/">
     <img src="docs/assets/readme/hero.png" width="900" alt="Peep — Post it. Swap it. Stellar Hacks: Full Orbit.">
   </a>
 
@@ -7,10 +7,10 @@
   <p><strong>Request a swap from X. Let your Stellar vault enforce the rules.</strong><br>
   <sub>Testnet only · Live wallet dashboard · Real swaps from X posts</sub></p>
   <p>
-    <a href="https://peep-rho.vercel.app/"><strong>Try the demo</strong></a> &nbsp;·&nbsp;
-    <a href="https://peep-rho.vercel.app/app"><strong>Open the live app</strong></a> &nbsp;·&nbsp;
+    <a href="https://peep-trade.vercel.app/"><strong>Try the demo</strong></a> &nbsp;·&nbsp;
+    <a href="https://peep-trade.vercel.app/app"><strong>Open the live app</strong></a> &nbsp;·&nbsp;
     <a href="#testnet-evidence">Verify a swap</a> &nbsp;·&nbsp;
-    <a href="https://peep-rho.vercel.app/api/health">API health</a> &nbsp;·&nbsp;
+    <a href="https://peep-trade.vercel.app/api/health">API health</a> &nbsp;·&nbsp;
     <a href="https://github.com/Lendara-Org/Peep">GitHub</a>
   </p>
   <p>
@@ -26,12 +26,12 @@
 trade and 5 XLM in total. Your Soroban vault checks each request, swaps through Aquarius and
 sends the AQUA straight to your wallet. You can revoke access at any time.
 
-**Try it without a wallet.** [Open Peep](https://peep-rho.vercel.app/), select **Try a sample post**
+**Try it without a wallet.** [Open Peep](https://peep-trade.vercel.app/), select **Try a sample post**
 and drag the swap size from 2 to 6 XLM. With the limit at 3 XLM, the result changes from
 **Would swap** to **Blocked**.
 
 <p align="center">
-  <a href="https://peep-rho.vercel.app/">
+  <a href="https://peep-trade.vercel.app/">
     <img src="docs/assets/readme/demo.gif" width="900" alt="Live site recording. A 6 XLM practice order exceeds the 3 XLM limit. Returning to 2 XLM passes. The dashboard opens at Connect Varial.">
   </a>
   <br>
@@ -85,12 +85,12 @@ revoke permission and withdraw the remaining balance directly from the vault.
 ## How it works
 
 <p align="center">
-  <a href="https://peep-rho.vercel.app/">
+  <a href="https://peep-trade.vercel.app/">
     <img src="docs/assets/readme/how-it-works.png" width="900" alt="Connect Varial and fund the vault, set spending rules, request a swap from a linked account when X is enabled, and receive AQUA in the owner wallet.">
   </a>
 </p>
 
-In the [dashboard](https://peep-rho.vercel.app/app), connect Varial on Testnet, add the AQUA
+In the [dashboard](https://peep-trade.vercel.app/app), connect Varial on Testnet, add the AQUA
 trustline so your wallet can receive the token, create or recover your vault, set the rules and
 deposit test XLM.
 
@@ -195,8 +195,8 @@ RPC history limits can affect how long these records remain available.
 
 ## How to run
 
-For the public demo, open the [landing page](https://peep-rho.vercel.app/) or the
-[Testnet dashboard](https://peep-rho.vercel.app/app). Wallet actions require
+For the public demo, open the [landing page](https://peep-trade.vercel.app/) or the
+[Testnet dashboard](https://peep-trade.vercel.app/app). Wallet actions require
 [Varial](https://varialwallet.com/) set to **Testnet**. Use test tokens only.
 
 ### Run locally
@@ -271,7 +271,7 @@ For a limited run like the recorded one, set `X_TRIAL_WALLET` to the owner's add
 
 Register the exact callback for the selected environment.
 
-- Production — `https://peep-rho.vercel.app/api/auth/x/callback`
+- Production — `https://peep-trade.vercel.app/api/auth/x/callback`
 - Local — `http://127.0.0.1:5173/api/auth/x/callback`
 
 A user must link from a fresh wallet session after authorizing the vault. Changing a policy requires
@@ -281,13 +281,13 @@ linking again. [Configuration checks](apps/api/src/config.ts) · [Bot implementa
 
 ## Current status
 
-| Available now                   | Scope                                                                                                                                        |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public website                  | English and Spanish UI, practice mode with a sample price, Testnet vault dashboard and [API health](https://peep-rho.vercel.app/api/health). |
-| Verified on Testnet             | Deposits, policy changes, Aquarius swaps, revocation, refusal after revocation and withdrawals.                                              |
-| Verified with real X and Varial | One complete run: link, post, swap and public reply. The bot is limited to the team's accounts.                                              |
-| Simulated                       | The sample price and commands in practice mode, and the posts in the earlier swaps of the [evidence](docs/testnet-evidence.md).              |
-| Not running yet                 | X on the public site. That deployment only checks receipts.                                                                                  |
+| Available now                   | Scope                                                                                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public website                  | English and Spanish UI, practice mode with a sample price, Testnet vault dashboard and [API health](https://peep-trade.vercel.app/api/health). |
+| Verified on Testnet             | Deposits, policy changes, Aquarius swaps, revocation, refusal after revocation and withdrawals.                                                |
+| Verified with real X and Varial | One complete run: link, post, swap and public reply. The bot is limited to the team's accounts.                                                |
+| Simulated                       | The sample price and commands in practice mode, and the posts in the earlier swaps of the [evidence](docs/testnet-evidence.md).                |
+| Not running yet                 | X on the public site. That deployment only checks receipts.                                                                                    |
 
 ## Roadmap
 

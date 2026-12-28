@@ -131,3 +131,11 @@ These were refused during simulation, so they have no transaction:
   the Testnet Aquarius pool Wasm and local simulated authorizations. Of 2 XLM deposited, 1 XLM
   yielded 359.5306722 AQUA to the owner. Replay and post-revocation execution were refused.
   The owner withdrew the remaining 1 XLM. No transaction was broadcast by this check.
+
+## Public demo domain, 2026-12-28
+
+The [landing page](https://peep-trade.vercel.app/) and [dashboard](https://peep-trade.vercel.app/app)
+returned HTTP 200. The [health endpoint](https://peep-trade.vercel.app/api/health) reported Testnet.
+The former domain redirected all three paths with HTTP 308 and preserved the dashboard query string.
+An empty wallet challenge reached input validation from the new origin (400) and was rejected from
+the former origin (403). These HTTP checks involved no wallet signature, transaction or X login.
