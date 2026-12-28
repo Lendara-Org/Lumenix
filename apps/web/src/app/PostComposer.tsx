@@ -55,6 +55,22 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
     };
   }, [amount, quote, account.readAt]);
 
+  const trialUntil = account.bot?.trialUntil;
+  const [expired, setExpired] = useState<number | null>(null);
+  useEffect(() => {
+    if (!trialUntil) return;
+    const timer = setTimeout(
+      () => {
+        setExpired(trialUntil);
+      },
+      Math.max(0, trialUntil * 1000 - Date.now()),
+    );
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [trialUntil]);
+  const trialClosed =
+    trialUntil !== undefined && (expired === trialUntil || trialUntil <= account.readAt);
   const fresh = amount !== null && answer?.amount === amount ? answer : null;
   const impact =
     fresh?.out && account.price && amount
@@ -71,6 +87,7 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
 
   let verdict = { className: "wait", text: t.waiting };
   if (amount === null) verdict = { className: "no", text: t.badAmount };
+  else if (trialUntil && amount !== 2n * ONE) verdict = { className: "no", text: t.trialAmount };
   else if (fresh?.out === null) {
     verdict = { className: "no", text: t.noPrice };
   } else if (fresh) {
@@ -118,7 +135,7 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
         <button type="button" className="button" disabled={!post} onClick={() => void copy()}>
           {copied ? messages.dashboard.copied : t.copy}
         </button>
-        {!account.bot?.live ? (
+        {!account.bot?.live || trialClosed ? (
           <span className="pill pill-grey">{t.soon}</span>
         ) : !account.xHandle ||
           account.staleLink ||
@@ -132,6 +149,9 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
             <a
               className="button light"
               href={`https://x.com/intent/post?text=${encodeURIComponent(post)}`}
+              onClick={(event) => {
+                if (trialUntil && Date.now() >= trialUntil * 1000) event.preventDefault();
+              }}
               target="_blank"
               rel="noreferrer"
             >

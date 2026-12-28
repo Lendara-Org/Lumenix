@@ -81,6 +81,7 @@ function world() {
       wallet: () =>
         Promise.resolve({
           exists: state.funded,
+          total: state.funded ? 103n * XLM : 0n,
           spendable: state.funded ? 100n * XLM : 0n,
           aqua: state.aqua,
         }),
@@ -309,7 +310,7 @@ it("explains why X did not link, once", async () => {
   const { services, state } = ready();
   state.canLinkX = false;
   render(<DashboardPage services={services} />);
-  await screen.findByText("Linking X: coming soon");
+  await screen.findByText("Linking X is off");
   expect(screen.getByRole("alert").textContent).toContain("Another wallet");
   expect(window.location.search).toBe("");
 });
@@ -317,7 +318,7 @@ it("explains why X did not link, once", async () => {
 it("offers to post on X only when the bot is live and the account is linked", async () => {
   const { services, state } = ready();
   const { unmount } = render(<DashboardPage services={services} />);
-  expect(await screen.findByText("X bot: invite-only test")).toBeDefined();
+  expect(await screen.findByText("X bot is off")).toBeDefined();
   unmount();
 
   state.live = true;
@@ -534,4 +535,34 @@ it("retires the original deposit form after background receipt confirmation", as
     expect(screen.queryByRole("dialog")).toBeNull();
   });
   expect(sign).toHaveBeenCalledOnce();
+});
+
+it("keeps wallet reserves visible and withdrawal available after depositing the maximum", async () => {
+  const { services } = ready();
+  services.stellar.wallet = () =>
+    Promise.resolve({ exists: true, total: 24000001n, spendable: 0n, aqua: 0n });
+  render(<DashboardPage services={services} />);
+  expect((await screen.findByText(/2\.4000001 XLM/)).textContent).toContain("0 XLM available");
+  expect(screen.getByRole("button", { name: "Deposit" })).toHaveProperty("disabled", true);
+  await click("Withdraw");
+  expect(screen.getByRole("dialog")).toBeDefined();
+});
+
+it("offers only the authorized amount in a bounded X session", async () => {
+  const { state, services } = ready();
+  state.live = true;
+  state.session = { wallet: OWNER, xHandle: "ana_dev", vault: vaultAddress(OWNER), generation: 1 };
+  services.bot = () =>
+    Promise.resolve({
+      live: true,
+      operator: BOT,
+      handle: "Peep_Trade",
+      canLinkX: true,
+      trialUntil: Math.floor(Date.now() / 1000) + 300,
+    });
+  render(<DashboardPage services={services} />);
+  expect(await screen.findByRole("link", { name: "Post on X" })).toBeDefined();
+  fireEvent.change(screen.getByLabelText(/You swap/), { target: { value: "1" } });
+  expect(screen.queryByRole("link", { name: "Post on X" })).toBeNull();
+  expect(screen.getByText("This test accepts one swap of 2 XLM.")).toBeDefined();
 });

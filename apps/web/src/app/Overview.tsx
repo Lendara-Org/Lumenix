@@ -81,7 +81,7 @@ export function Overview(props: OverviewProps) {
                 <button
                   type="button"
                   className="button"
-                  disabled={account.wallet.aqua === null}
+                  disabled={account.wallet.aqua === null || account.wallet.spendable === 0n}
                   onClick={() => {
                     open("deposit");
                   }}
@@ -102,7 +102,11 @@ export function Overview(props: OverviewProps) {
                 </button>
               </div>
               <p>
-                {t.walletHolds(show(account.wallet.spendable), show(account.wallet.aqua ?? 0n))}
+                {t.walletHolds(
+                  show(account.wallet.total),
+                  show(account.wallet.aqua ?? 0n),
+                  show(account.wallet.spendable),
+                )}
               </p>
               {account.wallet.aqua === null && (
                 <ActionButton stage={stage} onClick={() => void act({ kind: "allowAqua" })}>

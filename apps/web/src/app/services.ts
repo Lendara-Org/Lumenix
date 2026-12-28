@@ -10,6 +10,7 @@ const botSchema = z.object({
   canLinkX: z.boolean(),
   /** The bot is reading X right now. */
   live: z.boolean(),
+  trialUntil: z.number().int().positive().optional(),
 });
 
 /** The account the rules will allow to swap. Null when the API has none. */
