@@ -2,7 +2,7 @@
 
 Trade Stellar assets from X with limited, revocable on-chain permissions.
 
-> **Status:** in development, testnet only. Nothing here has been audited.
+> **Status:** in development, testnet only. Internal [review and remediation](auditoria/2026-12-27-d155c2f/Informe.md) only. No independent certification.
 
 ## Idea
 
@@ -32,21 +32,33 @@ uses the bot's parser with a sample price, and says that nothing real moves.
 Needs Node.js 24, pnpm 9.15 and the [Varial](https://varialwallet.com) extension set to Testnet.
 
 ```bash
-pnpm install
-cp .env.example .env
-pnpm setup:stellar
-.tools/bin/stellar keys generate peep-bot --network testnet --fund
-.tools/bin/stellar keys secret peep-bot   # paste it as OPERATOR_SECRET_KEY in .env
+pnpm install --frozen-lockfile
+if [ ! -e .env ]; then (umask 077 && cp .env.example .env); fi
+chmod 600 .env
 pnpm dev
 ```
 
-Open http://127.0.0.1:5173. The key belongs to the bot's own test account, never to a user. Without
-it everything works except setting the rules, because there is no bot to give permission to.
+Open http://127.0.0.1:5173/app. Keep Testnet selected. The API, web app, vault inspection,
+withdrawal and revocation work without enabling X. Leave `X_BOT_LIVE`, `WORKER_ENABLED` and
+`X_LINK_ENABLED` off for local testing. Policy creation requires the operator corresponding
+to the public Testnet identity pinned in `packages/stellar/src/testnet.ts`. Provision its secret
+privately on the operator machine only. An unrelated generated key will be refused.
+
+For a historical vault, use **View or recover a vault** and verify the owner and contract ID.
+After a lost response, keep the same browser profile and use **Refresh and check pending transactions**.
+Do not clear site storage or repeat the action elsewhere. If RPC history is incomplete, reconcile
+independently from the transaction hash before authorizing further movement.
+
+Run `pnpm verify:testnet` for a read-only check of two vaults and historical swap receipts.
+It depends on RPC retention. See the [Testnet results](docs/testnet-evidence.md) for the
+separate, signed trustline test.
 
 ## Try a swap on testnet
 
 Finish the five steps of the dashboard and use **Copy address** under your vault. Then run a
-simulated X post through the real parser, database, worker and contracts:
+simulated X post through the real parser, separate `data/demo.db`, worker and contracts.
+A swap here **moves Testnet tokens**. Use only your own authorized test vault and keep the bot off.
+Before retrying a command, check the existing order and hash. Each CLI invocation creates a new post.
 
 ```bash
 pnpm demo:swap <VAULT_ID> "@Peep_Trade swap 2 XLM to AQUA"
@@ -75,15 +87,16 @@ database of that computer (`data/peep.db`), so everyone has to link their accoun
 2. Fill in `.env`. Ask the team for the values through a private channel, never through GitHub, X or
    an issue.
 
-   | Variable              | Value                            |
-   | --------------------- | -------------------------------- |
-   | `OPERATOR_SECRET_KEY` | Key of the bot's testnet account |
-   | `X_BOT_HANDLE`        | `Peep_Trade`                     |
-
-| `X_ALLOWED_HANDLES` | X accounts of the team, separated by commas, such as `ana_dev,bea` |
-| `X_OAUTH_CLIENT_ID`, `X_OAUTH_CLIENT_SECRET` | Keys of the X app |
-| `X_BOT_REFRESH_TOKEN` | Refresh token of @Peep_Trade, with the scopes `tweet.read`, `tweet.write`, `users.read` and `offline.access` |
-| `X_BOT_LIVE` | `true` to turn the bot on |
+   | Variable                                     | Value                                                                                                        |
+   | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+   | `OPERATOR_SECRET_KEY`                        | Key of the bot's testnet account                                                                             |
+   | `X_BOT_HANDLE`                               | `Peep_Trade`                                                                                                 |
+   | `X_ALLOWED_HANDLES`                          | X accounts of the team, separated by commas, such as `ana_dev,bea`                                           |
+   | `X_OAUTH_CLIENT_ID`, `X_OAUTH_CLIENT_SECRET` | Keys of the X app                                                                                            |
+   | `X_BOT_REFRESH_TOKEN`                        | Refresh token of @Peep_Trade, with the scopes `tweet.read`, `tweet.write`, `users.read` and `offline.access` |
+   | `X_BOT_ID`                                   | Verified numeric account ID of the bot                                                                       |
+   | `X_BOT_LIVE` and `WORKER_ENABLED`            | Both required for live execution, only with prior team approval                                              |
+   | `X_LINK_ENABLED`                             | Enables provider access for linking even without live polling. Keep off for local testing                    |
 
 3. Run `pnpm dev`. The log must say `Bot is live on X`, with no `X step failed` after it.
 
@@ -104,13 +117,13 @@ Also try what must be refused: an amount above the limit, and a swap after **Tur
 
 ### 3. When you finish
 
-Set `X_BOT_LIVE=false` and restart. Add the transactions to
+Set `X_BOT_LIVE`, `X_LINK_ENABLED` and `WORKER_ENABLED` to `false` and restart. Add the transactions to
 [docs/testnet-evidence.md](docs/testnet-evidence.md) and update what this file says was tested.
 
 | Problem                                                    | What to do                                                                                   |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| The dashboard says "Posting from X: coming soon"           | The bot is off. Set `X_BOT_LIVE=true` and restart                                            |
-| The dashboard says "Linking X: coming soon"                | The keys of the X app are missing in `.env`                                                  |
+| The dashboard says "Posting from X: coming soon"           | Check both live switches and team approval                                                   |
+| The dashboard says "Linking X: coming soon"                | Check the explicit linking switch, allowlist and OAuth configuration                         |
 | X shows an error before asking for permission              | The callback in the X console is not exactly the one above                                   |
 | The dashboard says that another wallet uses that X account | Unlink it from that wallet first                                                             |
 | The dashboard says that the account is not on the list     | Add it to `X_ALLOWED_HANDLES` and restart                                                    |
@@ -118,7 +131,7 @@ Set `X_BOT_LIVE=false` and restart. Add the transactions to
 | `X_BOT_HANDLE is not the account of the bot` in the log    | The token belongs to another X account                                                       |
 | `X refused the request: 402` or `403` in the log           | Check the credits and permissions in the X console                                           |
 | The bot does not answer                                    | The post must contain only the command, be under five minutes old and be newer than the link |
-| The dashboard says "Needs new rules"                       | The bot has another account now. Save the rules again                                        |
+| The dashboard says "Needs new rules"                       | Verify the pinned operator before changing rules and linking again                           |
 
 ## Contribute
 
