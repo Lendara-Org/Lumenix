@@ -34,7 +34,7 @@ jobs:
       - run: pnpm check:types
       - run: pnpm check:test
       - run: pnpm build:web
-      - run: pnpm audit --prod --audit-level high
+      - run: pnpm audit --audit-level moderate
 
   contract:
     name: Contract
