@@ -1,4 +1,5 @@
 import { createHash, createCipheriv, createDecipheriv, randomBytes, hkdfSync } from "node:crypto";
+import type { Sql } from "postgres";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { XAppCredentials } from "../auth/x.ts";
@@ -23,7 +24,7 @@ const answerSchema = z.object({
 export interface BotTokens {
   access(): Promise<string>;
   /** The next call to `access` asks X for a new token. */
-  expire(): void;
+  expire(): void | Promise<void>;
 }
 
 /**
@@ -32,7 +33,8 @@ export interface BotTokens {
  * in the environment only starts the chain; changing it starts another.
  */
 export class XTokens implements BotTokens {
-  readonly #db: DatabaseSync;
+  readonly #db: DatabaseSync | Sql;
+  readonly #initial: string;
   readonly #app: XAppCredentials;
   readonly #seed: string;
   readonly #key: Buffer;
@@ -40,7 +42,7 @@ export class XTokens implements BotTokens {
   readonly #fetch: typeof fetch;
 
   constructor(
-    db: DatabaseSync,
+    db: DatabaseSync | Sql,
     app: XAppCredentials,
     refreshToken: string,
     now: () => number,
@@ -54,6 +56,8 @@ export class XTokens implements BotTokens {
     this.#key = Buffer.from(
       hkdfSync("sha256", refreshToken, app.clientSecret, "peep/x-tokens/v1", 32),
     );
+    this.#initial = refreshToken;
+    if (typeof db === "function") return;
     const stored = this.#row();
     if (stored?.seed_hash !== this.#seed) this.#save("", refreshToken, 0);
     else if (!stored.refresh_token.startsWith("v1."))
@@ -74,16 +78,35 @@ export class XTokens implements BotTokens {
   }
 
   async access(): Promise<string> {
-    const row = this.#row();
+    const db = this.#db;
+    if (typeof db === "function") {
+      await db`INSERT INTO peep.tokens VALUES(true,${this.#seed},${this.#seal("")},${this.#seal(this.#initial)},0)
+      ON CONFLICT(singleton) DO UPDATE SET seed_hash=excluded.seed_hash,access_token=excluded.access_token,refresh_token=excluded.refresh_token,expires_at=0 WHERE peep.tokens.seed_hash<>excluded.seed_hash`;
+    }
+    const row =
+      typeof db === "function"
+        ? rowSchema.parse(
+            (
+              await db`SELECT seed_hash,access_token,refresh_token,expires_at::float8 AS expires_at FROM peep.tokens WHERE seed_hash=${this.#seed}`
+            )[0],
+          )
+        : this.#row();
     if (!row) throw new Error("The bot has no X token");
     if (row.expires_at - MARGIN_SECONDS > this.#now()) return this.#open(row.access_token);
 
     // Never reuse a refresh token whose exchange may already have succeeded.
-    const claimed = this.#db
-      .prepare(
-        "UPDATE x_bot_token SET expires_at=-1 WHERE expires_at>=0 AND refresh_token=? AND seed_hash=?",
-      )
-      .run(row.refresh_token, this.#seed);
+    const claimed =
+      typeof db === "function"
+        ? {
+            changes: (
+              await db`UPDATE peep.tokens SET expires_at=-1 WHERE expires_at>=0 AND refresh_token=${row.refresh_token} AND seed_hash=${this.#seed}`
+            ).count,
+          }
+        : db
+            .prepare(
+              "UPDATE x_bot_token SET expires_at=-1 WHERE expires_at>=0 AND refresh_token=? AND seed_hash=?",
+            )
+            .run(row.refresh_token, this.#seed);
     if (!claimed.changes) throw new Error("Uncertain X token rotation. Replace the seed.");
     const { clientId, clientSecret } = this.#app;
     const response = await this.#fetch(TOKEN_URL, {
@@ -101,20 +124,31 @@ export class XTokens implements BotTokens {
     // The answer may repeat secrets, so only its status is reported.
     if (!response.ok) throw new Error(`X refused the bot's token: ${String(response.status)}`);
     const next = answerSchema.parse(await response.json());
-    this.#save(next.access_token, next.refresh_token, this.#now() + next.expires_in);
+    if (typeof db === "function") {
+      const changed =
+        await db`UPDATE peep.tokens SET access_token=${this.#seal(next.access_token)},refresh_token=${this.#seal(next.refresh_token)},expires_at=${this.#now() + next.expires_in} WHERE seed_hash=${this.#seed} AND expires_at=-1 AND refresh_token=${row.refresh_token}`;
+      if (!changed.count) throw new Error("Rotation superseded");
+    } else this.#save(next.access_token, next.refresh_token, this.#now() + next.expires_in);
     return next.access_token;
   }
 
-  expire(): void {
+  async expire(): Promise<void> {
+    if (typeof this.#db === "function") {
+      await this
+        .#db`UPDATE peep.tokens SET expires_at=0 WHERE seed_hash=${this.#seed} AND expires_at>=0`;
+      return;
+    }
     this.#db.prepare("UPDATE x_bot_token SET expires_at = 0 WHERE expires_at>=0").run();
   }
 
   #row() {
+    if (typeof this.#db === "function") throw new Error("SQLite only");
     const row = this.#db.prepare("SELECT * FROM x_bot_token").get();
     return row && rowSchema.parse(row);
   }
 
   #save(access: string, refresh: string, expiresAt: number): void {
+    if (typeof this.#db === "function") throw new Error("SQLite only");
     this.#db
       .prepare(
         `INSERT INTO x_bot_token (id, seed_hash, access_token, refresh_token, expires_at)

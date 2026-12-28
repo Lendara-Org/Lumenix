@@ -16,6 +16,7 @@
     "verify:testnet": "node apps/api/testnet.ts",
     "demo:swap": "pnpm --silent --filter @peep/api demo:swap",
     "build": "pnpm build:web && pnpm build:contract",
+    "build:cloud": "pnpm build:web && pnpm --filter @peep/api build:cloud",
     "build:web": "pnpm --filter @peep/web build",
     "build:contract": "PATH=\"$PWD/.tools/bin:$PATH\" stellar contract build --locked",
     "setup:stellar": "scripts/install-stellar-cli.sh",

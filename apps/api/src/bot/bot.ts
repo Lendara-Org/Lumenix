@@ -1,10 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { ContractRefusal, type SwapGateway } from "@peep/stellar";
 import { handleMention, type MentionOutcome } from "../mentions.ts";
-import type { OrderStore } from "../orders/store.ts";
+import type { OrderQueue, BotBackend } from "../persistence.ts";
 import { MIN_PAGE, XRefusal, type Post, type XApi } from "./client.ts";
 import { NO_PRICE, orderReply, quoteReply, refusalReply } from "./replies.ts";
-import type { MentionStore, NextReply } from "./store.ts";
+import type { NextReply } from "./store.ts";
 
 const TICK_MS = 1_000;
 /** Wait after an error, unless X says when to come back. */
@@ -27,8 +27,8 @@ export interface BotOptions {
 
 interface BotDeps {
   x: XApi;
-  mentions: MentionStore;
-  orders: OrderStore;
+  mentions: BotBackend;
+  orders: OrderQueue;
   quote: SwapGateway["quote"];
 }
 
@@ -46,7 +46,7 @@ export class Bot {
   }
 
   async run(signal: AbortSignal): Promise<void> {
-    this.#deps.mentions.closeInterrupted();
+    await this.#deps.mentions.closeInterrupted();
     while (!signal.aborted) {
       await this.tick();
       await sleep(TICK_MS, undefined, { signal }).catch(() => undefined);
@@ -84,22 +84,26 @@ export class Bot {
   async #read(): Promise<void> {
     const { x, mentions } = this.#deps;
     const { now, orderTtlSeconds, dailyMentions } = this.#options;
-    const limit = dailyMentions - mentions.readToday();
+    const limit = dailyMentions - (await mentions.readToday());
     if (limit < MIN_PAGE) return;
 
     await this.verifyAccount();
     const oldest = now() - orderTtlSeconds;
-    const latest = mentions.latest();
+    const latest = await mentions.latest();
     const after = latest && latest.postedAt > oldest ? { id: latest.id } : { time: oldest };
     const { handle, authors } = this.#options;
-    const settle = mentions.reserve("read", limit, dailyMentions);
+    const settle = await mentions.reserve("read", limit, dailyMentions);
     const posts = await x.mentions({ handle, authors, after, limit });
-    settle(posts.length);
+    await settle(posts.length);
     for (const post of posts) {
       // An edited post comes back with a new id, but it is still one order.
-      if (!mentions.has(post.originalId) && post.postedAt <= now() && post.postedAt >= oldest)
+      if (
+        !(await mentions.has(post.originalId)) &&
+        post.postedAt <= now() &&
+        post.postedAt >= oldest
+      )
         await this.#handle(post);
-      mentions.advance(post);
+      await mentions.advance(post);
     }
   }
 
@@ -128,14 +132,14 @@ export class Bot {
     } catch (error) {
       // The pool cannot quote that amount. Any other error is tried again later.
       if (!(error instanceof ContractRefusal)) throw error;
-      mentions.add(post, { text: NO_PRICE });
+      await mentions.add(post, { text: NO_PRICE });
       return;
     }
     const invite = outcome.kind === "refused" && outcome.reason === "NOT_LINKED";
-    mentions.add(post, this.#next(outcome, authorId), invite);
+    await mentions.add(post, await this.#next(outcome, authorId), invite);
   }
 
-  #next(outcome: MentionOutcome, authorId: string): NextReply {
+  async #next(outcome: MentionOutcome, authorId: string): Promise<NextReply> {
     const { mentions, orders } = this.#deps;
     switch (outcome.kind) {
       case "order":
@@ -149,31 +153,40 @@ export class Bot {
         // People may just be talking about the bot.
         if (reason === "NOT_ADDRESSED") return null;
         const silent =
-          reason === "NOT_LINKED" ? mentions.wasInvited(authorId) : !orders.findAccount(authorId);
+          reason === "NOT_LINKED"
+            ? await mentions.wasInvited(authorId)
+            : !(await orders.findAccount(authorId));
         return silent ? null : { text: refusalReply(reason, this.#options.handle) };
       }
     }
   }
 
+  async flush() {
+    await this.#reply();
+  }
   async #reply(): Promise<void> {
     const { x, mentions, orders } = this.#deps;
-    for (const { originalId, orderId } of mentions.waiting()) {
-      const order = orders.get(orderId);
+    for (const { originalId, orderId } of await mentions.waiting()) {
+      const order = await orders.get(orderId);
       if (order && order.status !== "pending" && order.status !== "submitting") {
-        mentions.ready(originalId, orderReply(order));
+        await mentions.ready(originalId, orderReply(order));
       }
     }
-    if (!mentions.hasReady() || mentions.used("reply") >= this.#options.dailyMentions) return;
+    if (
+      !(await mentions.hasReady()) ||
+      (await mentions.used("reply")) >= this.#options.dailyMentions
+    )
+      return;
     await this.verifyAccount();
-    mentions.reserve("reply", 1, this.#options.dailyMentions);
-    const reply = mentions.takeReply();
+    await mentions.reserve("reply", 1, this.#options.dailyMentions);
+    const reply = await mentions.takeReply();
     if (!reply) return;
     try {
-      mentions.sent(reply.originalId, await x.reply(reply.postId, reply.text));
+      await mentions.sent(reply.originalId, await x.reply(reply.postId, reply.text));
     } catch (error) {
       const refused = error instanceof XRefusal;
       const state = !refused ? "unknown" : error.status === 429 ? "ready" : "failed";
-      mentions.notSent(reply.originalId, state);
+      await mentions.notSent(reply.originalId, state);
       throw error;
     }
   }

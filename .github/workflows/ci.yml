@@ -17,6 +17,17 @@ concurrency:
 jobs:
   typescript:
     name: TypeScript
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: peep_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PEEP_TEST_PG: "1"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -33,7 +44,7 @@ jobs:
       - run: pnpm check:lint
       - run: pnpm check:types
       - run: pnpm check:test
-      - run: pnpm build:web
+      - run: pnpm build:cloud
       - run: pnpm audit --audit-level moderate
 
   contract:

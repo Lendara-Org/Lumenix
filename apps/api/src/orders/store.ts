@@ -7,7 +7,7 @@ export type OrderSource = "x" | "demo";
 
 const amount = z.string().transform(BigInt).nullable();
 
-const orderSchema = z
+export const orderSchema = z
   .object({
     id: z.number(),
     source: z.enum(["x", "demo"]),
@@ -64,7 +64,7 @@ const orderSchema = z
 
 export type Order = z.infer<typeof orderSchema>;
 
-const accountSchema = z
+export const accountSchema = z
   .object({ user_id: z.number(), contract_id: z.string(), linked_at: z.number() })
   .transform((row) => ({ userId: row.user_id, vault: row.contract_id, linkedAt: row.linked_at }));
 

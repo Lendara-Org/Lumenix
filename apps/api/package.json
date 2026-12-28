@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:cloud": "node build.js",
     "dev": "node --env-file-if-exists=../../.env --watch src/main.ts",
     "start": "node --env-file-if-exists=../../.env src/main.ts",
     "typecheck": "tsc",
@@ -14,6 +15,10 @@
     "@peep/stellar": "workspace:*",
     "@stellar/stellar-sdk": "17.5.0",
     "fastify": "5.12.10",
+    "postgres": "4.4.0",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }
