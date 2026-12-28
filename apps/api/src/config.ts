@@ -104,7 +104,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const result = schema.safeParse(present);
   if (!result.success) {
     throw new Error(
-      `Invalid environment: ${result.error.issues.map((i) => i.path.join(".")).join(", ")}. Set both or neither OAuth keys. Live mode requires X_ALLOWED_HANDLES and X_BOT_ID.`,
+      `Invalid environment: ${result.error.issues.map((i) => (i.code === "custom" ? i.path.join(".") + " (" + i.message + ")" : i.path.join("."))).join(", ")}.`,
     );
   }
   return result.data;

@@ -126,6 +126,21 @@ const MIGRATIONS = [
  `,
   `UPDATE orders SET owner=(SELECT wallet FROM users WHERE users.id=orders.user_id)
  WHERE owner IS NULL AND status IN ('unknown','submitting');`,
+  `CREATE TRIGGER stop_replies_on_unlink AFTER UPDATE OF x_user_id ON users
+   WHEN OLD.x_user_id IS NOT NEW.x_user_id
+   BEGIN
+     UPDATE mentions SET reply_state='none' WHERE author_id=OLD.x_user_id
+       AND reply_state IN ('ready','waiting');
+   END;
+   CREATE TRIGGER stop_replies_on_policy_change AFTER UPDATE OF link_version ON vaults
+   BEGIN
+     UPDATE mentions SET reply_state='none'
+       WHERE author_id=(SELECT x_user_id FROM users WHERE id=OLD.user_id)
+       AND reply_state IN ('ready','waiting');
+   END;
+   UPDATE mentions SET reply_state='none' WHERE reply_state IN ('ready','waiting')
+     AND author_id IN (SELECT x_user_id FROM users JOIN vaults ON users.id=vaults.user_id WHERE policy_generation IS NULL);
+  `,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

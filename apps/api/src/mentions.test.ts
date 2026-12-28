@@ -158,3 +158,54 @@ it("takes a process lock before using an operator and rejects the wrong network"
     rmSync(folder, { recursive: true });
   }
 });
+
+it("keeps status private across a change of X account", async () => {
+  await mention("@peep swap 2 XLM to AQUA");
+  store.linkVault("GOWNER", "x-2", VAULT, 1);
+  await expect(mention("@peep status", { authorId: "x-2" })).resolves.toEqual({
+    kind: "status",
+    order: undefined,
+  });
+});
+it("reconciles a restored SQLite snapshot without a second signature", async () => {
+  const { backup } = await import("node:sqlite");
+  const { OrderWorker } = await import("./orders/worker.ts");
+  const dir = mkdtempSync(join(tmpdir(), "peep-copy-"));
+  const db = openDatabase(join(dir, "primary.db"));
+  try {
+    const now = () => NOW;
+    const rpc = new FakeNetwork();
+    const settings = {
+      now,
+      slippageBps: 100,
+      orderTtlSeconds: 300,
+      onError: (e: unknown) => {
+        throw e;
+      },
+    };
+    store = new OrderStore(db, now);
+    store.linkVault("GOWNER", "x-1", VAULT, 1);
+    await mention("@peep swap 0.00001 XLM to AQUA");
+    await new OrderWorker(store, rpc, settings).tick();
+    const hash = store.inFlight()?.txHash;
+    expect(hash).toBeTruthy();
+    const file = join(dir, "snapshot.db");
+    await backup(db, file);
+    const copy = openDatabase(file);
+    try {
+      expect(copy.prepare("PRAGMA integrity_check").get()?.integrity_check).toBe("ok");
+      expect(copy.prepare("PRAGMA foreign_key_check").all()).toHaveLength(0);
+      const recovered = new OrderStore(copy, now);
+      const order = recovered.inFlight();
+      expect(order?.txHash).toBe(hash);
+      await new OrderWorker(recovered, rpc, settings).tick();
+      expect(recovered.get(order?.id ?? 0)?.status).toBe("confirmed");
+      expect(rpc.received).toHaveLength(1);
+    } finally {
+      copy.close();
+    }
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true });
+  }
+});

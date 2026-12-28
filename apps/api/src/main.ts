@@ -1,7 +1,7 @@
 import { requireTestnet, reserveOperator } from "./runtime.ts";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { StellarGateway } from "@peep/stellar";
+import { StellarGateway, TESTNET } from "@peep/stellar";
 import { rpc } from "@stellar/stellar-sdk";
 import { Bot } from "./bot/bot.ts";
 import { XClient } from "./bot/client.ts";
@@ -45,6 +45,7 @@ if (config.WORKER_ENABLED && config.OPERATOR_SECRET_KEY) {
   const server = new rpc.Server(config.STELLAR_RPC_URL);
   await requireTestnet(server);
   const gateway = new StellarGateway(config.OPERATOR_SECRET_KEY, server);
+  if (gateway.operator !== TESTNET.operator) throw new Error("Unexpected Testnet operator");
   mkdirSync(join(import.meta.dirname, "../../../data"), { recursive: true, mode: 0o700 });
   lock = reserveOperator(join(import.meta.dirname, "../../../data", gateway.operator + ".lock"));
   const orders = new OrderStore(db, now);

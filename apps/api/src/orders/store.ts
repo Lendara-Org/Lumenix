@@ -217,7 +217,15 @@ export class OrderStore {
   }
 
   latestOf(userId: number): Order | undefined {
-    return this.#one("user_id = ? ORDER BY id DESC", userId);
+    return this.#one(
+      `user_id = ? AND EXISTS (
+        SELECT 1 FROM vaults v JOIN users u ON u.id=v.user_id
+        WHERE v.user_id=orders.user_id AND orders.link_version=v.link_version
+        AND orders.author_id=u.x_user_id AND orders.vault=v.contract_id
+        AND orders.generation=v.policy_generation
+      ) ORDER BY id DESC`,
+      userId,
+    );
   }
 
   inFlight(): Order | undefined {

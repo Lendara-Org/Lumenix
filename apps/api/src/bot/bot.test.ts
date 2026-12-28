@@ -293,3 +293,13 @@ it("retains a conservative reservation when a page is lost", () => {
   now += 86400;
   expect(mentions.readToday()).toBe(0);
 });
+
+it("suppresses a queued financial reply after unlink", async () => {
+  post("101", SWAP);
+  await bot.tick();
+  await worker.tick();
+  await worker.tick();
+  orders.unlinkX("GOWNER");
+  await next();
+  expect(sent).toEqual([]);
+});

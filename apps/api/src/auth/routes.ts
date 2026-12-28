@@ -84,7 +84,7 @@ export function registerAuth(
   });
 
   app.get("/me", (request) => {
-    const session = auth.findSession(sessionToken(request), true);
+    const session = auth.findSession(sessionToken(request));
     return { session: session ?? null };
   });
 
@@ -111,7 +111,7 @@ export function registerAuth(
   app.get("/auth/x/callback", async (request, reply) => {
     const back = (result: string) => reply.redirect(`${appUrl}/app?x=${result}`);
     const token = sessionToken(request);
-    const session = auth.findSession(token);
+    const session = auth.findSession(token, true);
     const query = callbackQuery.safeParse(request.query);
     if (!x || !session || !query.success) return back("failed");
     const { state, code, error } = query.data;

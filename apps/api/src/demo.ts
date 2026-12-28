@@ -30,6 +30,7 @@ process.umask(0o077);
 const server = new rpc.Server(config.STELLAR_RPC_URL);
 await requireTestnet(server);
 const gateway = new StellarGateway(config.OPERATOR_SECRET_KEY, server);
+if (gateway.operator !== TESTNET.operator) throw new Error("Unexpected Testnet operator");
 const dir = resolve(import.meta.dirname, "../../../data");
 const file = resolve(dir, "demo.db");
 if (config.DATABASE_PATH === file) throw new Error("Demo database must be separate");
@@ -69,7 +70,7 @@ async function settle(order: Order): Promise<Order> {
     slippageBps: config.MAX_SLIPPAGE_BPS,
     orderTtlSeconds: config.ORDER_TTL_SECONDS,
     now,
-    onError: (error) => print(`Retrying: ${String(error)}`),
+    onError: () => print("Retrying after a network or validation error"),
   });
   const stop = new AbortController();
   const running = worker.run(stop.signal);

@@ -236,6 +236,7 @@ it("invalidates every outstanding login on unlink, including during callback", a
 it("requires recent proof and supports logout", async () => {
   const cookie = await signIn(Keypair.random());
   now += 301;
+  expect(await me(cookie)).not.toBeNull();
   expect((await post("/auth/x/start", {}, cookie)).statusCode).toBe(401);
   await post("/auth/logout", {}, cookie);
   expect(await me(cookie)).toBeNull();
