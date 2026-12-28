@@ -241,7 +241,7 @@ linking again. [Configuration checks](apps/api/src/config.ts) · [Bot implementa
 
 ## Team
 
-[Anouk Rímola](https://github.com/AnoukRImola) · [Karen Giannetto](https://github.com/KaruG1999) · [Maria Elisa Araya - 3lisa](https://github.com/mariaelisaaraya)
+[Anouk Rímola](https://github.com/AnoukRImola) · [Elisa Araya](https://github.com/mariaelisaaraya) · [Karen Giannetto](https://github.com/KaruG1999)
 
 Contributions go through pull requests to `develop`. Read the [contributor guide](AGENTS.md) and
 run `pnpm check` before opening a pull request.
