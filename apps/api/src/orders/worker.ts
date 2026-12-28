@@ -11,6 +11,7 @@ const MIN_SECONDS_LEFT = 10;
 const POLL_MS = 2_000;
 
 export interface WorkerOptions {
+  until?: number;
   authors?: readonly string[];
   slippageBps: number;
   orderTtlSeconds: number;
@@ -36,10 +37,24 @@ export class OrderWorker {
     this.#options = options;
   }
 
-  async run(signal: AbortSignal): Promise<void> {
+  async run(signal: AbortSignal, mode: "execute" | "monitor" = "execute"): Promise<void> {
     while (!signal.aborted) {
-      await this.tick();
+      if (mode === "monitor") await this.monitor();
+      else await this.tick();
       await sleep(POLL_MS, undefined, { signal }).catch(() => undefined);
+    }
+  }
+
+  async monitor() {
+    const now = this.#options.now();
+    const active = this.#store.inFlight();
+    const order = active ?? (now >= this.#nextRecovery ? this.#store.unknown() : undefined);
+    if (!order) return;
+    if (!active) this.#nextRecovery = now + 60;
+    try {
+      await this.reconcile(order.id);
+    } catch (error) {
+      this.#options.onError(error, order);
     }
   }
 
@@ -89,7 +104,7 @@ export class OrderWorker {
   async #prepare(order: Order) {
     const { now, orderTtlSeconds, slippageBps } = this.#options;
     const time = now();
-    const deadline = order.postedAt + orderTtlSeconds;
+    const deadline = Math.min(order.postedAt + orderTtlSeconds, this.#options.until ?? Infinity);
     if (deadline - time < MIN_SECONDS_LEFT) throw new OrderRefusal("EXPIRED");
 
     if (!order.owner || !this.#store.authorized(order, this.#options.authors))
@@ -113,6 +128,7 @@ export class OrderWorker {
     };
     const sign = await this.#gateway.prepareSwap(request);
     if (BigInt(now()) > policy.validUntil) throw new OrderRefusal("POLICY_EXPIRED");
+    if (now() >= request.expiresAt) throw new OrderRefusal("EXPIRED");
     return { ...request, sign, quotedOut };
   }
 

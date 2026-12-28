@@ -5,6 +5,7 @@ import { loadConfig } from "../config.ts";
 import { openDatabase } from "../database.ts";
 import { OrderStore } from "../orders/store.ts";
 import { buildServer } from "../server.ts";
+import { Trial } from "../bot/trial.ts";
 import { Bot } from "../bot/bot.ts";
 import { MentionStore } from "../bot/store.ts";
 import { OrderWorker } from "../orders/worker.ts";
@@ -395,4 +396,59 @@ it("carries a signed session through a simulated X post, worker restart, private
   expect(rpc.received).toHaveLength(1);
   expect(rpc.executed).toHaveLength(1);
   expect(onError).toHaveBeenCalledOnce();
+});
+
+it("gates real OAuth by trial wallet, bot identity and deadline", async () => {
+  const wallet = Keypair.random();
+  const config = loadConfig({
+    ...X_APP,
+    X_BOT_LIVE: "true",
+    WORKER_ENABLED: "true",
+    X_BOT_ID: "5",
+    X_BOT_REFRESH_TOKEN: "test",
+    OPERATOR_SECRET_KEY: Keypair.random().secret(),
+    X_TRIAL_UNTIL: String(now + 600),
+    X_TRIAL_WALLET: wallet.publicKey(),
+  });
+  const clock = () => now;
+  const trial = new Trial(db, { wallet: wallet.publicKey(), until: now + 600, now: clock });
+  app = buildServer(config, {
+    db,
+    now: clock,
+    fetch: xApi,
+    trial,
+    generation: () => Promise.resolve(1),
+    workerMode: () => "execute",
+  });
+  const data = async () => (await app.inject("/bot")).json<{ live: boolean; canLinkX: boolean }>();
+  expect(await data()).toMatchObject({ canLinkX: false, live: false });
+  const orders = new OrderStore(db, clock);
+  await trial.tick({
+    orders,
+    worker: new OrderWorker(orders, new FakeNetwork(), {
+      now: clock,
+      orderTtlSeconds: 300,
+      slippageBps: 100,
+      onError: vi.fn(),
+    }),
+    x: {
+      me: () => Promise.resolve({ id: "5", handle: "peep" }),
+      mentions: vi.fn(),
+      reply: vi.fn(),
+    },
+    handle: "peep",
+    accountId: "5",
+    authors: ["ana_dev"],
+    pollSeconds: 15,
+  });
+  expect(await data()).toMatchObject({ canLinkX: true, live: true });
+  expect((await post("/auth/x/start", {}, await signIn(Keypair.random()))).statusCode).toBe(503);
+  const { location } = await link(wallet);
+  expect(location).toBe(ORIGIN + "/app?x=linked");
+  expect(orders.linkedAuthor(wallet.publicKey())?.id).toBe("42");
+  expect(xApi).toHaveBeenCalledTimes(3);
+  now += 600;
+  expect(await data()).toMatchObject({ canLinkX: false, live: false });
+  expect((await post("/auth/x/start", {}, await signIn(wallet))).statusCode).toBe(503);
+  expect(xApi).toHaveBeenCalledTimes(3);
 });

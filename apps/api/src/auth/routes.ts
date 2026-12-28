@@ -19,6 +19,7 @@ const callbackQuery = z.object({
 });
 
 export interface AuthDeps {
+  canLink: (wallet: string) => boolean;
   reserveIdentity: () => void;
   generation: (wallet: string, vault: string) => Promise<number>;
   auth: AuthStore;
@@ -34,7 +35,7 @@ export interface AuthDeps {
 /** Links a wallet, proven with a signature, to an X account, proven by X. */
 export function registerAuth(
   app: FastifyInstance,
-  { reserveIdentity, auth, accounts, x, appUrl, allowedHandles, generation }: AuthDeps,
+  { canLink, reserveIdentity, auth, accounts, x, appUrl, allowedHandles, generation }: AuthDeps,
 ): void {
   const allowed = new Set(allowedHandles.map((handle) => handle.toLowerCase()));
   // Another site cannot act with the visitor's cookie.
@@ -106,7 +107,7 @@ export function registerAuth(
     const token = sessionToken(request);
     const session = auth.findSession(token, true);
     if (!session) return fail(reply, 401, "NO_SESSION");
-    if (!x) return fail(reply, 503, "X_NOT_CONFIGURED");
+    if (!x || !canLink(session.wallet)) return fail(reply, 503, "X_NOT_CONFIGURED");
     const state = newSecret();
     const verifier = newSecret();
     const input = z
@@ -133,7 +134,7 @@ export function registerAuth(
     const token = sessionToken(request);
     const session = auth.findSession(token, true);
     const query = callbackQuery.safeParse(request.query);
-    if (!x || !session || !query.success) return back("failed");
+    if (!x || !session || !canLink(session.wallet) || !query.success) return back("failed");
     const { state, code, error } = query.data;
     const login = auth.takeXLogin(token, state);
     if (!login) return back("failed");
@@ -147,8 +148,13 @@ export function registerAuth(
       const { wallet } = session;
       const gen = await generation(wallet, login.vault);
       if (gen !== login.generation) return await back("failed");
-      accounts.linkVault(wallet, user.id, login.vault, gen, user.handle, () =>
-        auth.finishXLogin(token, state),
+      accounts.linkVault(
+        wallet,
+        user.id,
+        login.vault,
+        gen,
+        user.handle,
+        () => canLink(wallet) && auth.finishXLogin(token, state),
       );
       return await back("linked");
     } catch (error) {

@@ -50,6 +50,11 @@ const schema = z
       .enum(["true", "false"])
       .default("false")
       .transform((v) => v === "true"),
+    X_TRIAL_UNTIL: z.coerce.number().int().positive().optional(),
+    X_TRIAL_WALLET: z
+      .string()
+      .refine((address) => StrKey.isValidEd25519PublicKey(address))
+      .optional(),
     X_BOT_ID: z
       .string()
       .regex(/^\d{1,19}$/)
@@ -72,10 +77,16 @@ const schema = z
     error: "Set both or neither",
     path: ["X_OAUTH_CLIENT_SECRET"],
   })
-  .refine((env) => !env.WORKER_ENABLED || (env.X_BOT_LIVE && !!env.OPERATOR_SECRET_KEY), {
-    error: "Worker requires live mode and operator",
+  .refine((env) => !env.WORKER_ENABLED || !!env.OPERATOR_SECRET_KEY, {
+    error: "Worker requires an operator",
     path: ["WORKER_ENABLED"],
   })
+  .refine(
+    (env) =>
+      (!env.X_TRIAL_UNTIL && !env.X_TRIAL_WALLET) ||
+      (env.X_BOT_LIVE && !!env.X_TRIAL_UNTIL && !!env.X_TRIAL_WALLET),
+    { error: "Trial requires a deadline, wallet and live bot", path: ["X_TRIAL_UNTIL"] },
+  )
   .refine(
     (env) => !env.X_LINK_ENABLED || (!!env.X_OAUTH_CLIENT_ID && env.X_ALLOWED_HANDLES.length > 0),
     { error: "Linking requires OAuth and X_ALLOWED_HANDLES", path: ["X_LINK_ENABLED"] },

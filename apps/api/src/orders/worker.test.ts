@@ -322,3 +322,35 @@ it("executes just the requested order when resuming the CLI", async () => {
   expect(store.get(first.id)?.status).toBe("pending");
   expect(network.received).toHaveLength(1);
 });
+
+it("monitors receipts while X is off without starting or resending any order", async () => {
+  const first = addOrder();
+  network.mode = "lose";
+  await worker.tick();
+  const pending = addOrder("second");
+  await worker.monitor();
+  expect(network.received).toHaveLength(1);
+  network.time += 61;
+  await worker.monitor();
+  await worker.monitor();
+  expect(store.get(first.id)?.error).toBe("NOT_INCLUDED");
+  expect(store.get(pending.id)?.status).toBe("pending");
+});
+it("does not sign after a bounded session closes during preparation", async () => {
+  const order = addOrder();
+  const sign = vi.fn();
+  vi.spyOn(network, "prepareSwap").mockImplementation(() => {
+    network.time += 21;
+    return Promise.resolve(sign);
+  });
+  const scoped = new OrderWorker(store, network, {
+    now: () => network.time,
+    until: NOW + 20,
+    slippageBps: 100,
+    orderTtlSeconds: 300,
+    onError,
+  });
+  await scoped.tick(order.id);
+  expect(sign).not.toHaveBeenCalled();
+  expect(store.get(order.id)?.error).toBe("EXPIRED");
+});

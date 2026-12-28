@@ -175,6 +175,17 @@ export class OrderStore {
     return row && z.object({ x_user_id: z.string() }).parse(row).x_user_id;
   }
 
+  linkedAuthor(wallet: string) {
+    const row = this.#db
+      .prepare(
+        `SELECT x_user_id AS id,x_handle AS handle,linked_at AS linkedAt FROM users
+    JOIN vaults ON vaults.user_id=users.id WHERE wallet=? AND x_user_id IS NOT NULL AND x_handle IS NOT NULL
+    AND policy_generation IS NOT NULL`,
+      )
+      .get(wallet);
+    return row && z.object({ id: z.string(), handle: z.string(), linkedAt: z.number() }).parse(row);
+  }
+
   findAccount(xUserId: string): LinkedAccount | undefined {
     const row = this.#db
       .prepare(

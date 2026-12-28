@@ -145,6 +145,7 @@ const MIGRATIONS = [
    ALTER TABLE x_logins ADD COLUMN generation INTEGER;
    ALTER TABLE x_logins ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0;
    CREATE UNIQUE INDEX one_login_per_wallet ON x_logins(wallet);`,
+  `CREATE TABLE x_trials (deadline INTEGER PRIMARY KEY, started_at INTEGER NOT NULL) STRICT;`,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

@@ -1,3 +1,4 @@
+import { Keypair } from "@stellar/stellar-sdk";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "./config.ts";
@@ -58,4 +59,11 @@ it("keeps the operator inert and linking disabled until explicitly enabled", () 
   expect(c.X_LINK_ENABLED).toBe(false);
   expect(() => loadConfig({ WORKER_ENABLED: "true" })).toThrow();
   expect(() => loadConfig({ STELLAR_RPC_URL: "http://rpc.invalid" })).toThrow();
+});
+
+it("permits a receipt worker without running X and refuses incomplete trial settings", () => {
+  const c = loadConfig({ WORKER_ENABLED: "true", OPERATOR_SECRET_KEY: Keypair.random().secret() });
+  expect(c.X_BOT_LIVE).toBe(false);
+  expect(() => loadConfig({ X_TRIAL_UNTIL: "1" })).toThrow();
+  expect(() => loadConfig({ X_TRIAL_WALLET: Keypair.random().publicKey() })).toThrow();
 });
