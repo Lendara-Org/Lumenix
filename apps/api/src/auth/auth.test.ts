@@ -82,7 +82,12 @@ it("links a proven wallet to a proven X account, and unlinks it", async () => {
   const owner = Keypair.random();
   const { cookie, location } = await link(owner);
   expect(location).toBe(`${ORIGIN}/app?x=linked`);
-  expect(await me(cookie)).toEqual({ wallet: owner.publicKey(), xHandle: "ana_dev" });
+  expect(await me(cookie)).toEqual({
+    wallet: owner.publicKey(),
+    xHandle: "ana_dev",
+    vault: vaultAddress(owner.publicKey()),
+    generation: 1,
+  });
   const store = new OrderStore(db, () => now);
   expect(store.findAccount("42")).toMatchObject({
     vault: vaultAddress(owner.publicKey()),

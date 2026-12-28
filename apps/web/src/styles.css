@@ -1755,3 +1755,17 @@ dialog::backdrop {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.identity,
+.activity li,
+.balance,
+.rows dd {
+  overflow-wrap: anywhere;
+}
+.identity summary {
+  cursor: pointer;
+  margin-block: 1rem;
+}
+.identity .form {
+  max-width: 42rem;
+}

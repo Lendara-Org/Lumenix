@@ -56,6 +56,7 @@ export const varial: Wallet = {
   async restore() {
     if (!(await sdk.isConnected()).isConnected) return null;
     if (!(await sdk.isAllowed()).isAllowed) return null;
+    await requireTestnet();
     const { address } = await sdk.getAddress();
     return address || null;
   },
@@ -67,7 +68,7 @@ export const varial: Wallet = {
       address,
     });
     check(signed);
-    if (!signed.signedTxXdr) throw new WalletProblem("failed");
+    if (!signed.signedTxXdr || signed.signerAddress !== address) throw new WalletProblem("failed");
     return signed.signedTxXdr;
   },
 
@@ -79,7 +80,11 @@ export const varial: Wallet = {
     });
     check(signed);
     // Wallets older than version 4 answer in another format.
-    if (typeof signed.signedMessage !== "string" || !signed.signedMessage) {
+    if (
+      signed.signerAddress !== address ||
+      typeof signed.signedMessage !== "string" ||
+      !signed.signedMessage
+    ) {
       throw new WalletProblem("failed");
     }
     return signed.signedMessage;

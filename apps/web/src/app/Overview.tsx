@@ -80,6 +80,7 @@ export function Overview(props: OverviewProps) {
                 <button
                   type="button"
                   className="button"
+                  disabled={account.wallet.aqua === null}
                   onClick={() => {
                     open("deposit");
                   }}
@@ -102,6 +103,11 @@ export function Overview(props: OverviewProps) {
               <p>
                 {t.walletHolds(show(account.wallet.spendable), show(account.wallet.aqua ?? 0n))}
               </p>
+              {account.wallet.aqua === null && (
+                <ActionButton stage={stage} onClick={() => void act({ kind: "allowAqua" })}>
+                  {messages.setup.allow}
+                </ActionButton>
+              )}
               <CopyVault id={account.vaultId} />
             </section>
 
@@ -178,7 +184,11 @@ export function Overview(props: OverviewProps) {
               onUnlink={props.onUnlinkX}
             />
             <PostComposer account={account} vault={vault} state={state} quote={props.quote} />
-            <Activity events={account.activity} />
+            {account.activityUnavailable ? (
+              <p role="status">{messages.activity.unavailable}</p>
+            ) : (
+              <Activity events={account.activity} />
+            )}
           </div>
         </div>
       </div>
@@ -225,7 +235,12 @@ export function Overview(props: OverviewProps) {
                   {...(policy && {
                     current: {
                       maxPerTrade: policy.maxPerTrade,
-                      budget: budget ?? policy.maxPerTrade,
+                      budget: policy.remainingBudget,
+                      rate:
+                        policy.minRateNum % policy.minRateDen === 0n
+                          ? String(policy.minRateNum / policy.minRateDen)
+                          : "",
+                      expires: Number(policy.validUntil),
                     },
                   })}
                   stage={stage}
@@ -310,6 +325,11 @@ function describe(event: ActivityEvent, t: Messages["activity"]): string {
     case "deposited":
       return t.deposited(show(event.amount));
     case "withdrawn":
+      if (
+        event.token !== TESTNET.assets.XLM.contract &&
+        event.token !== TESTNET.assets.AQUA.contract
+      )
+        return t.unknown(String(event.amount), event.token);
       return t.withdrawn(
         show(event.amount),
         event.token === TESTNET.assets.XLM.contract ? "XLM" : "AQUA",

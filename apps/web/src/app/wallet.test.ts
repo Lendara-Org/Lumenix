@@ -73,3 +73,12 @@ describe("varial", () => {
     await expect(varial.restore()).resolves.toBeNull();
   });
 });
+
+it("refuses a signature by another wallet", async () => {
+  await expect(varial.sign("xdr", "GOTHER")).rejects.toMatchObject({ kind: "failed" });
+  vi.mocked(sdk.signMessage).mockResolvedValueOnce({
+    signerAddress: "GABC",
+    signedMessage: "c2ln",
+  });
+  await expect(varial.signMessage("code", "GOTHER")).rejects.toMatchObject({ kind: "failed" });
+});

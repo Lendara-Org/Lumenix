@@ -100,7 +100,7 @@ type StepBodyProps = Omit<SetupProps, "problem"> & { step: number };
 
 function StepBody({ step, account, stage, ...on }: StepBodyProps): ReactNode {
   const {
-    t: { setup: t, forms },
+    t: { setup: t, forms, dashboard },
   } = useLanguage();
 
   if (!account) {
@@ -180,6 +180,17 @@ function StepBody({ step, account, stage, ...on }: StepBodyProps): ReactNode {
       return (
         <>
           <p className="large">{t.depositBody}</p>
+          {account.vault?.policy?.enabled && (
+            <ActionButton
+              stage={stage}
+              className="danger"
+              onClick={() => {
+                on.onAction({ kind: "revoke", vault: account.vaultId });
+              }}
+            >
+              {dashboard.turnOff}
+            </ActionButton>
+          )}
           <AmountForm
             verb={forms.deposit}
             max={account.wallet.spendable}

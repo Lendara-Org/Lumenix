@@ -4,7 +4,7 @@ const count = (one: string, many: string) => (n: number) => `${String(n)} ${n ==
 
 export const es: Messages = {
   title: "Peep: cambia tokens de Stellar desde X",
-  otherLanguage: "Switch to English",
+  otherLanguage: "EN · Switch to English",
   shell: {
     home: "Peep, inicio",
     main: "Principal",
@@ -170,6 +170,13 @@ export const es: Messages = {
     depositBody: "Tu XLM va a tu propia bóveda. Retíralo cuando quieras.",
   },
   forms: {
+    overflow: "Reducí el monto o la tasa mínima. Su producto supera el límite del contrato.",
+    wrongOperator: "El operador no coincide con la cuenta de Peep en Testnet. Se bloqueó la firma.",
+    operator: "Operador en Testnet",
+    expiry: "Vence el",
+    permission:
+      "El operador puede usar todo el presupuesto al precio mínimo, incluso sin un post. Al guardar tendrás que volver a vincular X.",
+    keep: "Mantener vencimiento",
     stages: {
       preparing: "Preparando…",
       signing: "Confirma en tu billetera…",
@@ -205,6 +212,12 @@ export const es: Messages = {
     day: count("día", "días"),
   },
   dashboard: {
+    refresh: "Actualizar y consultar operaciones pendientes",
+    logout: "Cerrar sesión",
+    manage: "Ver o recuperar una bóveda",
+    owner: "Titular y destinatario",
+    recover: "ID del contrato de Peep o Lumenix",
+    verify: "Verificar y abrir bóveda",
     searching: "Buscando tu billetera…",
     network: "Stellar Testnet",
     title: "Tu panel",
@@ -230,7 +243,7 @@ export const es: Messages = {
     turnOffTitle: "¿Apagar a Peep?",
     replaceRules: "Las reglas nuevas reemplazan a las anteriores y reinician el presupuesto.",
     turnOffBody:
-      "Todos los cambios se detienen de inmediato, incluso uno ya en camino. Tu dinero se queda en tu bóveda.",
+      "Cuando Stellar confirme la revocación, el permiso anterior dejará de funcionar. Un cambio en curso podría confirmarse antes.",
     close: "Cerrar",
     dismiss: "Descartar",
     confirmed: "Confirmado en Stellar.",
@@ -260,6 +273,8 @@ export const es: Messages = {
     price: "El precio está ahora por debajo de tu mínimo.",
   },
   composer: {
+    impact: (time: string, pct: string) =>
+      `Cotización de las ${time}. Pérdida estimada frente a la referencia de 1 XLM: ${pct}%. Actualiza a los 30 segundos.`,
     title: "Crea tu post",
     amount: "Cambias, en XLM",
     quote: (aqua) => `Recibes unos ${aqua} AQUA al precio de hoy`,
@@ -275,6 +290,9 @@ export const es: Messages = {
     postOnX: "Publicar en X",
   },
   x: {
+    stale:
+      "La vinculación no cubre esta bóveda y sus reglas actuales. Volvé a vincular X antes de publicar.",
+    unknown: "Vínculo sin verificar",
     title: "Tu cuenta de X",
     notLinked: "X sin vincular",
     body: "Dile a Peep cuál es tu cuenta, para que solo tus posts puedan pedir un cambio.",
@@ -286,6 +304,8 @@ export const es: Messages = {
     unlink: "Desvincular",
   },
   activity: {
+    unknown: (amount: string, id: string) => `Retiro de ${amount} unidades base de ${id}`,
+    unavailable: "No se pudo consultar la actividad. Actualizá para volver a intentar.",
     title: "Actividad",
     empty: "Nada en los últimos siete días.",
     see: "Ver la transacción",

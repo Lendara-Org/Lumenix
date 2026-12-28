@@ -9,7 +9,7 @@ const count = (one: string, many: string) => (n: number) => `${String(n)} ${n ==
 /** Commands stay in English in every language, because the bot reads only those. */
 export const en = {
   title: "Peep: swap Stellar tokens from X",
-  otherLanguage: "Cambiar a español",
+  otherLanguage: "ES · Cambiar a español",
   shell: {
     home: "Peep, home",
     main: "Main",
@@ -174,6 +174,13 @@ export const en = {
     depositBody: "Your XLM goes to your own vault. Withdraw it any time.",
   },
   forms: {
+    overflow: "Reduce the amount or the minimum rate. Their product exceeds the contract limit.",
+    wrongOperator: "The operator does not match Peep’s Testnet account. Signing is blocked.",
+    operator: "Operator on Testnet",
+    expiry: "Expires at",
+    permission:
+      "The operator can swap up to the entire budget at your minimum price, even without a post. Saving requires linking X again.",
+    keep: "Keep expiry",
     stages: {
       preparing: "Getting it ready…",
       signing: "Confirm in your wallet…",
@@ -209,6 +216,12 @@ export const en = {
     day: count("day", "days"),
   },
   dashboard: {
+    refresh: "Refresh and check pending transactions",
+    logout: "Sign out",
+    manage: "View or recover a vault",
+    owner: "Owner and recipient",
+    recover: "Peep or Lumenix contract ID",
+    verify: "Verify and open vault",
     searching: "Looking for your wallet…",
     network: "Stellar testnet",
     title: "Dashboard",
@@ -234,7 +247,7 @@ export const en = {
     turnOffTitle: "Turn off Peep?",
     replaceRules: "New rules replace the old ones and start the budget again.",
     turnOffBody:
-      "All swaps stop at once, even one already on its way. Your money stays in your vault.",
+      "After Stellar confirms revocation, the old permission stops working. A swap may still settle first.",
     close: "Close",
     dismiss: "Dismiss",
     confirmed: "Confirmed on Stellar.",
@@ -258,6 +271,8 @@ export const en = {
     price: "The price is below your minimum now.",
   },
   composer: {
+    impact: (time: string, pct: string) =>
+      `Quoted at ${time}. Estimated price loss against the 1 XLM preview: ${pct}%. Refresh after 30 seconds.`,
     title: "Make your post",
     amount: "You swap, in XLM",
     quote: (aqua: string) => `You get about ${aqua} AQUA at today’s price`,
@@ -273,6 +288,9 @@ export const en = {
     postOnX: "Post on X",
   },
   x: {
+    stale:
+      "The link no longer covers this vault and its current rules. Link X again before posting.",
+    unknown: "Link not verified",
     title: "Your X account",
     notLinked: "X not linked",
     body: "Tell Peep which account is yours, so only your posts can ask for a swap.",
@@ -284,6 +302,8 @@ export const en = {
     unlink: "Unlink",
   },
   activity: {
+    unknown: (amount: string, id: string) => `Withdrew ${amount} base units of ${id}`,
+    unavailable: "Activity is unavailable. Refresh to try again.",
     title: "Activity",
     empty: "Nothing in the last seven days.",
     see: "See the transaction",

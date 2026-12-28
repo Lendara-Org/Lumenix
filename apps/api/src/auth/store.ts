@@ -9,8 +9,17 @@ export const SESSION_SECONDS = 7 * 86_400;
 const challengeSchema = z.object({ wallet: z.string(), message: z.string() });
 const loginSchema = z.object({ verifier: z.string(), vault: z.string() });
 const sessionSchema = z
-  .object({ wallet: z.string(), x_handle: z.string().nullable() })
-  .transform((row) => ({ wallet: row.wallet, xHandle: row.x_handle }));
+  .object({
+    wallet: z.string(),
+    x_handle: z.string().nullable(),
+    contract_id: z.string().nullable(),
+    policy_generation: z.number().nullable(),
+  })
+  .transform((row) => ({
+    wallet: row.wallet,
+    xHandle: row.x_handle,
+    ...(row.x_handle && { vault: row.contract_id, generation: row.policy_generation }),
+  }));
 
 export type Challenge = z.infer<typeof challengeSchema>;
 export type Session = z.infer<typeof sessionSchema>;
@@ -74,8 +83,8 @@ export class AuthStore {
   findSession(token: string, fresh = false): Session | undefined {
     const row = this.#db
       .prepare(
-        `SELECT sessions.wallet, x_handle FROM sessions
-         LEFT JOIN users ON users.wallet = sessions.wallet
+        `SELECT sessions.wallet,x_handle,contract_id,policy_generation FROM sessions
+         LEFT JOIN users ON users.wallet = sessions.wallet LEFT JOIN vaults ON vaults.user_id=users.id
          WHERE token_hash = ? AND expires_at > ?`,
       )
       .get(hash(token), this.#now() + (fresh ? SESSION_SECONDS - CHALLENGE_SECONDS : 0));

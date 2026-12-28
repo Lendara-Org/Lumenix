@@ -1,7 +1,14 @@
 import { z } from "zod";
 
 const sessionSchema = z.object({
-  session: z.object({ wallet: z.string(), xHandle: z.string().nullable() }).nullable(),
+  session: z
+    .object({
+      wallet: z.string(),
+      xHandle: z.string().nullable(),
+      vault: z.string().nullable().optional(),
+      generation: z.number().nullable().optional(),
+    })
+    .nullable(),
 });
 const challengeSchema = z.object({ nonce: z.string(), message: z.string() });
 const startSchema = z.object({ url: z.url({ protocol: /^https$/, hostname: /^x\.com$/ }) });
@@ -26,7 +33,8 @@ export interface XLink {
   /** Proves to the API that the wallet belongs to the visitor. */
   signIn(address: string, sign: (message: string) => Promise<string>): Promise<void>;
   /** The page of X where the visitor gives permission. */
-  start(): Promise<string>;
+  start(vault?: string): Promise<string>;
+  logout(): Promise<void>;
   unlink(): Promise<void>;
 }
 
@@ -52,8 +60,11 @@ export const liveLink: XLink = {
     const { nonce, message } = challengeSchema.parse(await post("/auth/challenge", { address }));
     await post("/auth/verify", { nonce, signature: await sign(message) });
   },
-  async start() {
-    return startSchema.parse(await post("/auth/x/start")).url;
+  async logout() {
+    await post("/auth/logout");
+  },
+  async start(vault) {
+    return startSchema.parse(await post("/auth/x/start", { vault })).url;
   },
   async unlink() {
     await post("/auth/x/unlink");

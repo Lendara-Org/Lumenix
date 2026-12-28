@@ -7,7 +7,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { refusal, type BotState } from "./checks.ts";
 import { readAmount } from "./forms.tsx";
 import type { Services } from "./services.ts";
-import { DECIMALS, show } from "./text.ts";
+import { DECIMALS, ONE, show } from "./text.ts";
 import type { Account } from "./useAccount.ts";
 
 interface PostComposerProps {
@@ -23,7 +23,9 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
   const t = messages.composer;
 
   const [text, setText] = useState("2");
-  const [answer, setAnswer] = useState<{ amount: bigint; out: bigint | null } | null>(null);
+  const [answer, setAnswer] = useState<{ amount: bigint; out: bigint | null; at: number } | null>(
+    null,
+  );
   const [copied, setCopied] = useState(false);
   const amount = readAmount(text);
 
@@ -34,17 +36,30 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
       quote(amount)
         .catch(() => null)
         .then((out) => {
-          if (current) setAnswer({ amount, out });
+          if (current) {
+            setAnswer({ amount, out, at: Date.now() });
+          }
         })
         .catch(() => undefined);
     }, 350);
+    const expiry = setTimeout(() => {
+      if (current) {
+        current = false;
+        setAnswer({ amount, out: null, at: Date.now() });
+      }
+    }, 30_000);
     return () => {
+      clearTimeout(expiry);
       current = false;
       clearTimeout(timer);
     };
-  }, [amount, quote]);
+  }, [amount, quote, account.readAt]);
 
   const fresh = amount !== null && answer?.amount === amount ? answer : null;
+  const impact =
+    fresh?.out && account.price && amount
+      ? 10000n - (fresh.out * ONE * 10000n) / (amount * account.price)
+      : null;
   const reason =
     amount !== null && fresh !== null && fresh.out !== null
       ? refusal(vault, account.vaultXlm, state, amount, fresh.out, messages)
@@ -83,6 +98,14 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
           }}
         />
         <small>{t.quote(fresh?.out ? show(fresh.out) : "…")}</small>
+        {fresh?.out && impact !== null ? (
+          <small>
+            {t.impact(
+              new Date(fresh.at).toLocaleTimeString(),
+              formatAmount(impact > 0n ? impact : 0n, 2),
+            )}
+          </small>
+        ) : null}
       </label>
       <p key={verdict.className} className={`verdict ${verdict.className}`} role="status">
         {verdict.className !== "wait" && (
@@ -97,7 +120,10 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
         </button>
         {!account.bot?.live ? (
           <span className="pill pill-grey">{t.soon}</span>
-        ) : !account.xHandle ? (
+        ) : !account.xHandle ||
+          account.staleLink ||
+          account.wallet.aqua === null ||
+          verdict.className !== "yes" ? (
           <button type="button" className="button light outline" disabled>
             {t.linkFirst}
           </button>

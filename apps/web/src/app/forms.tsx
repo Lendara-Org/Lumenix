@@ -1,6 +1,6 @@
 import { useLanguage } from "../i18n/language.tsx";
 import { formatAmount, parseAmount } from "@peep/shared";
-import type { Rules } from "@peep/stellar";
+import { TESTNET, type Rules } from "@peep/stellar";
 import { useState, type ReactNode, type SyntheticEvent } from "react";
 import { DECIMALS, ONE, show } from "./text.ts";
 import type { Stage } from "./useAccount.ts";
@@ -101,7 +101,7 @@ interface RulesFormProps {
   /** The bot's account. Without it there is nobody to give permission to. */
   operator: string | null;
   price: bigint | null;
-  current?: { maxPerTrade: bigint; budget: bigint };
+  current?: { maxPerTrade: bigint; budget: bigint; rate: string; expires: number };
   stage: Stage | null;
   onSubmit: (rules: Rules) => void;
 }
@@ -113,12 +113,18 @@ export function RulesForm({ operator, price, current, stage, onSubmit }: RulesFo
   const [max, setMax] = useState(current ? formatAmount(current.maxPerTrade, DECIMALS) : "3");
   const [budget, setBudget] = useState(current ? formatAmount(current.budget, DECIMALS) : "10");
   // Leaves room for the price to move 10% before swaps stop.
-  const [rate, setRate] = useState(price ? String((price * 9n) / 10n / ONE) : "");
-  const [days, setDays] = useState(7);
+  const [rate, setRate] = useState(
+    current?.rate ?? (price ? String((price * 9n) / 10n / ONE) : ""),
+  );
+  const [start] = useState(() => Math.floor(Date.now() / 1000));
+  const keep = current && current.expires > start;
+  const [days, setDays] = useState(keep ? 0 : 7);
+  const validUntil = current && days === 0 ? current.expires : start + days * DAY;
 
   const maxAmount = readAmount(max);
   const budgetAmount = readAmount(budget);
   const minRate = /^\d{1,12}$/.test(rate) ? BigInt(rate) : 0n;
+  const overflow = maxAmount !== null && maxAmount * minRate >= 1n << 127n;
   const errors = {
     max: maxAmount === null ? t.positive : null,
     budget:
@@ -127,26 +133,40 @@ export function RulesForm({ operator, price, current, stage, onSubmit }: RulesFo
         : maxAmount !== null && budgetAmount < maxAmount
           ? t.budgetTooLow
           : null,
-    rate: minRate === 0n ? t.whole : price !== null && minRate * ONE > price ? t.rateTooHigh : null,
+    rate: overflow
+      ? t.overflow
+      : minRate === 0n
+        ? t.whole
+        : price !== null && minRate * ONE > price
+          ? t.rateTooHigh
+          : null,
   };
 
-  if (!operator) {
+  if (operator !== TESTNET.operator) {
     return (
       <p className="problem" role="alert">
-        {t.noBot}
+        {operator ? t.wrongOperator : t.noBot}
       </p>
     );
   }
 
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
-    if (maxAmount === null || budgetAmount === null || errors.budget || minRate === 0n) return;
+    if (
+      maxAmount === null ||
+      budgetAmount === null ||
+      stage ||
+      overflow ||
+      errors.budget ||
+      minRate === 0n
+    )
+      return;
     onSubmit({
       operator,
       maxPerTrade: maxAmount,
       budget: budgetAmount,
       minRate,
-      validUntil: Math.floor(Date.now() / 1000) + days * DAY,
+      validUntil,
     });
   };
   return (
@@ -176,6 +196,19 @@ export function RulesForm({ operator, price, current, stage, onSubmit }: RulesFo
       />
       <fieldset className="choices">
         <legend>{t.ends}</legend>
+        {keep && (
+          <label>
+            <input
+              type="radio"
+              name="days"
+              checked={days === 0}
+              onChange={() => {
+                setDays(0);
+              }}
+            />
+            {t.keep}
+          </label>
+        )}
         {DURATIONS.map((option) => (
           <label key={option}>
             <input
@@ -190,10 +223,16 @@ export function RulesForm({ operator, price, current, stage, onSubmit }: RulesFo
           </label>
         ))}
       </fieldset>
+      <p className="identity">
+        {t.operator} <code>{operator}</code>
+        <br />
+        {t.expiry} {new Date(validUntil * 1000).toISOString()}
+      </p>
+      <small>{t.permission}</small>
       <div className="actions">
         <ActionButton
           stage={stage}
-          disabled={errors.max !== null || errors.budget !== null || minRate === 0n}
+          disabled={overflow || errors.max !== null || errors.budget !== null || minRate === 0n}
         >
           {t.save}
         </ActionButton>

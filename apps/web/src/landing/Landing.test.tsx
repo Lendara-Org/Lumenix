@@ -82,14 +82,14 @@ describe("Landing", () => {
 
   it("switches to Spanish and remembers it, but keeps the command in English", () => {
     const { unmount } = render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Cambiar a español" }));
+    fireEvent.click(screen.getByRole("button", { name: "ES · Cambiar a español" }));
     expect(screen.getByText("Un bot de trading que controlas desde X")).toBeDefined();
     expect(document.documentElement.lang).toBe("es");
     expect(screen.getByDisplayValue("@Peep_Trade swap 2 XLM to AQUA")).toBeDefined();
     unmount();
 
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Switch to English" }));
+    fireEvent.click(screen.getByRole("button", { name: "EN · Switch to English" }));
     expect(screen.getByText("A trading bot you control from X")).toBeDefined();
   });
 

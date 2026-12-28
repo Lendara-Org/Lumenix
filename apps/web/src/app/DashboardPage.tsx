@@ -29,13 +29,74 @@ export default function DashboardPage({ services: given }: { services?: Services
         {account?.xHandle && <span className="pill pill-grey hide-small">@{account.xHandle}</span>}
       </Header>
 
+      {account && (
+        <section className="wrap identity" aria-label={t.dashboard.manage}>
+          <div className="actions">
+            <button
+              className="link-button"
+              disabled={!!stage}
+              onClick={() => void session.refresh(account.address)}
+            >
+              {t.dashboard.refresh}
+            </button>
+            {account.signedIn && (
+              <button
+                className="link-button"
+                disabled={!!stage}
+                onClick={() => void session.logout(account.address)}
+              >
+                {t.dashboard.logout}
+              </button>
+            )}
+          </div>
+          {session.pendingHash && (
+            <p role="status">
+              {t.errors.unconfirmed}{" "}
+              <a href={transactionUrl(session.pendingHash)} target="_blank" rel="noreferrer">
+                {session.pendingHash}
+              </a>
+            </p>
+          )}
+          <details>
+            <summary>{t.dashboard.manage}</summary>
+            <p>
+              {t.dashboard.owner} <code>{account.address}</code>
+            </p>
+            <p>
+              {t.dashboard.address} <code>{account.vaultId}</code>
+            </p>
+            <form
+              className="form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const id = new FormData(e.currentTarget).get("vault");
+                if (typeof id === "string" && id.trim())
+                  void session.selectVault(account.address, id.trim());
+              }}
+            >
+              <label className="field">
+                {t.dashboard.recover}
+                <input name="vault" required autoComplete="off" />
+              </label>
+              <button className="button outline" disabled={!!stage}>
+                {t.dashboard.verify}
+              </button>
+            </form>
+          </details>
+        </section>
+      )}
       {session.status === "restoring" ? (
         <div className="loading-page" role="status">
           <Mascot className="mascot-hop" />
           <p>{t.dashboard.searching}</p>
         </div>
-      ) : account?.vault && stepsDone(account) === 5 ? (
+      ) : account?.vault &&
+        (stepsDone(account) === 5 ||
+          account.vaultXlm > 0n ||
+          (account.vault.policy &&
+            (account.wallet.aqua === null || !account.vault.policy.enabled))) ? (
         <Overview
+          key={account.vaultId}
           account={account}
           vault={account.vault}
           stage={stage}

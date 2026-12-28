@@ -14,9 +14,9 @@ import { explain, show, timeLeft } from "./text.ts";
 describe("show", () => {
   it.each([
     [0n, "0"],
-    [1n, "<0.01"],
+    [1n, "0.0000001"],
     [25_000_000n, "2.5"],
-    [9_136_199_999n, "913.61"],
+    [9_136_199_999n, "913.6199999"],
     [12_345_670_000_000n, "1,234,567"],
   ])("%s", (amount, text) => {
     expect(show(amount)).toBe(text);
