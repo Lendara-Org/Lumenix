@@ -1762,10 +1762,48 @@ dialog::backdrop {
 .rows dd {
   overflow-wrap: anywhere;
 }
-.identity summary {
-  cursor: pointer;
-  margin-block: 1rem;
+.vault-manage {
+  margin-block: 32px 48px;
+  overflow-wrap: anywhere;
 }
-.identity .form {
-  max-width: 42rem;
+.vault-manage details {
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.vault-manage summary {
+  font-size: 17px;
+}
+.vault-manage dl {
+  display: grid;
+  gap: 4px;
+  padding: 0 26px;
+  margin: 0 0 20px;
+}
+.vault-manage dt {
+  font-weight: 700;
+}
+.vault-manage dd {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.vault-manage .form {
+  max-width: 640px;
+  padding: 0 26px 26px;
+}
+.vault-manage .button {
+  justify-self: start;
+}
+@media (max-width: 600px) {
+  .vault-manage summary {
+    padding: 18px 20px;
+  }
+  .vault-manage dl {
+    padding-inline: 20px;
+  }
+  .vault-manage .form {
+    padding: 0 20px 20px;
+  }
+  .vault-manage .button {
+    justify-self: stretch;
+  }
 }
