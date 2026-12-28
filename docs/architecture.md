@@ -80,8 +80,8 @@ flowchart LR
 - A linked account gets an answer to every command. An allowed account without a link gets quotes and one
   invitation to link; anything that does not start with the bot's handle is ignored.
 - Reads and replies have separate rolling 24-hour budgets of `X_DAILY_MENTIONS` each.
-  Identity checks share a limit of 32. Reservations precede requests and an uncertain read
-  consumes its reservation. These counters cannot enforce a provider spending cap.
+  Identity checks share a limit of 32. Reservations precede requests. A search
+  that X refuses counts nothing and one with an unknown result counts 10 posts. These counters cannot enforce a provider spending cap.
   Configure that cap separately before approving live use.
 - X replaces the bot's refresh token on every use, so the current one is kept in the database, in a
   file that only its user can read. Rotated tokens are encrypted using the seed and OAuth secret.

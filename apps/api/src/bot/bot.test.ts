@@ -21,18 +21,18 @@ let bot: Bot;
 const onError = vi.fn();
 const reply = vi.fn<XApi["reply"]>();
 const me = vi.fn<XApi["me"]>();
+const search = vi.fn();
 
 function start(dailyMentions = 100) {
   const x: XApi = {
     me,
     reply,
-    mentions: (query) => {
+    mentions: async (query) => {
       queries.push(query);
+      await search();
       const { after } = query;
-      return Promise.resolve(
-        posts.filter((post) =>
-          "id" in after ? Number(post.id) > Number(after.id) : post.postedAt >= after.time,
-        ),
+      return posts.filter((post) =>
+        "id" in after ? Number(post.id) > Number(after.id) : post.postedAt >= after.time,
       );
     },
   };
@@ -57,6 +57,7 @@ beforeEach(() => {
   sent = [];
   queries = [];
   onError.mockReset();
+  search.mockReset();
   me.mockReset().mockResolvedValue({ id: "1", handle: "Peep" });
   reply.mockReset().mockImplementation((to, text) => {
     sent.push({ to, text });
@@ -284,6 +285,21 @@ it("counts edited resources and advances independently of order deduplication", 
   expect(mentions.readToday()).toBe(2);
   expect(mentions.latest()?.id).toBe("101");
   expect(orders.get(2)).toBeUndefined();
+});
+
+it.each([
+  ["a refusal", new XRefusal(429, null), 0],
+  ["an unknown result", new Error("timeout"), 10],
+])("keeps reading the same day after %s", async (_, error, counted) => {
+  post("100", SWAP);
+  search.mockRejectedValueOnce(error);
+  await bot.tick();
+  expect(onError).toHaveBeenCalledWith(error, "read");
+  expect(mentions.readToday()).toBe(counted);
+  now += 60;
+  await bot.tick();
+  expect(orders.get(1)?.sourceId).toBe("100");
+  expect(mentions.readToday()).toBe(counted + 1);
 });
 
 it("retains a conservative reservation when a page is lost", () => {

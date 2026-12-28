@@ -93,7 +93,15 @@ export class Bot {
     const after = latest && latest.postedAt > oldest ? { id: latest.id } : { time: oldest };
     const { handle, authors } = this.#options;
     const settle = await mentions.reserve("read", limit, dailyMentions);
-    const posts = await x.mentions({ handle, authors, after, limit });
+    let posts: Post[];
+    try {
+      posts = await x.mentions({ handle, authors, after, limit });
+    } catch (error) {
+      // One failed search must not use up the day. X does not bill a search it refuses.
+      // Otherwise nobody knows, so a small page is counted.
+      await settle(error instanceof XRefusal ? 0 : MIN_PAGE);
+      throw error;
+    }
     await settle(posts.length);
     for (const post of posts) {
       // An edited post comes back with a new id, but it is still one order.
