@@ -59,34 +59,6 @@ export default function DashboardPage({ services: given }: { services?: Services
               </a>
             </p>
           )}
-          <details>
-            <summary>{t.dashboard.manage}</summary>
-            <p>
-              {t.dashboard.owner} <code>{connected}</code>
-            </p>
-            {account && (
-              <p>
-                {t.dashboard.address} <code>{account.vaultId}</code>
-              </p>
-            )}
-            <form
-              className="form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const id = new FormData(e.currentTarget).get("vault");
-                if (typeof id === "string" && id.trim())
-                  void session.selectVault(connected, id.trim());
-              }}
-            >
-              <label className="field">
-                {t.dashboard.recover}
-                <input name="vault" required autoComplete="off" />
-              </label>
-              <button className="button outline" disabled={!!stage}>
-                {t.dashboard.verify}
-              </button>
-            </form>
-          </details>
         </section>
       )}
       {session.status === "restoring" ? (
@@ -124,6 +96,45 @@ export default function DashboardPage({ services: given }: { services?: Services
             if (account) void session.run(account.address, action);
           }}
         />
+      )}
+
+      {connected && (
+        <section className="wrap vault-manage">
+          <details>
+            <summary>{t.dashboard.manage}</summary>
+            <dl>
+              <dt>{t.dashboard.owner}</dt>
+              <dd>
+                <code>{connected}</code>
+              </dd>
+              {account && (
+                <>
+                  <dt>{t.dashboard.address}</dt>
+                  <dd>
+                    <code>{account.vaultId}</code>
+                  </dd>
+                </>
+              )}
+            </dl>
+            <form
+              className="form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const id = new FormData(e.currentTarget).get("vault");
+                if (typeof id === "string" && id.trim())
+                  void session.selectVault(connected, id.trim());
+              }}
+            >
+              <label className="field">
+                {t.dashboard.recover}
+                <input name="vault" required autoComplete="off" />
+              </label>
+              <button className="button outline" disabled={!!stage}>
+                {t.dashboard.verify}
+              </button>
+            </form>
+          </details>
+        </section>
       )}
 
       {lastHash && (
