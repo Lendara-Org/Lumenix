@@ -13,6 +13,7 @@ import { toHex, decodeVault, type Vault } from "./vault.ts";
 
 /** Paid on top of the resource fee, in stroops, to be included under load. */
 const INCLUSION_FEE = "10000";
+export const MAX_FEE = 1_000_000n;
 
 /** Simulation reached a contract and it refused with this error number. */
 export class ContractRefusal extends Error {
@@ -97,7 +98,7 @@ export function build(source: Account, operation: xdr.Operation, expiresAt: numb
 
 export function transactionId(text: string) {
   const tx = TransactionBuilder.fromXdr(text, TESTNET.passphrase);
-  if (BigInt(tx.fee) > 1_000_000n) throw new Error("Fee exceeds safety limit");
+  if (BigInt(tx.fee) > MAX_FEE) throw new Error("Fee exceeds safety limit");
   return toHex(tx.hash());
 }
 export function matchesReceipt(

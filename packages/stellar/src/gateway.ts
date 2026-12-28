@@ -8,7 +8,7 @@ import {
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
 import { z } from "zod";
-import { matchesReceipt, build, StellarReader } from "./reader.ts";
+import { MAX_FEE, matchesReceipt, build, StellarReader } from "./reader.ts";
 import { TESTNET } from "./testnet.ts";
 import type { Vault } from "./vault.ts";
 
@@ -82,7 +82,7 @@ export class StellarGateway extends StellarReader<Rpc> implements SwapGateway {
     const draft = build(await this.rpc.getAccount(this.operator), operation, request.expiresAt);
     const simulation = await this.simulate(draft);
     const transaction = rpc.assembleTransaction(draft, simulation).build();
-    if (BigInt(transaction.fee) > 1_000_000n) throw new Error("Fee exceeds safety limit");
+    if (BigInt(transaction.fee) > MAX_FEE) throw new Error("Fee exceeds safety limit");
     return () => {
       transaction.sign(this.#keypair);
       return { hash: Buffer.from(transaction.hash()).toString("hex"), xdr: transaction.toXdr() };

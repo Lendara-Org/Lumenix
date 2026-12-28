@@ -57,15 +57,21 @@ describe("OwnerClient", () => {
 
     await expect(read(entries)).resolves.toEqual({
       exists: true,
-      spendable: 75_000_000n,
+      total: 100_000_000n,
+      spendable: 74_000_000n,
       aqua: 7n,
     });
     await expect(
       read([
         entry({ type: "account", account: { balance: 1n, ext: { type: "v0" }, numSubEntries: 0 } }),
       ]),
-    ).resolves.toEqual({ exists: true, spendable: 0n, aqua: null });
-    await expect(read([])).resolves.toEqual({ exists: false, spendable: 0n, aqua: null });
+    ).resolves.toEqual({ exists: true, total: 1n, spendable: 0n, aqua: null });
+    await expect(read([])).resolves.toEqual({
+      exists: false,
+      total: 0n,
+      spendable: 0n,
+      aqua: null,
+    });
   });
 
   it("finds the owner's vault only once it exists", async () => {
@@ -350,5 +356,5 @@ it.each([
   });
   await expect(
     client.prepare(OWNER, { kind: "deposit", vault: VAULT, amount: 1n }),
-  ).rejects.toThrow(/AQUA/);
+  ).rejects.toMatchObject({ code: 13 });
 });

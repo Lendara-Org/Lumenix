@@ -13,7 +13,14 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { z } from "zod";
-import { transactionId, matchesReceipt, build, StellarReader } from "./reader.ts";
+import {
+  ContractRefusal,
+  MAX_FEE,
+  transactionId,
+  matchesReceipt,
+  build,
+  StellarReader,
+} from "./reader.ts";
 import { TESTNET } from "./testnet.ts";
 import { trustedVault, type Vault } from "./vault.ts";
 
@@ -51,6 +58,7 @@ export type OwnerAction =
 export interface WalletState {
   /** False until the account receives its first XLM. */
   exists: boolean;
+  total: bigint;
   /** XLM that can leave the wallet, after reserves and room for fees. */
   spendable: bigint;
   /** Null when the wallet does not accept AQUA yet. */
@@ -133,7 +141,7 @@ export class OwnerClient extends StellarReader<Rpc> {
         new xdr.LedgerKeyTrustLine({ accountId, asset: AQUA.toTrustLineXdrObject() }),
       ),
     );
-    const state: WalletState = { exists: false, spendable: 0n, aqua: null };
+    const state: WalletState = { exists: false, total: 0n, spendable: 0n, aqua: null };
     for (const { val } of entries) {
       if (val.type === "account") {
         state.exists = true;
@@ -146,7 +154,9 @@ export class OwnerClient extends StellarReader<Rpc> {
             ) +
           FEE_RESERVE +
           (v1?.liabilities.selling ?? 0n);
-        const spendable = val.account.balance - reserve;
+        state.total = val.account.balance;
+        // The current deposit also costs a fee. Keep the emergency margin intact.
+        const spendable = state.total - reserve - MAX_FEE;
         state.spendable = spendable > 0n ? spendable : 0n;
       } else if (val.type === "trustline") {
         const line = val.trustLine;
@@ -188,9 +198,8 @@ export class OwnerClient extends StellarReader<Rpc> {
     }
     if (action.kind === "deposit") {
       const { state, canReceive } = await this.#readWallet(owner);
-      if (!canReceive) throw new Error("Wallet cannot receive AQUA");
-      if (action.amount <= 0n || action.amount > state.spendable)
-        throw new Error("Invalid deposit amount");
+      if (!canReceive) throw new ContractRefusal(13);
+      if (action.amount <= 0n || action.amount > state.spendable) throw new ContractRefusal(10);
     }
     const source = await this.rpc.getAccount(owner);
     const draft = build(source, operationFor(owner, action), this.#now() + SIGNING_SECONDS);
