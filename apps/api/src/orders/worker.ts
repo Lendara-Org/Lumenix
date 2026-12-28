@@ -43,16 +43,30 @@ export class OrderWorker {
     }
   }
 
+  /** Receipt lookup only. Never prepare or retransmit a transaction. */
+  async reconcile(id: number): Promise<void> {
+    const order = this.#store.get(id);
+    if (order?.status === "submitting" || order?.status === "unknown")
+      await this.#settle(order, false);
+  }
+
   /** Does one step: settle the order in flight or, if there is none, start the next. */
-  async tick(): Promise<void> {
+  async tick(onlyId?: number): Promise<void> {
+    const selected = onlyId === undefined ? undefined : this.#store.get(onlyId);
+    if (onlyId !== undefined) {
+      if (!selected || (selected.status !== "pending" && selected.status !== "submitting")) return;
+      if (selected.status === "pending" && this.#store.inFlight()) return;
+    }
     const inFlight = this.#store.inFlight();
     const retry =
-      !inFlight && this.#options.now() >= this.#nextRecovery ? this.#store.unknown() : undefined;
+      !selected && !inFlight && this.#options.now() >= this.#nextRecovery
+        ? this.#store.unknown()
+        : undefined;
     if (retry) this.#nextRecovery = this.#options.now() + 60;
-    const order = inFlight ?? retry ?? this.#store.nextPending();
+    const order = selected ?? inFlight ?? retry ?? this.#store.nextPending();
     if (!order) return;
     try {
-      await (inFlight || retry ? this.#settle(order) : this.#start(order));
+      await (order.status !== "pending" ? this.#settle(order) : this.#start(order));
     } catch (error) {
       // A network fault: the order keeps its status and the next tick tries again.
       this.#options.onError(error, order);
@@ -102,7 +116,7 @@ export class OrderWorker {
     return { ...request, sign, quotedOut };
   }
 
-  async #settle(order: Order): Promise<void> {
+  async #settle(order: Order, allowSubmit = true): Promise<void> {
     const { txHash, txXdr, txExpiresAt, submittedAt, minOut } = order;
     if (!txHash || !txXdr || !txExpiresAt || !submittedAt || !minOut) {
       throw new Error("An order in flight has no transaction");
@@ -132,7 +146,7 @@ export class OrderWorker {
       case "missing":
         if (order.status === "unknown") return;
         if (found.latestTime <= txExpiresAt) {
-          if (!this.#store.authorized(order, this.#options.authors)) return;
+          if (!allowSubmit || !this.#store.authorized(order, this.#options.authors)) return;
           const current = await this.#gateway.readVault(vault);
           const now = this.#options.now();
           if (current.generation !== generation || current.nextNonce !== nonce || now > txExpiresAt)

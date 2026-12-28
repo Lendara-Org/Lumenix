@@ -209,7 +209,32 @@ export class OrderStore {
       );
     const found = this.#one("source = ? AND source_id = ?", order.source, order.sourceId);
     if (!found) throw new Error("The order was not stored");
+    if (
+      order.source === "demo" &&
+      (order.vault !== found.vault ||
+        order.userId !== found.userId ||
+        order.authorId !== found.authorId ||
+        order.amountIn !== found.amountIn)
+    )
+      throw new Error("Demo ID belongs to another intent");
     return found;
+  }
+
+  demoRequest(sourceId: string) {
+    return this.#one("source='demo' AND source_id=?", sourceId);
+  }
+
+  demo(vault: string, sourceId?: string) {
+    return sourceId
+      ? this.#one("source='demo' AND vault=? AND source_id=?", vault, sourceId)
+      : this.#one("source='demo' AND vault=? ORDER BY id DESC", vault);
+  }
+
+  unfinishedDemo(vault: string) {
+    return this.#one(
+      "source='demo' AND vault=? AND status IN ('pending','submitting','unknown') ORDER BY id",
+      vault,
+    );
   }
 
   get(id: number): Order | undefined {

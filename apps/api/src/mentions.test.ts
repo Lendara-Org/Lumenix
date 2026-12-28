@@ -209,3 +209,19 @@ it("reconciles a restored SQLite snapshot without a second signature", async () 
     rmSync(dir, { recursive: true });
   }
 });
+
+it("never reuses a demo request id for a different amount or wallet", async () => {
+  const req = { source: "demo" as const, sourceId: "sample", text: "@peep swap 1 XLM to AQUA" };
+  const first = await mention(req.text, req);
+  expect(await mention(req.text, req)).toEqual(first);
+  expect(store.unfinishedDemo(VAULT)).toEqual(store.demo(VAULT, "sample"));
+  expect(store.demo(VAULT)?.sourceId).toBe("sample");
+  expect(store.demo("COTHER", "sample")).toBeUndefined();
+  expect(store.demoRequest("sample")?.vault).toBe(VAULT);
+  await expect(
+    mention("@peep swap 2 XLM to AQUA", { source: "demo", sourceId: "sample" }),
+  ).rejects.toThrow(/intent/);
+  store.linkVault("GSECOND", "x-2", "COTHER", 1);
+  await expect(mention(req.text, { ...req, authorId: "x-2" })).rejects.toThrow(/intent/);
+  expect(store.get(2)).toBeUndefined();
+});

@@ -296,3 +296,29 @@ it("does not let a delayed simulation outlive the policy at signing", async () =
   expect(network.received).toHaveLength(0);
   expect(store.get(id)?.error).toBe("POLICY_EXPIRED");
 });
+
+it("reconciles a single receipt without authorizing execution of new work", async () => {
+  const { id } = addOrder();
+  network.mode = "lose";
+  await tick(1);
+  const other = addOrder("post-2");
+  await newWorker().reconcile(id);
+  await newWorker().reconcile(other.id);
+  expect(network.received).toHaveLength(1);
+  network.time += 61;
+  await newWorker().reconcile(id);
+  expect(store.get(id)?.error).toBe("NOT_INCLUDED");
+  expect(store.get(other.id)?.status).toBe("pending");
+});
+
+it("executes just the requested order when resuming the CLI", async () => {
+  const first = addOrder();
+  const second = addOrder("another");
+  await worker.tick(second.id);
+  await worker.tick(first.id);
+  await worker.reconcile(second.id);
+  await worker.tick(second.id);
+  expect(store.get(second.id)?.status).toBe("confirmed");
+  expect(store.get(first.id)?.status).toBe("pending");
+  expect(network.received).toHaveLength(1);
+});
