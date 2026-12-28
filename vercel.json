@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": { "deploymentEnabled": { "**": false, "develop": true } },
+  "buildCommand": "pnpm build:cloud",
+  "outputDirectory": "apps/web/dist",
+  "functions": { "api/peep.js": { "maxDuration": 60 } },
+  "regions": ["iad1"],
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/peep?__path=:path*" },
+    { "source": "/app", "destination": "/index.html" }
+  ],
+  "crons": [{ "path": "/api/jobs/worker", "schedule": "0 6 * * *" }]
+}

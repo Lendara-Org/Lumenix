@@ -11,10 +11,15 @@ import type { Trial } from "./bot/trial.ts";
 import { MentionStore } from "./bot/store.ts";
 import { OrderStore } from "./orders/store.ts";
 
+import type { AuthBackend } from "./persistence.ts";
 export interface ServerDeps {
   trial?: Trial;
   workerMode?: () => "starting" | "monitor" | "execute";
-  db: DatabaseSync;
+  db?: DatabaseSync;
+  backend?: AuthBackend;
+  operator?: string;
+  healthy?: () => Promise<boolean>;
+  rateLimit?: () => Promise<boolean>;
   /** Unix seconds. */
   now: () => number;
   /** Reaches X. Tests replace it. */
@@ -29,8 +34,17 @@ export function buildServer(
 ): FastifyInstance {
   const app = Fastify(options);
 
-  app.get("/health", () => ({ status: "ok", network: config.NETWORK }));
+  app.get("/health", async (_, reply) => {
+    if (deps.healthy && !(await deps.healthy()))
+      return reply.code(503).send({ status: "unavailable" });
+    return { status: "ok", network: config.NETWORK };
+  });
 
+  if (deps.rateLimit)
+    app.addHook("onRequest", async (request, reply) => {
+      if (request.url.startsWith("/auth/") && !(await deps.rateLimit?.()))
+        return reply.code(429).send({ error: "SLOW_DOWN" });
+    });
   const trial = deps.trial;
   if (config.X_TRIAL_UNTIL && !trial) throw new Error("Missing trial guard");
   const { X_OAUTH_CLIENT_ID: clientId, X_OAUTH_CLIENT_SECRET: clientSecret } = config;
@@ -46,7 +60,7 @@ export function buildServer(
   // Public data: the dashboard names this account in the owner's rules.
   const operator = config.OPERATOR_SECRET_KEY
     ? Keypair.fromSecret(config.OPERATOR_SECRET_KEY).publicKey()
-    : null;
+    : (deps.operator ?? null);
   app.get("/bot", () => ({
     handle: config.X_BOT_HANDLE,
     operator,
@@ -56,12 +70,33 @@ export function buildServer(
   }));
 
   app.get("/worker", () => ({ mode: deps.workerMode?.() ?? "disabled" }));
-  const usage = new MentionStore(deps.db, deps.now);
+  const canLink = (wallet: string) => !trial || trial.canLink(wallet);
+  const local = (): AuthBackend => {
+    if (!deps.db) throw new Error("Missing storage");
+    const usage = new MentionStore(deps.db, deps.now);
+    const auth = new AuthStore(deps.db, deps.now);
+    const accounts = new OrderStore(deps.db, deps.now);
+    return {
+      auth,
+      accounts,
+      reserveIdentity: () => {
+        if (!trial) usage.reserve("identity", 1, 32);
+      },
+      link: (token, state, wallet, id, vault, gen, handle) => {
+        accounts.linkVault(
+          wallet,
+          id,
+          vault,
+          gen,
+          handle,
+          () => canLink(wallet) && auth.finishXLogin(token, state),
+        );
+      },
+    };
+  };
   registerAuth(app, {
-    reserveIdentity: () => {
-      if (!trial) usage.reserve("identity", 1, 32);
-    },
-    canLink: (wallet) => !trial || trial.canLink(wallet),
+    ...(deps.backend ?? local()),
+    canLink,
     generation:
       deps.generation ??
       (async (owner, id) => {
@@ -83,8 +118,7 @@ export function buildServer(
           throw new Error("Cannot authorize wallet");
         return vault.generation;
       }),
-    auth: new AuthStore(deps.db, deps.now),
-    accounts: new OrderStore(deps.db, deps.now),
+
     x,
     appUrl: config.PUBLIC_APP_URL,
     allowedHandles: config.X_ALLOWED_HANDLES,

@@ -71,13 +71,14 @@ export class XRefusal extends Error {
 export class XClient implements XApi {
   readonly #tokens: BotTokens;
   #verifiedToken: string | undefined;
-  readonly #identity: { id: string; handle: string; reserve: () => void } | undefined;
+  readonly #identity:
+    { id: string; handle: string; reserve: () => void | Promise<void> } | undefined;
   readonly #fetch: typeof fetch;
 
   constructor(
     tokens: BotTokens,
     fetchFn: typeof fetch = fetch,
-    identity?: { id: string; handle: string; reserve: () => void },
+    identity?: { id: string; handle: string; reserve: () => void | Promise<void> },
   ) {
     this.#identity = identity;
     this.#tokens = tokens;
@@ -135,7 +136,7 @@ export class XClient implements XApi {
     let response = await this.#send(path, body);
     if (response.status === 401) {
       // X ended the token early. It did nothing, so asking again is safe.
-      this.#tokens.expire();
+      await this.#tokens.expire();
       response = await this.#send(path, body);
     }
     if (response.status >= 400 && response.status < 500) {
@@ -149,13 +150,13 @@ export class XClient implements XApi {
   async #send(path: string, body?: object): Promise<Response> {
     const token = await this.#tokens.access();
     if (this.#identity && (path === "/users/me" || this.#verifiedToken !== token)) {
-      this.#identity.reserve();
+      await this.#identity.reserve();
       const response = await this.#fetch(`${API_URL}/users/me`, {
         headers: { Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!response.ok) {
-        if (response.status === 401) this.#tokens.expire();
+        if (response.status === 401) await this.#tokens.expire();
         throw new Error("X identity unavailable");
       }
       const { data } = meSchema.parse(await response.clone().json());

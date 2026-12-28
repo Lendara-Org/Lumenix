@@ -3,17 +3,17 @@ import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
-const CHALLENGE_SECONDS = 5 * 60;
-const X_LOGIN_SECONDS = 10 * 60;
+export const CHALLENGE_SECONDS = 5 * 60;
+export const X_LOGIN_SECONDS = 10 * 60;
 export const SESSION_SECONDS = 7 * 86_400;
 
-const challengeSchema = z.object({ wallet: z.string(), message: z.string() });
-const loginSchema = z.object({
+export const challengeSchema = z.object({ wallet: z.string(), message: z.string() });
+export const loginSchema = z.object({
   verifier: z.string(),
   vault: z.string(),
   generation: z.number().int(),
 });
-const sessionSchema = z
+export const sessionSchema = z
   .object({
     wallet: z.string(),
     x_handle: z.string().nullable(),
@@ -30,7 +30,7 @@ export type Challenge = z.infer<typeof challengeSchema>;
 export type Session = z.infer<typeof sessionSchema>;
 
 /** Secrets are stored hashed, so a copy of the database opens no session. */
-const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
+export const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 export const newSecret = () => randomBytes(32).toString("base64url");
 
 /** Short-lived proofs. Each challenge and each X login works once. */

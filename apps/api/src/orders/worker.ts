@@ -2,7 +2,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { ContractRefusal, type SwapGateway } from "@peep/stellar";
 import { errorForContractCode, OrderRefusal } from "./errors.ts";
 import { checkVault, minimumOutput } from "./plan.ts";
-import type { Order, OrderStore } from "./store.ts";
+import type { OrderQueue } from "../persistence.ts";
+import type { Order } from "./store.ts";
 
 /** How long the network has to include a transaction. */
 const INCLUSION_SECONDS = 60;
@@ -26,12 +27,12 @@ export interface WorkerOptions {
  * signed once: its transaction may be sent again, but never replaced.
  */
 export class OrderWorker {
-  readonly #store: OrderStore;
+  readonly #store: OrderQueue;
   readonly #gateway: SwapGateway;
   readonly #options: WorkerOptions;
   #nextRecovery = 0;
 
-  constructor(store: OrderStore, gateway: SwapGateway, options: WorkerOptions) {
+  constructor(store: OrderQueue, gateway: SwapGateway, options: WorkerOptions) {
     this.#store = store;
     this.#gateway = gateway;
     this.#options = options;
@@ -47,8 +48,8 @@ export class OrderWorker {
 
   async monitor() {
     const now = this.#options.now();
-    const active = this.#store.inFlight();
-    const order = active ?? (now >= this.#nextRecovery ? this.#store.unknown() : undefined);
+    const active = await this.#store.inFlight();
+    const order = active ?? (now >= this.#nextRecovery ? await this.#store.unknown() : undefined);
     if (!order) return;
     if (!active) this.#nextRecovery = now + 60;
     try {
@@ -60,25 +61,25 @@ export class OrderWorker {
 
   /** Receipt lookup only. Never prepare or retransmit a transaction. */
   async reconcile(id: number): Promise<void> {
-    const order = this.#store.get(id);
+    const order = await this.#store.get(id);
     if (order?.status === "submitting" || order?.status === "unknown")
       await this.#settle(order, false);
   }
 
   /** Does one step: settle the order in flight or, if there is none, start the next. */
   async tick(onlyId?: number): Promise<void> {
-    const selected = onlyId === undefined ? undefined : this.#store.get(onlyId);
+    const selected = onlyId === undefined ? undefined : await this.#store.get(onlyId);
     if (onlyId !== undefined) {
       if (!selected || (selected.status !== "pending" && selected.status !== "submitting")) return;
-      if (selected.status === "pending" && this.#store.inFlight()) return;
+      if (selected.status === "pending" && (await this.#store.inFlight())) return;
     }
-    const inFlight = this.#store.inFlight();
+    const inFlight = await this.#store.inFlight();
     const retry =
       !selected && !inFlight && this.#options.now() >= this.#nextRecovery
-        ? this.#store.unknown()
+        ? await this.#store.unknown()
         : undefined;
     if (retry) this.#nextRecovery = this.#options.now() + 60;
-    const order = selected ?? inFlight ?? retry ?? this.#store.nextPending();
+    const order = selected ?? inFlight ?? retry ?? (await this.#store.nextPending());
     if (!order) return;
     try {
       await (order.status !== "pending" ? this.#settle(order) : this.#start(order));
@@ -91,12 +92,12 @@ export class OrderWorker {
   async #start(order: Order): Promise<void> {
     try {
       const submission = await this.#prepare(order);
-      const signed = this.#store.startSubmission(order, submission, this.#options.authors);
+      const signed = await this.#store.startSubmission(order, submission, this.#options.authors);
       if (signed) await this.#gateway.submit(signed.xdr);
     } catch (error) {
-      if (error instanceof OrderRefusal) this.#store.reject(order.id, error.code);
+      if (error instanceof OrderRefusal) await this.#store.reject(order.id, error.code);
       else if (error instanceof ContractRefusal) {
-        this.#store.reject(order.id, errorForContractCode(error.code));
+        await this.#store.reject(order.id, errorForContractCode(error.code));
       } else throw error;
     }
   }
@@ -107,7 +108,7 @@ export class OrderWorker {
     const deadline = Math.min(order.postedAt + orderTtlSeconds, this.#options.until ?? Infinity);
     if (deadline - time < MIN_SECONDS_LEFT) throw new OrderRefusal("EXPIRED");
 
-    if (!order.owner || !this.#store.authorized(order, this.#options.authors))
+    if (!order.owner || !(await this.#store.authorized(order, this.#options.authors)))
       throw new OrderRefusal("NO_PERMISSION");
     const vault = await this.#gateway.readVault(order.vault);
     const policy = checkVault(vault, order.amountIn, this.#gateway.operator, time, order.owner);
@@ -139,7 +140,7 @@ export class OrderWorker {
     }
     const { owner, vault, amountIn, generation, nonce } = order;
     if (!owner || generation === null || nonce === null) {
-      this.#store.markUnknown(order.id);
+      await this.#store.markUnknown(order.id);
       return;
     }
     const found = await this.#gateway.findTransaction(txHash, {
@@ -152,17 +153,17 @@ export class OrderWorker {
     switch (found.status) {
       case "confirmed": {
         const { amountOut, fee, ledger } = found;
-        if (amountOut === null || amountOut < minOut) this.#store.markUnknown(order.id);
-        else this.#store.confirm(order.id, { amountOut, fee, ledger });
+        if (amountOut === null || amountOut < minOut) await this.#store.markUnknown(order.id);
+        else await this.#store.confirm(order.id, { amountOut, fee, ledger });
         return;
       }
       case "failed":
-        this.#store.fail(order.id, "EXECUTION_FAILED");
+        await this.#store.fail(order.id, "EXECUTION_FAILED");
         return;
       case "missing":
         if (order.status === "unknown") return;
         if (found.latestTime <= txExpiresAt) {
-          if (!allowSubmit || !this.#store.authorized(order, this.#options.authors)) return;
+          if (!allowSubmit || !(await this.#store.authorized(order, this.#options.authors))) return;
           const current = await this.#gateway.readVault(vault);
           const now = this.#options.now();
           if (current.generation !== generation || current.nextNonce !== nonce || now > txExpiresAt)
@@ -173,13 +174,13 @@ export class OrderWorker {
             if (error instanceof OrderRefusal) return;
             throw error;
           }
-          if (this.#store.authorized(order, this.#options.authors))
+          if (await this.#store.authorized(order, this.#options.authors))
             await this.#gateway.submit(txXdr);
         } else if (found.oldestTime > submittedAt) {
           // The RPC no longer covers that time, so it cannot say what happened.
-          this.#store.markUnknown(order.id);
+          await this.#store.markUnknown(order.id);
         } else {
-          this.#store.fail(order.id, "NOT_INCLUDED");
+          await this.#store.fail(order.id, "NOT_INCLUDED");
         }
     }
   }

@@ -1,6 +1,7 @@
 import { parseCommand, type InvalidReason } from "@peep/shared";
 import { TESTNET, type SwapGateway } from "@peep/stellar";
-import type { Order, OrderSource, OrderStore } from "./orders/store.ts";
+import type { OrderQueue } from "./persistence.ts";
+import type { Order, OrderSource } from "./orders/store.ts";
 
 export interface Mention {
   source: OrderSource;
@@ -22,7 +23,7 @@ export type MentionOutcome =
 /** Turns a mention into an order or an answer. It never moves funds itself. */
 export async function handleMention(
   mention: Mention,
-  deps: { store: OrderStore; quote: SwapGateway["quote"]; handle: string },
+  deps: { store: OrderQueue; quote: SwapGateway["quote"]; handle: string },
 ): Promise<MentionOutcome> {
   const command = parseCommand(mention.text, { handle: deps.handle, assets: TESTNET.assets });
   if (command.kind === "invalid") return refused(command.reason);
@@ -35,15 +36,15 @@ export async function handleMention(
     return { kind: "quote", amountIn, amountOut: await deps.quote(amountIn) };
   }
 
-  const account = deps.store.findAccount(mention.authorId);
+  const account = await deps.store.findAccount(mention.authorId);
   if (!account) return refused("NOT_LINKED");
   if (command.kind === "status") {
-    return { kind: "status", order: deps.store.latestOf(account.userId) };
+    return { kind: "status", order: await deps.store.latestOf(account.userId) };
   }
   if (mention.source === "x" && mention.postedAt <= account.linkedAt)
     return refused("POSTED_BEFORE_LINKING");
 
-  const order = deps.store.create({
+  const order = await deps.store.create({
     source: mention.source,
     sourceId: mention.sourceId,
     userId: account.userId,
