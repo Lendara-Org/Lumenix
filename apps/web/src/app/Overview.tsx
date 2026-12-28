@@ -230,6 +230,7 @@ export function Overview(props: OverviewProps) {
               <>
                 <p>{t.replaceRules}</p>
                 <RulesForm
+                  key={vault.generation}
                   operator={account.bot?.operator ?? null}
                   price={account.price}
                   {...(policy && {

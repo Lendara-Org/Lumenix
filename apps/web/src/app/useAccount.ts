@@ -48,17 +48,17 @@ async function readAccount(
   selected?: string,
 ): Promise<Account> {
   const { stellar } = services;
-  const vaultId =
-    selected ?? localStorage.getItem("peep:vault:" + address) ?? vaultAddress(address);
-  const [wallet, vault, bot, session, price] = await Promise.all([
+  const session = await services.x.session();
+  const linked = session?.wallet === address ? session.vault : null;
+  const preferred = selected ?? localStorage.getItem("peep:vault:" + address) ?? linked;
+  const vaultId = preferred ?? vaultAddress(address);
+  const [wallet, vault, bot, price] = await Promise.all([
     stellar.wallet(address),
     stellar.findVault(address, vaultId),
     services.bot(),
-    services.x.session(),
     stellar.quote(ONE).catch(() => null),
   ]);
-  if (!vault && (selected || localStorage.getItem("peep:vault:" + address)))
-    throw new Error("Missing vault");
+  if (!vault && preferred) throw new Error("Missing vault");
   const [vaultXlm, activity] = vault
     ? await Promise.all([
         stellar.balance(TESTNET.assets.XLM.contract, vaultId),
@@ -98,12 +98,15 @@ export function useAccount(services: Services) {
   });
   const [lastHash, setLastHash] = useState<string | null>(null);
   const [pendingHash, setPendingHash] = useState<string | null>(null);
+  const [connected, setConnected] = useState<string | null>(null);
   const busy = useRef(false);
   const reading = useRef(0);
 
   const load = useCallback(
     async (address: string, selected?: string) => {
       const id = ++reading.current;
+      setConnected(address);
+      setAccount((old) => (old?.address === address ? old : null));
       try {
         const hash = await recover(services, address);
         if (id !== reading.current) return;
@@ -119,9 +122,18 @@ export function useAccount(services: Services) {
           setProblem({ error });
         else throw error;
       }
-      const next = await readAccount(services, address, selected);
-      if (id !== reading.current) return;
-      if (selected) localStorage.setItem("peep:vault:" + address, selected);
+      const next = await readAccount(services, address, selected).catch((error: unknown) => {
+        if (id !== reading.current) return null;
+        throw error;
+      });
+      if (!next || id !== reading.current) return;
+      if (
+        next.vault &&
+        (selected ||
+          (next.vaultId !== vaultAddress(address) &&
+            !localStorage.getItem("peep:vault:" + address)))
+      )
+        localStorage.setItem("peep:vault:" + address, next.vaultId);
       setAccount(next);
       setStatus("ready");
     },
@@ -157,29 +169,47 @@ export function useAccount(services: Services) {
 
   useEffect(() => {
     let current = true;
+    let syncing = false;
+    const isBusy = () => busy.current;
     const sync = async () => {
+      if (isBusy() || syncing) return;
+      syncing = true;
+      let address: string | null = null;
       try {
         const id = reading.current;
-        const address = await services.wallet.restore();
+        address = await services.wallet.restore();
         if (!current || busy.current || id !== reading.current) return;
         if (address) await load(address);
         else {
           ++reading.current;
+          setConnected(null);
+          setPendingHash(null);
           setAccount(null);
           setStatus("disconnected");
         }
       } catch (error) {
-        if (!current) return;
+        if (!current || busy.current) return;
+        if (!address) {
+          setConnected(null);
+          setAccount(null);
+          setPendingHash(null);
+        }
         setProblem({ error });
         setStatus((previous) => (previous === "restoring" ? "disconnected" : previous));
+      } finally {
+        syncing = false;
       }
     };
     void sync();
     // Coming back from the wallet or from X is when things have changed.
     const onFocus = () => void sync();
     window.addEventListener("focus", onFocus);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void sync();
+    }, 20_000);
     return () => {
       current = false;
+      window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
   }, [services, load]);
@@ -194,7 +224,17 @@ export function useAccount(services: Services) {
     };
   }, [lastHash]);
 
-  const connect = () => attempt(async () => load(await services.wallet.connect()));
+  const connect = () =>
+    attempt(async () => {
+      const address = await services.wallet.connect();
+      // User-initiated only. API downtime or declining a message must not block custody.
+      try {
+        if ((await services.x.session())?.wallet !== address && (await services.bot()))
+          await prove(address);
+      } finally {
+        await load(address);
+      }
+    });
 
   const fund = (address: string) =>
     attempt(async () => {
@@ -230,6 +270,11 @@ export function useAccount(services: Services) {
       await services.x.unlink();
       await load(address);
     });
+  const login = (address: string) =>
+    attempt(async () => {
+      await prove(address);
+      await load(address);
+    });
   const logout = (address: string) =>
     attempt(async () => {
       await services.x.logout();
@@ -240,6 +285,8 @@ export function useAccount(services: Services) {
 
   return {
     status,
+    connected,
+    login,
     account,
     stage,
     problem,

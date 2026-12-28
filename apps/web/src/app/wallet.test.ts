@@ -16,6 +16,7 @@ vi.mock("@stellar/varial-sdk", () => ({
 const declined = { code: -4, message: "no" };
 
 beforeEach(() => {
+  vi.resetAllMocks();
   vi.mocked(sdk.isConnected).mockResolvedValue({ isConnected: true });
   vi.mocked(sdk.isAllowed).mockResolvedValue({ isAllowed: true });
   vi.mocked(sdk.getAddress).mockResolvedValue({ address: "GABC" });
@@ -75,10 +76,26 @@ describe("varial", () => {
 });
 
 it("refuses a signature by another wallet", async () => {
+  vi.mocked(sdk.getAddress).mockResolvedValue({ address: "GOTHER" });
   await expect(varial.sign("xdr", "GOTHER")).rejects.toMatchObject({ kind: "failed" });
   vi.mocked(sdk.signMessage).mockResolvedValueOnce({
     signerAddress: "GABC",
     signedMessage: "c2ln",
   });
   await expect(varial.signMessage("code", "GOTHER")).rejects.toMatchObject({ kind: "failed" });
+});
+
+it("normalizes the Varial binary message response for the verification endpoint", async () => {
+  vi.mocked(sdk.signMessage).mockResolvedValueOnce({
+    signerAddress: "GABC",
+    signedMessage: Buffer.alloc(64, 1),
+  });
+  await expect(varial.signMessage("code", "GABC")).resolves.toBe(
+    Buffer.alloc(64, 1).toString("base64"),
+  );
+});
+it("stops before asking a different active wallet to sign", async () => {
+  vi.mocked(sdk.signTransaction).mockClear();
+  await expect(varial.sign("xdr", "GOTHER")).rejects.toMatchObject({ kind: "failed" });
+  expect(sdk.signTransaction).not.toHaveBeenCalled();
 });

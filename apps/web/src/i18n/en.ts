@@ -217,6 +217,7 @@ export const en = {
   },
   dashboard: {
     refresh: "Refresh and check pending transactions",
+    login: "Sign in with Varial",
     logout: "Sign out",
     manage: "View or recover a vault",
     owner: "Owner and recipient",

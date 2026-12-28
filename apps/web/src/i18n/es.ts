@@ -213,6 +213,7 @@ export const es: Messages = {
   },
   dashboard: {
     refresh: "Actualizar y consultar operaciones pendientes",
+    login: "Iniciar sesión con Varial",
     logout: "Cerrar sesión",
     manage: "Ver o recuperar una bóveda",
     owner: "Titular y destinatario",

@@ -434,3 +434,52 @@ it("refuses a changed envelope before submitting", async () => {
   await screen.findByRole("alert");
   expect(send).not.toHaveBeenCalled();
 });
+
+it("authenticates on explicit connect without initiating OAuth and never signs on restore", async () => {
+  const { services, visit } = world();
+  const sign = vi.spyOn(services.wallet, "signMessage");
+  const first = render(<DashboardPage services={services} />);
+  await click("Connect Varial");
+  await screen.findByRole("button", { name: "Get free test XLM" });
+  expect(sign).toHaveBeenCalledOnce();
+  expect(visit).not.toHaveBeenCalled();
+  first.unmount();
+  render(<DashboardPage services={services} />);
+  await screen.findByRole("button", { name: "Get free test XLM" });
+  expect(sign).toHaveBeenCalledOnce();
+});
+it("recovers an authenticated vault on a fresh device before offering creation", async () => {
+  const { services, state } = ready();
+  const id = TESTNET.legacy.vault;
+  state.session = { wallet: OWNER, xHandle: "ana_dev", generation: 1, vault: id };
+  const find = vi.spyOn(services.stellar, "findVault");
+  render(<DashboardPage services={services} />);
+  await screen.findByText("Peep: On");
+  expect(find).toHaveBeenCalledWith(OWNER, id);
+});
+it("refreshes balances and events from another device while the dashboard stays open", async () => {
+  const { services, state, log } = ready();
+  const timer = vi.spyOn(window, "setInterval");
+  render(<DashboardPage services={services} />);
+  await screen.findByText("Peep: On");
+  state.balance = 7n * XLM;
+  log({ name: "swapped", amount_in: XLM, amount_out: 453n * XLM });
+  const refresh = timer.mock.calls.find(([, ms]) => ms === 20000)?.[0];
+  expect(typeof refresh).toBe("function");
+  if (typeof refresh === "function") refresh();
+  await screen.findByText("Swapped 1 XLM for 453 AQUA");
+  expect(screen.getByText("7 XLM")).toBeDefined();
+  timer.mockRestore();
+});
+it("allows recovery from a saved vault that no longer resolves without offering a duplicate", async () => {
+  const { services } = ready();
+  localStorage.setItem("peep:vault:" + OWNER, "unavailable");
+  vi.spyOn(services.stellar, "findVault").mockRejectedValueOnce(new Error("Missing vault"));
+  render(<DashboardPage services={services} />);
+  await screen.findByRole("alert");
+  const input = screen.getByLabelText("Peep or Lumenix contract ID");
+  expect(screen.queryByRole("button", { name: "Create my vault" })).toBeNull();
+  fireEvent.change(input, { target: { value: vaultAddress(OWNER) } });
+  fireEvent.submit(input);
+  await screen.findByText("Peep: On");
+});

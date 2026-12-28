@@ -42,7 +42,7 @@ export function liveServices(): Services {
         if (!lock) throw new Error("Another tab is signing");
         return task();
       }),
-    stellar: new OwnerClient(new rpc.Server(TESTNET.rpcUrl)),
+    stellar: new OwnerClient(new rpc.Server(TESTNET.rpcUrl, { timeout: 12000 })),
     wallet: varial,
     x: liveLink,
     visit(url) {
@@ -50,7 +50,9 @@ export function liveServices(): Services {
     },
     async bot() {
       try {
-        return botSchema.parse(await (await fetch("/api/bot")).json());
+        return botSchema.parse(
+          await (await fetch("/api/bot", { signal: AbortSignal.timeout(5000) })).json(),
+        );
       } catch {
         return null;
       }

@@ -13,7 +13,7 @@ export default function DashboardPage({ services: given }: { services?: Services
   const [services] = useState(() => given ?? liveServices());
   const quote = useCallback((amount: bigint) => services.stellar.quote(amount), [services]);
   const session = useAccount(services);
-  const { account, stage, lastHash } = session;
+  const { account, stage, lastHash, connected } = session;
   const { t } = useLanguage();
   const problem = session.problem && explain(session.problem.error, t);
 
@@ -29,23 +29,25 @@ export default function DashboardPage({ services: given }: { services?: Services
         {account?.xHandle && <span className="pill pill-grey hide-small">@{account.xHandle}</span>}
       </Header>
 
-      {account && (
+      {connected && (
         <section className="wrap identity" aria-label={t.dashboard.manage}>
           <div className="actions">
             <button
               className="link-button"
               disabled={!!stage}
-              onClick={() => void session.refresh(account.address)}
+              onClick={() => void session.refresh(connected)}
             >
               {t.dashboard.refresh}
             </button>
-            {account.signedIn && (
+            {account?.bot && (
               <button
                 className="link-button"
                 disabled={!!stage}
-                onClick={() => void session.logout(account.address)}
+                onClick={() =>
+                  void (account.signedIn ? session.logout(connected) : session.login(connected))
+                }
               >
-                {t.dashboard.logout}
+                {account.signedIn ? t.dashboard.logout : t.dashboard.login}
               </button>
             )}
           </div>
@@ -60,18 +62,20 @@ export default function DashboardPage({ services: given }: { services?: Services
           <details>
             <summary>{t.dashboard.manage}</summary>
             <p>
-              {t.dashboard.owner} <code>{account.address}</code>
+              {t.dashboard.owner} <code>{connected}</code>
             </p>
-            <p>
-              {t.dashboard.address} <code>{account.vaultId}</code>
-            </p>
+            {account && (
+              <p>
+                {t.dashboard.address} <code>{account.vaultId}</code>
+              </p>
+            )}
             <form
               className="form"
               onSubmit={(e) => {
                 e.preventDefault();
                 const id = new FormData(e.currentTarget).get("vault");
                 if (typeof id === "string" && id.trim())
-                  void session.selectVault(account.address, id.trim());
+                  void session.selectVault(connected, id.trim());
               }}
             >
               <label className="field">

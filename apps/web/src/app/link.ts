@@ -1,3 +1,4 @@
+import { walletChallenge } from "@peep/shared";
 import { z } from "zod";
 
 const sessionSchema = z.object({
@@ -41,6 +42,7 @@ export interface XLink {
 async function post(path: string, body: object = {}): Promise<unknown> {
   const response = await fetch(`/api${path}`, {
     method: "POST",
+    signal: AbortSignal.timeout(20000),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   }).catch(() => null);
@@ -51,13 +53,23 @@ async function post(path: string, body: object = {}): Promise<unknown> {
 export const liveLink: XLink = {
   async session() {
     try {
-      return sessionSchema.parse(await (await fetch("/api/me")).json()).session;
+      return sessionSchema.parse(
+        await (
+          await fetch("/api/me", { cache: "no-store", signal: AbortSignal.timeout(5000) })
+        ).json(),
+      ).session;
     } catch {
       return null;
     }
   },
   async signIn(address, sign) {
     const { nonce, message } = challengeSchema.parse(await post("/auth/challenge", { address }));
+    const expires = Date.parse(message.split("Expires: ").at(-1) ?? "");
+    if (
+      !(expires > Date.now()) ||
+      message !== walletChallenge(address, window.location.origin, nonce, expires / 1000)
+    )
+      throw new LinkProblem("failed");
     await post("/auth/verify", { nonce, signature: await sign(message) });
   },
   async logout() {

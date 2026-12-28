@@ -8,15 +8,29 @@ afterEach(() => {
 });
 
 it("signs the message of the API and sends back only the signature", async () => {
-  api.mockResolvedValueOnce(Response.json({ nonce: "n", message: "prove it" }));
+  vi.stubGlobal("window", { location: { origin: "http://127.0.0.1:5173" } });
+  const message = [
+    "Peep: prove that this wallet is yours.",
+    "This signature moves no funds.",
+    "",
+    "Site: http://127.0.0.1:5173",
+    "Network: Stellar testnet",
+    "Wallet: GOWNER",
+    "Code: n",
+    "Expires: " + new Date(Date.now() + 60000).toISOString(),
+  ].join("\n");
+  api.mockResolvedValueOnce(Response.json({ nonce: "n", message }));
   api.mockResolvedValueOnce(Response.json({ ok: true }));
   await liveLink.signIn("GOWNER", (message) => Promise.resolve(`signed ${message}`));
   expect(api.mock.calls.map(([url, init]) => [url, init?.body])).toEqual([
     ["/api/auth/challenge", '{"address":"GOWNER"}'],
-    ["/api/auth/verify", '{"nonce":"n","signature":"signed prove it"}'],
+    ["/api/auth/verify", JSON.stringify({ nonce: "n", signature: "signed " + message })],
   ]);
+  api.mockResolvedValueOnce(Response.json({ nonce: "n", message }));
+  const sign = vi.fn();
+  await expect(liveLink.signIn("ANOTHER", sign)).rejects.toThrow();
+  expect(sign).not.toHaveBeenCalled();
 });
-
 it("goes only to x.com", async () => {
   api.mockResolvedValueOnce(Response.json({ url: "https://x.com/i/oauth2/authorize?a=1" }));
   await expect(liveLink.start()).resolves.toContain("https://x.com/");

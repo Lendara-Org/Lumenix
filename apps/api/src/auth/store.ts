@@ -1,3 +1,4 @@
+import { walletChallenge } from "@peep/shared";
 import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
@@ -46,16 +47,7 @@ export class AuthStore {
   createChallenge(wallet: string, site: string): { nonce: string; message: string } {
     const nonce = newSecret();
     const expiresAt = this.#now() + CHALLENGE_SECONDS;
-    const message = [
-      "Peep: prove that this wallet is yours.",
-      "This signature moves no funds.",
-      "",
-      `Site: ${site}`,
-      "Network: Stellar testnet",
-      `Wallet: ${wallet}`,
-      `Code: ${nonce}`,
-      `Expires: ${new Date(expiresAt * 1000).toISOString()}`,
-    ].join("\n");
+    const message = walletChallenge(wallet, site, nonce, expiresAt);
     this.#db.prepare("DELETE FROM challenges WHERE expires_at <= ?").run(this.#now());
     this.#db
       .prepare(
