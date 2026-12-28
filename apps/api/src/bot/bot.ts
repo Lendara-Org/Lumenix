@@ -11,6 +11,7 @@ const TICK_MS = 1_000;
 const BACKOFF_SECONDS = 60;
 
 export interface BotOptions {
+  accountId: string;
   handle: string;
   /** The only accounts whose posts are read. */
   authors: readonly string[];
@@ -53,6 +54,7 @@ export class Bot {
   }
 
   async tick(): Promise<void> {
+    if (!this.#options.authors.length) return;
     const { now, pollSeconds, onError } = this.#options;
     if (now() >= this.#readAt) {
       this.#readAt = now() + pollSeconds;
@@ -61,6 +63,7 @@ export class Bot {
       } catch (error) {
         this.#readAt = this.#retryAt(error);
         onError(error, "read");
+        if (!this.#checked) return;
       }
     }
     if (now() >= this.#replyAt) {
@@ -84,22 +87,30 @@ export class Bot {
     const limit = dailyMentions - mentions.readToday();
     if (limit < MIN_PAGE) return;
 
-    await this.#checkAccount();
+    await this.verifyAccount();
     const oldest = now() - orderTtlSeconds;
     const latest = mentions.latest();
     const after = latest && latest.postedAt > oldest ? { id: latest.id } : { time: oldest };
     const { handle, authors } = this.#options;
-    for (const post of await x.mentions({ handle, authors, after, limit })) {
+    const settle = mentions.reserve("read", limit, dailyMentions);
+    const posts = await x.mentions({ handle, authors, after, limit });
+    settle(posts.length);
+    for (const post of posts) {
       // An edited post comes back with a new id, but it is still one order.
-      if (!mentions.has(post.originalId)) await this.#handle(post);
+      if (!mentions.has(post.originalId) && post.postedAt <= now() && post.postedAt >= oldest)
+        await this.#handle(post);
+      mentions.advance(post);
     }
   }
 
   /** The replies must come from the right account. */
-  async #checkAccount(): Promise<void> {
+  async verifyAccount(): Promise<void> {
     if (this.#checked) return;
-    const { handle } = await this.#deps.x.me();
-    if (handle.toLowerCase() !== this.#options.handle.toLowerCase()) {
+    const { handle, id } = await this.#deps.x.me();
+    if (
+      id !== this.#options.accountId ||
+      handle.toLowerCase() !== this.#options.handle.toLowerCase()
+    ) {
       throw new Error(`X_BOT_HANDLE is not the account of the bot, which is ${handle}`);
     }
     this.#checked = true;
@@ -152,6 +163,9 @@ export class Bot {
         mentions.ready(originalId, orderReply(order));
       }
     }
+    if (!mentions.hasReady() || mentions.used("reply") >= this.#options.dailyMentions) return;
+    await this.verifyAccount();
+    mentions.reserve("reply", 1, this.#options.dailyMentions);
     const reply = mentions.takeReply();
     if (!reply) return;
     try {

@@ -7,6 +7,7 @@ import { registerAuth } from "./auth/routes.ts";
 import { AuthStore } from "./auth/store.ts";
 import { XIdentity } from "./auth/x.ts";
 import type { Config } from "./config.ts";
+import { MentionStore } from "./bot/store.ts";
 import { OrderStore } from "./orders/store.ts";
 
 export interface ServerDeps {
@@ -48,7 +49,11 @@ export function buildServer(
     live: config.X_BOT_LIVE,
   }));
 
+  const usage = new MentionStore(deps.db, deps.now);
   registerAuth(app, {
+    reserveIdentity: () => {
+      usage.reserve("identity", 1, 32);
+    },
     generation:
       deps.generation ??
       (async (owner, id) => {

@@ -133,3 +133,28 @@ it("fits every reply in a post", () => {
     expect(text.length).toBeLessThanOrEqual(280);
   }
 });
+
+it("encrypts tokens and verifies the next token before retrying a write", async () => {
+  answers(
+    Response.json({ data: { id: "1", username: "peep" } }),
+    new Response("", { status: 401 }),
+    Response.json({ data: { id: "2", username: "peep" } }),
+  );
+  const reserve = vi.fn();
+  const secure = new XClient(tokens(), api, { id: "1", handle: "peep", reserve });
+  await expect(secure.reply("1", "test")).rejects.toThrow("Wrong X account");
+  expect(calls().filter((u) => u.endsWith("/tweets"))).toHaveLength(1);
+  expect(reserve).toHaveBeenCalledTimes(2);
+  const stored = db.prepare("SELECT * FROM x_bot_token").get();
+  expect(stored?.refresh_token).not.toEqual("r2");
+  expect(stored?.access_token).not.toEqual("a2");
+});
+
+it("stops after an ambiguous rotation until a new seed is installed", async () => {
+  api.mockRejectedValueOnce(new Error("timeout"));
+  await expect(tokens().access()).rejects.toThrow("timeout");
+  await expect(tokens().access()).rejects.toThrow(/Uncertain/);
+  expect(api).toHaveBeenCalledTimes(1);
+  answers();
+  await expect(tokens("replacement").access()).resolves.toBe("a1");
+});

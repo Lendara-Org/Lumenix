@@ -39,6 +39,7 @@ function start(dailyMentions = 100) {
   return new Bot(
     { x, mentions, orders, quote: (amount) => network.quote(amount) },
     {
+      accountId: "1",
       handle: "peep",
       authors: ["ana_dev", "bea"],
       pollSeconds: 15,
@@ -263,4 +264,32 @@ it("loses a reply that a crash interrupted instead of repeating it", async () =>
   });
   await bot.run(stop.signal);
   expect(sent.map(({ to }) => to)).toEqual(["100"]);
+});
+
+it("blocks queued replies for an unexpected numeric account even with the expected name", async () => {
+  mentions.add(
+    { id: "4", originalId: "4", authorId: "7", postedAt: now, text: "" },
+    { text: "queued" },
+  );
+  me.mockResolvedValue({ id: "9", handle: "Peep" });
+  await bot.tick();
+  expect(queries).toHaveLength(0);
+  expect(reply).not.toHaveBeenCalled();
+});
+it("counts edited resources and advances independently of order deduplication", async () => {
+  post("100", SWAP);
+  await bot.tick();
+  post("101", SWAP, { originalId: "100" });
+  await next();
+  expect(mentions.readToday()).toBe(2);
+  expect(mentions.latest()?.id).toBe("101");
+  expect(orders.get(2)).toBeUndefined();
+});
+
+it("retains a conservative reservation when a page is lost", () => {
+  mentions.reserve("read", 10, 10);
+  expect(() => mentions.reserve("read", 1, 10)).toThrow(/quota/);
+  expect(mentions.readToday()).toBe(10);
+  now += 86400;
+  expect(mentions.readToday()).toBe(0);
 });

@@ -57,20 +57,32 @@ if (config.WORKER_ENABLED && config.OPERATOR_SECRET_KEY) {
       app.log.error({ orderId: order.id }, "Order step failed; it will be retried");
     },
   });
-  running.push(worker.run(stop.signal));
-  app.log.info({ operator: gateway.operator }, "Order worker started");
 
   const { X_OAUTH_CLIENT_ID: clientId, X_OAUTH_CLIENT_SECRET: clientSecret } = config;
-  if (config.X_BOT_LIVE && clientId && clientSecret && config.X_BOT_REFRESH_TOKEN) {
+  if (
+    config.X_BOT_LIVE &&
+    config.X_BOT_ID &&
+    clientId &&
+    clientSecret &&
+    config.X_BOT_REFRESH_TOKEN
+  ) {
     const tokens = new XTokens(db, { clientId, clientSecret }, config.X_BOT_REFRESH_TOKEN, now);
+    const mentions = new MentionStore(db, now);
     const bot = new Bot(
       {
-        x: new XClient(tokens),
-        mentions: new MentionStore(db, now),
+        x: new XClient(tokens, fetch, {
+          id: config.X_BOT_ID,
+          handle: config.X_BOT_HANDLE,
+          reserve: () => {
+            mentions.reserve("identity", 1, 32);
+          },
+        }),
+        mentions,
         orders,
         quote: (amount) => gateway.quote(amount),
       },
       {
+        accountId: config.X_BOT_ID,
         handle: config.X_BOT_HANDLE,
         authors: config.X_ALLOWED_HANDLES,
         pollSeconds: config.X_POLL_SECONDS,
@@ -82,6 +94,8 @@ if (config.WORKER_ENABLED && config.OPERATOR_SECRET_KEY) {
         },
       },
     );
+    await bot.verifyAccount();
+    running.push(worker.run(stop.signal));
     running.push(bot.run(stop.signal));
     app.log.info({ handle: config.X_BOT_HANDLE }, "Bot is live on X");
   }

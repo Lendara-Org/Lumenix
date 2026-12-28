@@ -29,7 +29,7 @@ export class MentionStore {
   latest(): { id: string; postedAt: number } | undefined {
     const row = this.#db
       .prepare(
-        `SELECT post_id AS id, posted_at FROM mentions
+        `SELECT post_id AS id, posted_at FROM (SELECT post_id,posted_at FROM mentions UNION ALL SELECT post_id,posted_at FROM x_cursor)
          ORDER BY length(post_id) DESC, post_id DESC LIMIT 1`,
       )
       .get();
@@ -48,7 +48,36 @@ export class MentionStore {
   }
 
   readToday(): number {
-    return this.#count("created_at > ?", this.#now() - DAY);
+    return this.used("read");
+  }
+  used(kind: "read" | "reply" | "identity") {
+    return Number(
+      this.#db
+        .prepare("SELECT COALESCE(sum(units),0) AS n FROM x_usage WHERE kind=? AND at>?")
+        .get(kind, this.#now() - DAY)?.n,
+    );
+  }
+  // Keep the full reservation on uncertain responses or process death.
+  reserve(kind: "read" | "reply" | "identity", units: number, limit: number) {
+    const now = this.#now();
+    this.#db.prepare("DELETE FROM x_usage WHERE at<=?").run(now - DAY);
+    const { changes, lastInsertRowid } = this.#db
+      .prepare(
+        `INSERT INTO x_usage(kind,units,at)
+ SELECT ?,?,? WHERE ?+(SELECT COALESCE(sum(units),0) FROM x_usage WHERE kind=? AND at>?)<=?`,
+      )
+      .run(kind, units, now, units, kind, now - DAY, limit);
+    if (!changes) throw new Error("Daily X quota exhausted");
+    return (actual: number) => {
+      if (actual > units || actual < 0) throw new Error("Unexpected page size");
+      this.#db.prepare("UPDATE x_usage SET units=? WHERE id=?").run(actual, lastInsertRowid);
+    };
+  }
+  advance(post: Post) {
+    this.#db.prepare("INSERT OR REPLACE INTO x_cursor VALUES (1,?,?)").run(post.id, post.postedAt);
+  }
+  hasReady() {
+    return !!this.#db.prepare("SELECT 1 FROM mentions WHERE reply_state='ready' LIMIT 1").get();
   }
 
   add(post: Post, next: NextReply, invited = false): void {

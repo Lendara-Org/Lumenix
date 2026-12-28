@@ -70,9 +70,16 @@ export class XRefusal extends Error {
 
 export class XClient implements XApi {
   readonly #tokens: BotTokens;
+  #verifiedToken: string | undefined;
+  readonly #identity: { id: string; handle: string; reserve: () => void } | undefined;
   readonly #fetch: typeof fetch;
 
-  constructor(tokens: BotTokens, fetchFn: typeof fetch = fetch) {
+  constructor(
+    tokens: BotTokens,
+    fetchFn: typeof fetch = fetch,
+    identity?: { id: string; handle: string; reserve: () => void },
+  ) {
+    this.#identity = identity;
     this.#tokens = tokens;
     this.#fetch = fetchFn;
   }
@@ -88,6 +95,7 @@ export class XClient implements XApi {
     const from = authors.map((author) => `from:${author}`).join(" OR ");
     const posts: Post[] = [];
     let next: string | undefined;
+    const seen = new Set<string>();
     // X sends the newest first, so every page is needed to begin with the oldest.
     do {
       const query = new URLSearchParams({
@@ -112,6 +120,8 @@ export class XClient implements XApi {
         });
       }
       next = page.meta?.next_token;
+      if (next && (!page.data.length || seen.has(next))) throw new Error("Invalid pagination");
+      if (next) seen.add(next);
     } while (next && limit - posts.length >= MIN_PAGE);
     return posts.reverse();
   }
@@ -137,10 +147,30 @@ export class XClient implements XApi {
   }
 
   async #send(path: string, body?: object): Promise<Response> {
+    const token = await this.#tokens.access();
+    if (this.#identity && (path === "/users/me" || this.#verifiedToken !== token)) {
+      this.#identity.reserve();
+      const response = await this.#fetch(`${API_URL}/users/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        if (response.status === 401) this.#tokens.expire();
+        throw new Error("X identity unavailable");
+      }
+      const { data } = meSchema.parse(await response.clone().json());
+      if (
+        data.id !== this.#identity.id ||
+        data.username.toLowerCase() !== this.#identity.handle.toLowerCase()
+      )
+        throw new Error("Wrong X account");
+      this.#verifiedToken = token;
+      if (path === "/users/me") return response;
+    }
     return this.#fetch(`${API_URL}${path}`, {
       method: body ? "POST" : "GET",
       headers: {
-        Authorization: `Bearer ${await this.#tokens.access()}`,
+        Authorization: `Bearer ${token}`,
         ...(body && { "Content-Type": "application/json" }),
       },
       ...(body && { body: JSON.stringify(body) }),

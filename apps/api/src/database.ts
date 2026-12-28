@@ -119,6 +119,11 @@ const MIGRATIONS = [
    WHERE user_id=NEW.user_id AND status='pending';
  END;
  `,
+  `CREATE TABLE x_usage (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, units INTEGER NOT NULL, at INTEGER NOT NULL) STRICT;
+ CREATE INDEX usage_window ON x_usage(kind,at);
+ INSERT INTO x_usage(kind,units,at) SELECT 'read',1,created_at FROM mentions;
+ CREATE TABLE x_cursor (id INTEGER PRIMARY KEY CHECK(id=1), post_id TEXT NOT NULL, posted_at INTEGER NOT NULL) STRICT;
+ `,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

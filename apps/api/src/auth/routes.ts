@@ -19,6 +19,7 @@ const callbackQuery = z.object({
 });
 
 export interface AuthDeps {
+  reserveIdentity: () => void;
   generation: (wallet: string, vault: string) => Promise<number>;
   auth: AuthStore;
   accounts: Pick<OrderStore, "linkVault" | "unlinkX">;
@@ -33,7 +34,7 @@ export interface AuthDeps {
 /** Links a wallet, proven with a signature, to an X account, proven by X. */
 export function registerAuth(
   app: FastifyInstance,
-  { auth, accounts, x, appUrl, allowedHandles, generation }: AuthDeps,
+  { reserveIdentity, auth, accounts, x, appUrl, allowedHandles, generation }: AuthDeps,
 ): void {
   const allowed = new Set(allowedHandles.map((handle) => handle.toLowerCase()));
   // Another site cannot act with the visitor's cookie.
@@ -118,6 +119,7 @@ export function registerAuth(
     if (!login) return back("failed");
     if (!code) return back(error === "access_denied" ? "declined" : "failed");
     try {
+      reserveIdentity();
       const user = await x.identify(code, login.verifier);
       if (!allowed.has(user.handle.toLowerCase())) return await back("not_allowed");
       const { wallet } = session;
