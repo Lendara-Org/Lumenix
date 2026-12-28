@@ -5,7 +5,10 @@ import { loadConfig } from "../config.ts";
 import { openDatabase } from "../database.ts";
 import { OrderStore } from "../orders/store.ts";
 import { buildServer } from "../server.ts";
-import { NOW } from "../testing.ts";
+import { Bot } from "../bot/bot.ts";
+import { MentionStore } from "../bot/store.ts";
+import { OrderWorker } from "../orders/worker.ts";
+import { fakeVault, FakeNetwork, NOW } from "../testing.ts";
 
 const ORIGIN = "http://127.0.0.1:5173";
 const X_APP = {
@@ -310,4 +313,86 @@ it("returns only the proven wallet's order history with integer strings, even af
   expect((await get(again)).json()).toMatchObject({
     orders: [{ id: order.id, status: "rejected", error: "NO_PERMISSION" }],
   });
+});
+
+it("carries a signed session through a simulated X post, worker restart, private history and unlink", async () => {
+  const owner = Keypair.random();
+  const vault = vaultAddress(owner.publicKey());
+  const { cookie } = await link(owner);
+  const clock = () => now;
+  const rpc = new FakeNetwork();
+  rpc.vault = fakeVault({ owner: owner.publicKey() });
+  const orders = new OrderStore(db, clock);
+  const onError = vi.fn();
+  const authors = ["ana_dev"];
+  const postTime = ++now;
+  const text = "@peep swap 0.00001 XLM to AQUA";
+  const posts = [{ id: "100", originalId: "100", authorId: "42", text, postedAt: postTime }];
+  const reply = vi.fn().mockResolvedValue("200");
+  const bot = new Bot(
+    {
+      x: {
+        me: () => Promise.resolve({ id: "1", handle: "peep" }),
+        mentions: () => Promise.resolve(posts),
+        reply,
+      },
+      mentions: new MentionStore(db, clock),
+      orders,
+      quote: (n) => rpc.quote(n),
+    },
+    {
+      authors,
+      accountId: "1",
+      handle: "peep",
+      pollSeconds: 15,
+      orderTtlSeconds: 300,
+      dailyMentions: 100,
+      now: clock,
+      onError,
+    },
+  );
+  const restart = () =>
+    new OrderWorker(new OrderStore(db, clock), rpc, {
+      authors,
+      now: clock,
+      onError,
+      orderTtlSeconds: 300,
+      slippageBps: 100,
+    });
+  const history = () => app.inject({ url: "/me/orders?vault=" + vault, headers: { cookie } });
+  await bot.tick();
+  expect((await history()).json()).toMatchObject({
+    wallet: owner.publicKey(),
+    vault,
+    orders: [{ status: "pending", amountIn: "100" }],
+  });
+  rpc.mode = "include-but-hide-the-answer";
+  await restart().tick();
+  expect(onError).toHaveBeenCalledOnce();
+  expect((await history()).json()).toMatchObject({
+    orders: [{ status: "submitting", amountOut: null }],
+  });
+  expect(reply).not.toHaveBeenCalled();
+  await restart().tick();
+  now += 15;
+  await bot.tick();
+  await bot.tick();
+  expect(reply).toHaveBeenCalledOnce();
+  expect((await history()).json()).toMatchObject({
+    orders: [{ status: "confirmed", amountOut: "45000" }],
+  });
+  posts.push({ id: "101", originalId: "101", authorId: "42", text, postedAt: now });
+  now += 15;
+  await bot.tick();
+  expect(orders.nextPending()?.sourceId).toBe("101");
+  expect((await post("/auth/x/unlink", {}, cookie)).statusCode).toBe(200);
+  expect((await history()).statusCode).toBe(401);
+  await restart().tick();
+  expect(orders.history(owner.publicKey(), vault)[0]).toMatchObject({
+    status: "rejected",
+    error: "NO_PERMISSION",
+  });
+  expect(rpc.received).toHaveLength(1);
+  expect(rpc.executed).toHaveLength(1);
+  expect(onError).toHaveBeenCalledOnce();
 });
