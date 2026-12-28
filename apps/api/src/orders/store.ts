@@ -14,6 +14,11 @@ const orderSchema = z
     source_id: z.string(),
     user_id: z.number(),
     vault: z.string(),
+    owner: z.string().nullable(),
+    generation: z.number().nullable(),
+    nonce: amount,
+    author_id: z.string().nullable(),
+    link_version: z.number().nullable(),
     amount_in: z.string().transform(BigInt),
     posted_at: z.number(),
     status: z.enum(["pending", "submitting", "confirmed", "failed", "rejected", "unknown"]),
@@ -37,6 +42,11 @@ const orderSchema = z
     sourceId: row.source_id,
     userId: row.user_id,
     vault: row.vault,
+    owner: row.owner,
+    generation: row.generation,
+    nonce: row.nonce,
+    authorId: row.author_id,
+    linkVersion: row.link_version,
     amountIn: row.amount_in,
     postedAt: row.posted_at,
     status: row.status,
@@ -63,13 +73,15 @@ export type LinkedAccount = z.infer<typeof accountSchema>;
 export interface NewOrder {
   source: OrderSource;
   sourceId: string;
+  authorId: string;
   userId: number;
   vault: string;
   amountIn: bigint;
   postedAt: number;
 }
 
-export interface Submission extends SignedTransaction {
+export interface Submission {
+  sign: () => SignedTransaction;
   quotedOut: bigint;
   minOut: bigint;
   generation: number;
@@ -92,10 +104,18 @@ export class OrderStore {
   }
 
   /** Refuses an X account that another wallet already uses. */
-  linkVault(wallet: string, xUserId: string, vault: string, xHandle: string | null = null): void {
+  linkVault(
+    wallet: string,
+    xUserId: string,
+    vault: string,
+    generation: number,
+    xHandle: string | null = null,
+    stillValid?: () => boolean,
+  ): void {
     const now = this.#now();
     this.#db.exec("BEGIN IMMEDIATE");
     try {
+      if (stillValid && !stillValid()) throw new Error("Expired link");
       const taken = this.#db
         .prepare("SELECT 1 FROM users WHERE x_user_id = ? AND wallet <> ?")
         .get(xUserId, wallet);
@@ -114,13 +134,13 @@ export class OrderStore {
       // account can never run.
       this.#db
         .prepare(
-          `INSERT INTO vaults (user_id, contract_id, linked_at)
-           SELECT id, ?, ? FROM users WHERE wallet = ?
+          `INSERT INTO vaults (user_id, contract_id, linked_at, policy_generation)
+           SELECT id, ?, ?, ? FROM users WHERE wallet = ?
            ON CONFLICT (user_id) DO UPDATE
-             SET contract_id = excluded.contract_id, linked_at = excluded.linked_at
-             WHERE contract_id <> excluded.contract_id OR ? = 0`,
+             SET contract_id = excluded.contract_id, linked_at = excluded.linked_at, policy_generation=excluded.policy_generation,link_version=link_version+1
+             WHERE policy_generation IS NOT excluded.policy_generation OR contract_id <> excluded.contract_id OR ? = 0`,
         )
-        .run(vault, now, wallet, known ? 1 : 0);
+        .run(vault, now, generation, wallet, known ? 1 : 0);
       this.#db.exec("COMMIT");
     } catch (error) {
       this.#db.exec("ROLLBACK");
@@ -130,9 +150,22 @@ export class OrderStore {
 
   /** The bot stops obeying the X account. The vault and past orders stay. */
   unlinkX(wallet: string): void {
-    this.#db
-      .prepare("UPDATE users SET x_user_id = NULL, x_handle = NULL WHERE wallet = ?")
-      .run(wallet);
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      this.#db
+        .prepare(
+          "UPDATE vaults SET link_version=link_version+1,linked_at=?,policy_generation=NULL WHERE user_id=(SELECT id FROM users WHERE wallet=?)",
+        )
+        .run(this.#now(), wallet);
+      this.#db
+        .prepare("UPDATE users SET x_user_id = NULL, x_handle = NULL WHERE wallet = ?")
+        .run(wallet);
+      this.#db.prepare("DELETE FROM sessions WHERE wallet=?").run(wallet);
+      this.#db.exec("COMMIT");
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   xUserOf(wallet: string): string | undefined {
@@ -142,11 +175,22 @@ export class OrderStore {
     return row && z.object({ x_user_id: z.string() }).parse(row).x_user_id;
   }
 
+  linkedAuthor(wallet: string) {
+    const row = this.#db
+      .prepare(
+        `SELECT x_user_id AS id,x_handle AS handle,linked_at AS linkedAt FROM users
+    JOIN vaults ON vaults.user_id=users.id WHERE wallet=? AND x_user_id IS NOT NULL AND x_handle IS NOT NULL
+    AND policy_generation IS NOT NULL`,
+      )
+      .get(wallet);
+    return row && z.object({ id: z.string(), handle: z.string(), linkedAt: z.number() }).parse(row);
+  }
+
   findAccount(xUserId: string): LinkedAccount | undefined {
     const row = this.#db
       .prepare(
         `SELECT user_id, contract_id, linked_at FROM vaults
-         JOIN users ON users.id = vaults.user_id WHERE x_user_id = ?`,
+         JOIN users ON users.id = vaults.user_id WHERE x_user_id = ? AND policy_generation IS NOT NULL`,
       )
       .get(xUserId);
     return row && accountSchema.parse(row);
@@ -158,45 +202,144 @@ export class OrderStore {
     this.#db
       .prepare(
         `INSERT INTO orders
-           (source, source_id, user_id, vault, amount_in, posted_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source, source_id) DO NOTHING`,
+           (source, source_id, user_id, vault, amount_in, posted_at, created_at, updated_at,owner,author_id,link_version,generation)
+         SELECT ?,?,user_id,contract_id,?,?,?,?,wallet,x_user_id,link_version,policy_generation
+         FROM vaults JOIN users ON users.id=user_id
+         WHERE user_id=? AND contract_id=? AND x_user_id=? AND policy_generation IS NOT NULL ON CONFLICT (source, source_id) DO NOTHING`,
       )
       .run(
         order.source,
         order.sourceId,
-        order.userId,
-        order.vault,
         order.amountIn.toString(),
         order.postedAt,
         now,
         now,
+        order.userId,
+        order.vault,
+        order.authorId,
       );
     const found = this.#one("source = ? AND source_id = ?", order.source, order.sourceId);
     if (!found) throw new Error("The order was not stored");
+    if (
+      order.source === "demo" &&
+      (order.vault !== found.vault ||
+        order.userId !== found.userId ||
+        order.authorId !== found.authorId ||
+        order.amountIn !== found.amountIn)
+    )
+      throw new Error("Demo ID belongs to another intent");
     return found;
+  }
+
+  demoRequest(sourceId: string) {
+    return this.#one("source='demo' AND source_id=?", sourceId);
+  }
+
+  demo(vault: string, sourceId?: string) {
+    return sourceId
+      ? this.#one("source='demo' AND vault=? AND source_id=?", vault, sourceId)
+      : this.#one("source='demo' AND vault=? ORDER BY id DESC", vault);
+  }
+
+  unfinishedDemo(vault: string) {
+    return this.#one(
+      "source='demo' AND vault=? AND status IN ('pending','submitting','unknown') ORDER BY id",
+      vault,
+    );
   }
 
   get(id: number): Order | undefined {
     return this.#one("id = ?", id);
   }
 
+  /** Owner-only view. Never expose signed envelopes, source IDs or link records. */
+  history(wallet: string, vault: string) {
+    return this.#db
+      .prepare(
+        `SELECT id,status,posted_at AS postedAt,amount_in AS amountIn,
+     amount_out AS amountOut,tx_hash AS txHash,error FROM orders
+     WHERE owner=? AND vault=? AND source='x' ORDER BY id DESC LIMIT 50`,
+      )
+      .all(wallet, vault);
+  }
+
   latestOf(userId: number): Order | undefined {
-    return this.#one("user_id = ? ORDER BY id DESC", userId);
+    return this.#one(
+      `user_id = ? AND EXISTS (
+        SELECT 1 FROM vaults v JOIN users u ON u.id=v.user_id
+        WHERE v.user_id=orders.user_id AND orders.link_version=v.link_version
+        AND orders.author_id=u.x_user_id AND orders.vault=v.contract_id
+        AND orders.generation=v.policy_generation
+      ) ORDER BY id DESC`,
+      userId,
+    );
   }
 
   inFlight(): Order | undefined {
     return this.#one("status = 'submitting'");
   }
 
+  unknown(): Order | undefined {
+    const row = this.#one("status='unknown' ORDER BY updated_at,id");
+    if (row)
+      this.#db
+        .prepare("UPDATE orders SET updated_at=? WHERE id=? AND status='unknown'")
+        .run(this.#now(), row.id);
+    return row;
+  }
   nextPending(): Order | undefined {
     return this.#one("status = 'pending' ORDER BY id");
   }
 
   /**
-   * Saves the signed transaction before it is sent. Returns false when another
-   * worker got there first; then the transaction must not be sent.
+   * Recheck the current authority inside the same transaction that persists the signature.
    */
-  startSubmission(id: number, submission: Submission): boolean {
+  authorized(order: Order, authors?: readonly string[]): boolean {
+    const current = this.#db
+      .prepare(
+        `SELECT x_handle FROM vaults JOIN users ON users.id=user_id
+ WHERE user_id=? AND wallet=? AND contract_id=? AND x_user_id=? AND link_version=? AND policy_generation=?`,
+      )
+      .get(
+        order.userId,
+        order.owner,
+        order.vault,
+        order.authorId,
+        order.linkVersion,
+        order.generation,
+      );
+    return (
+      !!current &&
+      (!authors || authors.some((a) => a.toLowerCase() === String(current.x_handle).toLowerCase()))
+    );
+  }
+  startSubmission(
+    order: Order,
+    submission: Submission,
+    authors?: readonly string[],
+  ): SignedTransaction | null {
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      if (
+        this.inFlight() ||
+        this.get(order.id)?.status !== "pending" ||
+        !this.authorized(order, authors) ||
+        order.generation !== submission.generation ||
+        this.#now() >= submission.expiresAt
+      ) {
+        this.#db.exec("ROLLBACK");
+        return null;
+      }
+      const signed = submission.sign();
+      this.#save(order.id, { ...submission, ...signed });
+      this.#db.exec("COMMIT");
+      return signed;
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  #save(id: number, submission: Submission & SignedTransaction) {
     const now = this.#now();
     const { changes } = this.#db
       .prepare(
@@ -217,14 +360,14 @@ export class OrderStore {
         now,
         id,
       );
-    return changes === 1;
+    if (changes !== 1) throw new Error("Order reservation failed");
   }
 
   confirm(id: number, result: { amountOut: bigint; fee: bigint; ledger: number }): void {
     this.#db
       .prepare(
         `UPDATE orders SET status = 'confirmed', amount_out = ?, fee = ?, ledger = ?,
-           updated_at = ? WHERE id = ? AND status = 'submitting'`,
+           error=NULL,updated_at = ? WHERE id = ? AND status IN ('submitting','unknown')`,
       )
       .run(result.amountOut.toString(), result.fee.toString(), result.ledger, this.#now(), id);
   }
@@ -234,7 +377,11 @@ export class OrderStore {
   }
 
   fail(id: number, error: OrderError): void {
-    this.#close(id, "submitting", "failed", error);
+    this.#db
+      .prepare(
+        "UPDATE orders SET status='failed',error=?,updated_at=? WHERE id=? AND status IN ('submitting','unknown')",
+      )
+      .run(error, this.#now(), id);
   }
 
   markUnknown(id: number): void {

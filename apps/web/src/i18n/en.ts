@@ -9,7 +9,7 @@ const count = (one: string, many: string) => (n: number) => `${String(n)} ${n ==
 /** Commands stay in English in every language, because the bot reads only those. */
 export const en = {
   title: "Peep: swap Stellar tokens from X",
-  otherLanguage: "Cambiar a español",
+  otherLanguage: "ES · Cambiar a español",
   shell: {
     home: "Peep, home",
     main: "Main",
@@ -174,6 +174,13 @@ export const en = {
     depositBody: "Your XLM goes to your own vault. Withdraw it any time.",
   },
   forms: {
+    overflow: "Reduce the amount or the minimum rate. Their product exceeds the contract limit.",
+    wrongOperator: "The operator does not match Peep’s Testnet account. Signing is blocked.",
+    operator: "Operator on Testnet",
+    expiry: "Expires at",
+    permission:
+      "The operator can swap up to the entire budget at your minimum price, even without a post. Saving requires linking X again.",
+    keep: "Keep expiry",
     stages: {
       preparing: "Getting it ready…",
       signing: "Confirm in your wallet…",
@@ -183,7 +190,7 @@ export const en = {
     badAmount: "Use a plain number, such as 2 or 2.5.",
     tooMuch: (max: string) => `The most you can use is ${max} XLM.`,
     useAll: "Use all",
-    inWallet: "In your wallet",
+    inWallet: "Available to deposit",
     inVault: "In your vault",
     deposit: "Deposit",
     withdraw: "Withdraw",
@@ -209,12 +216,20 @@ export const en = {
     day: count("day", "days"),
   },
   dashboard: {
+    refresh: "Refresh and check pending transactions",
+    login: "Sign in with Varial",
+    logout: "Sign out",
+    manage: "View or recover a vault",
+    owner: "Owner and recipient",
+    recover: "Peep or Lumenix contract ID",
+    verify: "Verify and open vault",
     searching: "Looking for your wallet…",
     network: "Stellar testnet",
     title: "Dashboard",
     intro: "Your vault, your rules and what Peep did.",
     vault: "Your vault",
-    walletHolds: (xlm: string, aqua: string) => `In your wallet: ${xlm} XLM and ${aqua} AQUA`,
+    walletHolds: (xlm: string, aqua: string, available: string) =>
+      `Your wallet holds ${xlm} XLM and ${aqua} AQUA. ${available} XLM available to deposit after reserves and fees.`,
     address: "Address:",
     copyAddress: "Copy address",
     copied: "Copied",
@@ -234,7 +249,7 @@ export const en = {
     turnOffTitle: "Turn off Peep?",
     replaceRules: "New rules replace the old ones and start the budget again.",
     turnOffBody:
-      "All swaps stop at once, even one already on its way. Your money stays in your vault.",
+      "After Stellar confirms revocation, the old permission stops working. A swap may still settle first.",
     close: "Close",
     dismiss: "Dismiss",
     confirmed: "Confirmed on Stellar.",
@@ -258,6 +273,8 @@ export const en = {
     price: "The price is below your minimum now.",
   },
   composer: {
+    impact: (time: string, pct: string) =>
+      `Quoted at ${time}. Estimated price loss against the 1 XLM preview: ${pct}%. Refresh after 30 seconds.`,
     title: "Make your post",
     amount: "You swap, in XLM",
     quote: (aqua: string) => `You get about ${aqua} AQUA at today’s price`,
@@ -267,23 +284,37 @@ export const en = {
     accepts: "Your vault would accept this swap.",
     placeholder: "Your post appears here",
     copy: "Copy post",
-    soon: "X bot: invite-only test",
+    trialAmount: "This test accepts one swap of 2 XLM.",
+    soon: "X bot is off",
     note: "Nothing moves until you publish.",
     linkFirst: "Link your X to post",
     postOnX: "Post on X",
   },
   x: {
+    stale:
+      "The link no longer covers this vault and its current rules. Link X again before posting.",
+    unknown: "Link not verified",
     title: "Your X account",
     notLinked: "X not linked",
     body: "Tell Peep which account is yours, so only your posts can ask for a swap.",
     link: "Link my X",
     note: "First you sign a message, which moves no funds. Then X asks for your permission. Peep can’t post for you.",
-    unavailable: "Linking X: coming soon",
+    unavailable: "Linking X is off",
     linked: (handle: string) => `Linked to @${handle}`,
     linkedBody: "Only posts from this account can use your vault, inside your rules.",
     unlink: "Unlink",
   },
   activity: {
+    states: {
+      pending: "Pending",
+      submitting: "Confirming",
+      confirmed: "Confirmed",
+      failed: "Failed",
+      rejected: "Rejected",
+      unknown: "Unverified",
+    },
+    unknown: (amount: string, id: string) => `Withdrew ${amount} base units of ${id}`,
+    unavailable: "Activity is unavailable. Refresh to try again.",
     title: "Activity",
     empty: "Nothing in the last seven days.",
     see: "See the transaction",

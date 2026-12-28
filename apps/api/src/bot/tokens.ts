@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createCipheriv, createDecipheriv, randomBytes, hkdfSync } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { XAppCredentials } from "../auth/x.ts";
@@ -35,6 +35,7 @@ export class XTokens implements BotTokens {
   readonly #db: DatabaseSync;
   readonly #app: XAppCredentials;
   readonly #seed: string;
+  readonly #key: Buffer;
   readonly #now: () => number;
   readonly #fetch: typeof fetch;
 
@@ -50,14 +51,40 @@ export class XTokens implements BotTokens {
     this.#now = now;
     this.#fetch = fetchFn;
     this.#seed = createHash("sha256").update(refreshToken).digest("hex");
-    if (this.#row()?.seed_hash !== this.#seed) this.#save("", refreshToken, 0);
+    this.#key = Buffer.from(
+      hkdfSync("sha256", refreshToken, app.clientSecret, "peep/x-tokens/v1", 32),
+    );
+    const stored = this.#row();
+    if (stored?.seed_hash !== this.#seed) this.#save("", refreshToken, 0);
+    else if (!stored.refresh_token.startsWith("v1."))
+      this.#save(stored.access_token, stored.refresh_token, stored.expires_at);
+  }
+  #seal(text: string) {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", this.#key, iv);
+    const data = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]);
+    return "v1." + Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64url");
+  }
+  #open(text: string) {
+    if (!text.startsWith("v1.")) throw new Error("Invalid token storage");
+    const raw = Buffer.from(text.slice(3), "base64url");
+    const cipher = createDecipheriv("aes-256-gcm", this.#key, raw.subarray(0, 12));
+    cipher.setAuthTag(raw.subarray(12, 28));
+    return Buffer.concat([cipher.update(raw.subarray(28)), cipher.final()]).toString("utf8");
   }
 
   async access(): Promise<string> {
     const row = this.#row();
     if (!row) throw new Error("The bot has no X token");
-    if (row.expires_at - MARGIN_SECONDS > this.#now()) return row.access_token;
+    if (row.expires_at - MARGIN_SECONDS > this.#now()) return this.#open(row.access_token);
 
+    // Never reuse a refresh token whose exchange may already have succeeded.
+    const claimed = this.#db
+      .prepare(
+        "UPDATE x_bot_token SET expires_at=-1 WHERE expires_at>=0 AND refresh_token=? AND seed_hash=?",
+      )
+      .run(row.refresh_token, this.#seed);
+    if (!claimed.changes) throw new Error("Uncertain X token rotation. Replace the seed.");
     const { clientId, clientSecret } = this.#app;
     const response = await this.#fetch(TOKEN_URL, {
       method: "POST",
@@ -67,7 +94,7 @@ export class XTokens implements BotTokens {
       },
       body: new URLSearchParams({
         grant_type: "refresh_token",
-        refresh_token: row.refresh_token,
+        refresh_token: this.#open(row.refresh_token),
       }).toString(),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -79,7 +106,7 @@ export class XTokens implements BotTokens {
   }
 
   expire(): void {
-    this.#db.prepare("UPDATE x_bot_token SET expires_at = 0").run();
+    this.#db.prepare("UPDATE x_bot_token SET expires_at = 0 WHERE expires_at>=0").run();
   }
 
   #row() {
@@ -96,6 +123,6 @@ export class XTokens implements BotTokens {
            access_token = excluded.access_token, refresh_token = excluded.refresh_token,
            expires_at = excluded.expires_at`,
       )
-      .run(this.#seed, access, refresh, expiresAt);
+      .run(this.#seed, this.#seal(access), this.#seal(refresh), expiresAt);
   }
 }

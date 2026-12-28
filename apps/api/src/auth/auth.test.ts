@@ -5,10 +5,15 @@ import { loadConfig } from "../config.ts";
 import { openDatabase } from "../database.ts";
 import { OrderStore } from "../orders/store.ts";
 import { buildServer } from "../server.ts";
-import { NOW } from "../testing.ts";
+import { Trial } from "../bot/trial.ts";
+import { Bot } from "../bot/bot.ts";
+import { MentionStore } from "../bot/store.ts";
+import { OrderWorker } from "../orders/worker.ts";
+import { fakeVault, FakeNetwork, NOW } from "../testing.ts";
 
 const ORIGIN = "http://127.0.0.1:5173";
 const X_APP = {
+  X_LINK_ENABLED: "true",
   X_OAUTH_CLIENT_ID: "client",
   X_OAUTH_CLIENT_SECRET: "app-secret",
   X_ALLOWED_HANDLES: "Ana_Dev",
@@ -30,7 +35,12 @@ beforeEach(() => {
   xUser = { id: "42", username: "ana_dev" };
   xApi.mockClear();
   db = openDatabase(":memory:");
-  app = buildServer(loadConfig(X_APP), { db, now: () => now, fetch: xApi });
+  app = buildServer(loadConfig(X_APP), {
+    db,
+    now: () => now,
+    generation: () => Promise.resolve(1),
+    fetch: xApi,
+  });
 });
 
 function post(url: string, payload: object = {}, cookie = "", origin = ORIGIN) {
@@ -76,7 +86,12 @@ it("links a proven wallet to a proven X account, and unlinks it", async () => {
   const owner = Keypair.random();
   const { cookie, location } = await link(owner);
   expect(location).toBe(`${ORIGIN}/app?x=linked`);
-  expect(await me(cookie)).toEqual({ wallet: owner.publicKey(), xHandle: "ana_dev" });
+  expect(await me(cookie)).toEqual({
+    wallet: owner.publicKey(),
+    xHandle: "ana_dev",
+    vault: vaultAddress(owner.publicKey()),
+    generation: 1,
+  });
   const store = new OrderStore(db, () => now);
   expect(store.findAccount("42")).toMatchObject({
     vault: vaultAddress(owner.publicKey()),
@@ -84,7 +99,7 @@ it("links a proven wallet to a proven X account, and unlinks it", async () => {
   });
 
   expect((await post("/auth/x/unlink", {}, cookie)).statusCode).toBe(200);
-  expect(await me(cookie)).toMatchObject({ xHandle: null });
+  expect(await me(cookie)).toBeNull();
   expect(store.findAccount("42")).toBeUndefined();
 });
 
@@ -177,11 +192,15 @@ it("links only the accounts on the list", async () => {
   expect(await me(cookie)).toMatchObject({ xHandle: null });
 
   xUser = { id: "42", username: "ana_dev" };
-  app = buildServer(loadConfig({ ...X_APP, X_ALLOWED_HANDLES: "" }), {
-    db,
-    now: () => now,
-    fetch: xApi,
-  });
+  app = buildServer(
+    { ...loadConfig(X_APP), X_ALLOWED_HANDLES: [] },
+    {
+      db,
+      now: () => now,
+      generation: () => Promise.resolve(1),
+      fetch: xApi,
+    },
+  );
   expect((await link(Keypair.random())).location).toBe(`${ORIGIN}/app?x=not_allowed`);
 });
 
@@ -197,4 +216,239 @@ it("says when the server has no X app", async () => {
   const cookie = await signIn(Keypair.random());
   expect((await post("/auth/x/start", {}, cookie)).statusCode).toBe(503);
   expect(() => loadConfig({ X_OAUTH_CLIENT_ID: "client" })).toThrow("Set both or neither");
+});
+
+it("invalidates every outstanding login on unlink, including during callback", async () => {
+  const owner = Keypair.random();
+  const { cookie } = await link(owner);
+  const second = await signIn(owner);
+  const state = (await startX(second)).searchParams.get("state") ?? "";
+  await post("/auth/x/unlink", {}, cookie);
+  expect(await comeBack(second, { state, code: "one" })).toBe(ORIGIN + "/app?x=failed");
+  let checks = 0;
+  app = buildServer(loadConfig(X_APP), {
+    db,
+    now: () => now,
+    fetch: xApi,
+    generation: (wallet) => {
+      if (++checks === 3) new OrderStore(db, () => now).unlinkX(wallet);
+      return Promise.resolve(1);
+    },
+  });
+  expect((await link(owner)).location).toBe(ORIGIN + "/app?x=failed");
+  expect(new OrderStore(db, () => now).findAccount("42")).toBeUndefined();
+});
+it("requires recent proof and supports logout", async () => {
+  const cookie = await signIn(Keypair.random());
+  now += 301;
+  expect(await me(cookie)).not.toBeNull();
+  expect((await post("/auth/x/start", {}, cookie)).statusCode).toBe(401);
+  await post("/auth/logout", {}, cookie);
+  expect(await me(cookie)).toBeNull();
+});
+
+it("pins the selected vault and its generation before leaving for X", async () => {
+  const owner = Keypair.random();
+  const cookie = await signIn(owner);
+  const vault = vaultAddress(owner.publicKey());
+  let generation = 1;
+  const lookup = vi.fn(() => Promise.resolve(generation));
+  app = buildServer(loadConfig(X_APP), { db, now: () => now, generation: lookup, fetch: xApi });
+  const state = (await startX(cookie)).searchParams.get("state") ?? "";
+  expect(lookup).toHaveBeenCalledWith(owner.publicKey(), vault);
+  generation++;
+  expect(await comeBack(cookie, { state, code: "one" })).toBe(ORIGIN + "/app?x=failed");
+  expect(xApi).not.toHaveBeenCalled();
+  expect(new OrderStore(db, () => now).findAccount("42")).toBeUndefined();
+});
+it("prevents a superseded callback from replacing a newer link", async () => {
+  const owner = Keypair.random();
+  const first = await signIn(owner);
+  const old = (await startX(first)).searchParams.get("state") ?? "";
+  const second = await link(owner);
+  expect(second.location).toBe(ORIGIN + "/app?x=linked");
+  xUser = { id: "43", username: "ana_dev" };
+  expect(await comeBack(first, { state: old, code: "old" })).toBe(ORIGIN + "/app?x=failed");
+  expect(new OrderStore(db, () => now).findAccount("42")).toBeDefined();
+});
+
+it("returns only the proven wallet's order history with integer strings, even after unlink", async () => {
+  const owner = Keypair.random();
+  const { cookie } = await link(owner);
+  const vault = vaultAddress(owner.publicKey());
+  const orders = new OrderStore(db, () => now);
+  const account = orders.findAccount("42");
+  if (!account) throw new Error("Missing account");
+  const order = orders.create({
+    source: "x",
+    sourceId: "post",
+    vault,
+    userId: account.userId,
+    authorId: "42",
+    amountIn: 9007199254740993n,
+    postedAt: now + 1,
+  });
+  const get = (session: string) =>
+    app.inject({ url: "/me/orders?vault=" + vault, headers: { cookie: session } });
+  expect((await get("")).statusCode).toBe(401);
+  const other = await signIn(Keypair.random());
+  expect((await get(other)).json()).toMatchObject({ orders: [] });
+  expect((await get(cookie)).json()).toEqual({
+    wallet: owner.publicKey(),
+    vault,
+    orders: [
+      {
+        id: order.id,
+        status: "pending",
+        postedAt: now + 1,
+        amountIn: "9007199254740993",
+        amountOut: null,
+        txHash: null,
+        error: null,
+      },
+    ],
+  });
+  await post("/auth/x/unlink", {}, cookie);
+  expect((await get(cookie)).statusCode).toBe(401);
+  const again = await signIn(owner);
+  expect((await get(again)).json()).toMatchObject({
+    orders: [{ id: order.id, status: "rejected", error: "NO_PERMISSION" }],
+  });
+});
+
+it("carries a signed session through a simulated X post, worker restart, private history and unlink", async () => {
+  const owner = Keypair.random();
+  const vault = vaultAddress(owner.publicKey());
+  const { cookie } = await link(owner);
+  const clock = () => now;
+  const rpc = new FakeNetwork();
+  rpc.vault = fakeVault({ owner: owner.publicKey() });
+  const orders = new OrderStore(db, clock);
+  const onError = vi.fn();
+  const authors = ["ana_dev"];
+  const postTime = ++now;
+  const text = "@peep swap 0.00001 XLM to AQUA";
+  const posts = [{ id: "100", originalId: "100", authorId: "42", text, postedAt: postTime }];
+  const reply = vi.fn().mockResolvedValue("200");
+  const bot = new Bot(
+    {
+      x: {
+        me: () => Promise.resolve({ id: "1", handle: "peep" }),
+        mentions: () => Promise.resolve(posts),
+        reply,
+      },
+      mentions: new MentionStore(db, clock),
+      orders,
+      quote: (n) => rpc.quote(n),
+    },
+    {
+      authors,
+      accountId: "1",
+      handle: "peep",
+      pollSeconds: 15,
+      orderTtlSeconds: 300,
+      dailyMentions: 100,
+      now: clock,
+      onError,
+    },
+  );
+  const restart = () =>
+    new OrderWorker(new OrderStore(db, clock), rpc, {
+      authors,
+      now: clock,
+      onError,
+      orderTtlSeconds: 300,
+      slippageBps: 100,
+    });
+  const history = () => app.inject({ url: "/me/orders?vault=" + vault, headers: { cookie } });
+  await bot.tick();
+  expect((await history()).json()).toMatchObject({
+    wallet: owner.publicKey(),
+    vault,
+    orders: [{ status: "pending", amountIn: "100" }],
+  });
+  rpc.mode = "include-but-hide-the-answer";
+  await restart().tick();
+  expect(onError).toHaveBeenCalledOnce();
+  expect((await history()).json()).toMatchObject({
+    orders: [{ status: "submitting", amountOut: null }],
+  });
+  expect(reply).not.toHaveBeenCalled();
+  await restart().tick();
+  now += 15;
+  await bot.tick();
+  await bot.tick();
+  expect(reply).toHaveBeenCalledOnce();
+  expect((await history()).json()).toMatchObject({
+    orders: [{ status: "confirmed", amountOut: "45000" }],
+  });
+  posts.push({ id: "101", originalId: "101", authorId: "42", text, postedAt: now });
+  now += 15;
+  await bot.tick();
+  expect(orders.nextPending()?.sourceId).toBe("101");
+  expect((await post("/auth/x/unlink", {}, cookie)).statusCode).toBe(200);
+  expect((await history()).statusCode).toBe(401);
+  await restart().tick();
+  expect(orders.history(owner.publicKey(), vault)[0]).toMatchObject({
+    status: "rejected",
+    error: "NO_PERMISSION",
+  });
+  expect(rpc.received).toHaveLength(1);
+  expect(rpc.executed).toHaveLength(1);
+  expect(onError).toHaveBeenCalledOnce();
+});
+
+it("gates real OAuth by trial wallet, bot identity and deadline", async () => {
+  const wallet = Keypair.random();
+  const config = loadConfig({
+    ...X_APP,
+    X_BOT_LIVE: "true",
+    WORKER_ENABLED: "true",
+    X_BOT_ID: "5",
+    X_BOT_REFRESH_TOKEN: "test",
+    OPERATOR_SECRET_KEY: Keypair.random().secret(),
+    X_TRIAL_UNTIL: String(now + 600),
+    X_TRIAL_WALLET: wallet.publicKey(),
+  });
+  const clock = () => now;
+  const trial = new Trial(db, { wallet: wallet.publicKey(), until: now + 600, now: clock });
+  app = buildServer(config, {
+    db,
+    now: clock,
+    fetch: xApi,
+    trial,
+    generation: () => Promise.resolve(1),
+    workerMode: () => "execute",
+  });
+  const data = async () => (await app.inject("/bot")).json<{ live: boolean; canLinkX: boolean }>();
+  expect(await data()).toMatchObject({ canLinkX: false, live: false });
+  const orders = new OrderStore(db, clock);
+  await trial.tick({
+    orders,
+    worker: new OrderWorker(orders, new FakeNetwork(), {
+      now: clock,
+      orderTtlSeconds: 300,
+      slippageBps: 100,
+      onError: vi.fn(),
+    }),
+    x: {
+      me: () => Promise.resolve({ id: "5", handle: "peep" }),
+      mentions: vi.fn(),
+      reply: vi.fn(),
+    },
+    handle: "peep",
+    accountId: "5",
+    authors: ["ana_dev"],
+    pollSeconds: 15,
+  });
+  expect(await data()).toMatchObject({ canLinkX: true, live: true });
+  expect((await post("/auth/x/start", {}, await signIn(Keypair.random()))).statusCode).toBe(503);
+  const { location } = await link(wallet);
+  expect(location).toBe(ORIGIN + "/app?x=linked");
+  expect(orders.linkedAuthor(wallet.publicKey())?.id).toBe("42");
+  expect(xApi).toHaveBeenCalledTimes(3);
+  now += 600;
+  expect(await data()).toMatchObject({ canLinkX: false, live: false });
+  expect((await post("/auth/x/start", {}, await signIn(wallet))).statusCode).toBe(503);
+  expect(xApi).toHaveBeenCalledTimes(3);
 });

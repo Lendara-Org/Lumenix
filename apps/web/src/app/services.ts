@@ -1,4 +1,4 @@
-import { OwnerClient, TESTNET } from "@peep/stellar";
+import { transactionId, OwnerClient, TESTNET } from "@peep/stellar";
 import { rpc } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import { liveLink, type XLink } from "./link.ts";
@@ -10,15 +10,18 @@ const botSchema = z.object({
   canLinkX: z.boolean(),
   /** The bot is reading X right now. */
   live: z.boolean(),
+  trialUntil: z.number().int().positive().optional(),
 });
 
 /** The account the rules will allow to swap. Null when the API has none. */
 export type Bot = z.infer<typeof botSchema>;
 
 export interface Services {
+  transactionId: (xdr: string) => string;
+  exclusive: (key: string, task: () => Promise<string>) => Promise<string>;
   stellar: Pick<
     OwnerClient,
-    "activity" | "balance" | "findVault" | "prepare" | "quote" | "submit" | "wallet"
+    "reconcile" | "activity" | "balance" | "findVault" | "prepare" | "quote" | "submit" | "wallet"
   >;
   wallet: Wallet;
   x: XLink;
@@ -34,7 +37,13 @@ export class FaucetProblem extends Error {}
 
 export function liveServices(): Services {
   return {
-    stellar: new OwnerClient(new rpc.Server(TESTNET.rpcUrl)),
+    transactionId,
+    exclusive: async (key, task) =>
+      await navigator.locks.request(key, { ifAvailable: true }, (lock) => {
+        if (!lock) throw new Error("Another tab is signing");
+        return task();
+      }),
+    stellar: new OwnerClient(new rpc.Server(TESTNET.rpcUrl, { timeout: 12000 })),
     wallet: varial,
     x: liveLink,
     visit(url) {
@@ -42,7 +51,9 @@ export function liveServices(): Services {
     },
     async bot() {
       try {
-        return botSchema.parse(await (await fetch("/api/bot")).json());
+        return botSchema.parse(
+          await (await fetch("/api/bot", { signal: AbortSignal.timeout(5000) })).json(),
+        );
       } catch {
         return null;
       }

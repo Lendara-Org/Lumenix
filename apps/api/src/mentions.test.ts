@@ -12,14 +12,14 @@ let store: OrderStore;
 
 function mention(text: string, change: Partial<Mention> = {}) {
   return handleMention(
-    { source: "x", sourceId: "post-1", authorId: "x-1", text, postedAt: NOW, ...change },
+    { source: "x", sourceId: "post-1", authorId: "x-1", text, postedAt: NOW + 1, ...change },
     { store, quote: (amountIn) => network.quote(amountIn), handle: "peep" },
   );
 }
 
 beforeEach(() => {
   store = new OrderStore(openDatabase(":memory:"), () => NOW);
-  store.linkVault("GOWNER", "x-1", VAULT);
+  store.linkVault("GOWNER", "x-1", VAULT, 1);
 });
 
 describe("handleMention", () => {
@@ -71,13 +71,13 @@ describe("handleMention", () => {
 describe("linkVault", () => {
   it("refuses an X account that belongs to another wallet", () => {
     expect(() => {
-      store.linkVault("GOTHER", "x-1", "COTHER");
+      store.linkVault("GOTHER", "x-1", "COTHER", 1);
     }).toThrow(XAccountTaken);
     expect(store.findAccount("x-1")?.vault).toBe(VAULT);
   });
 
   it("moves to a new vault", () => {
-    store.linkVault("GOWNER", "x-1", "CNEW");
+    store.linkVault("GOWNER", "x-1", "CNEW", 1);
     expect(store.findAccount("x-1")?.vault).toBe("CNEW");
   });
 });
@@ -85,12 +85,12 @@ describe("linkVault", () => {
 it("ignores posts made before the X account was linked", async () => {
   let now = NOW;
   store = new OrderStore(openDatabase(":memory:"), () => now);
-  store.linkVault("GOWNER", "x-1", VAULT);
+  store.linkVault("GOWNER", "x-1", VAULT, 1);
   now = NOW + 100;
-  store.linkVault("GOWNER", "x-1", VAULT);
+  store.linkVault("GOWNER", "x-1", VAULT, 1);
   expect(store.findAccount("x-1")?.linkedAt).toBe(NOW);
 
-  store.linkVault("GOWNER", "x-2", VAULT);
+  store.linkVault("GOWNER", "x-2", VAULT, 1);
   expect(store.findAccount("x-1")).toBeUndefined();
   await expect(
     mention("@peep swap 2 XLM to AQUA", { authorId: "x-2", postedAt: NOW + 50 }),
@@ -110,7 +110,7 @@ it("keeps orders after a restart", async () => {
     const db = openDatabase(path);
     for (const file of [path, `${path}-wal`]) expect(statSync(file).mode & 0o777).toBe(0o600);
     store = new OrderStore(db, () => NOW);
-    store.linkVault("GOWNER", "x-1", VAULT);
+    store.linkVault("GOWNER", "x-1", VAULT, 1);
     await mention("@peep swap 2 XLM to AQUA");
     db.close();
 
@@ -120,4 +120,108 @@ it("keeps orders after a restart", async () => {
   } finally {
     rmSync(folder, { recursive: true });
   }
+});
+
+it("refuses a newer database without rewriting its version", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const dir = mkdtempSync(join(tmpdir(), "peep-schema-"));
+  const file = join(dir, "schema.db");
+  try {
+    const db = new DatabaseSync(file);
+    db.exec("PRAGMA user_version=999");
+    db.close();
+    expect(() => openDatabase(file)).toThrow(/newer/);
+    const raw = new DatabaseSync(file);
+    expect(raw.prepare("PRAGMA user_version").get()?.user_version).toBe(999);
+    raw.close();
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+it("takes a process lock before using an operator and rejects the wrong network", async () => {
+  const { reserveOperator, requireTestnet } = await import("./runtime.ts");
+  const folder = mkdtempSync(join(tmpdir(), "peep-lock-"));
+  const path = join(folder, "lock");
+  try {
+    const lock = reserveOperator(path);
+    expect(() => reserveOperator(path)).toThrow(/Another/);
+    lock.close();
+    reserveOperator(path).close();
+    await expect(
+      requireTestnet({
+        getNetwork: () =>
+          Promise.resolve({ passphrase: "other", protocolVersion: "30", friendbotUrl: "" }),
+      }),
+    ).rejects.toThrow(/network/);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+it("keeps status private across a change of X account", async () => {
+  await mention("@peep swap 2 XLM to AQUA");
+  store.linkVault("GOWNER", "x-2", VAULT, 1);
+  await expect(mention("@peep status", { authorId: "x-2" })).resolves.toEqual({
+    kind: "status",
+    order: undefined,
+  });
+});
+it("reconciles a restored SQLite snapshot without a second signature", async () => {
+  const { backup } = await import("node:sqlite");
+  const { OrderWorker } = await import("./orders/worker.ts");
+  const dir = mkdtempSync(join(tmpdir(), "peep-copy-"));
+  const db = openDatabase(join(dir, "primary.db"));
+  try {
+    const now = () => NOW;
+    const rpc = new FakeNetwork();
+    const settings = {
+      now,
+      slippageBps: 100,
+      orderTtlSeconds: 300,
+      onError: (e: unknown) => {
+        throw e;
+      },
+    };
+    store = new OrderStore(db, now);
+    store.linkVault("GOWNER", "x-1", VAULT, 1);
+    await mention("@peep swap 0.00001 XLM to AQUA");
+    await new OrderWorker(store, rpc, settings).tick();
+    const hash = store.inFlight()?.txHash;
+    expect(hash).toBeTruthy();
+    const file = join(dir, "snapshot.db");
+    await backup(db, file);
+    const copy = openDatabase(file);
+    try {
+      expect(copy.prepare("PRAGMA integrity_check").get()?.integrity_check).toBe("ok");
+      expect(copy.prepare("PRAGMA foreign_key_check").all()).toHaveLength(0);
+      const recovered = new OrderStore(copy, now);
+      const order = recovered.inFlight();
+      expect(order?.txHash).toBe(hash);
+      await new OrderWorker(recovered, rpc, settings).tick();
+      expect(recovered.get(order?.id ?? 0)?.status).toBe("confirmed");
+      expect(rpc.received).toHaveLength(1);
+    } finally {
+      copy.close();
+    }
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true });
+  }
+});
+
+it("never reuses a demo request id for a different amount or wallet", async () => {
+  const req = { source: "demo" as const, sourceId: "sample", text: "@peep swap 1 XLM to AQUA" };
+  const first = await mention(req.text, req);
+  expect(await mention(req.text, req)).toEqual(first);
+  expect(store.unfinishedDemo(VAULT)).toEqual(store.demo(VAULT, "sample"));
+  expect(store.demo(VAULT)?.sourceId).toBe("sample");
+  expect(store.demo("COTHER", "sample")).toBeUndefined();
+  expect(store.demoRequest("sample")?.vault).toBe(VAULT);
+  await expect(
+    mention("@peep swap 2 XLM to AQUA", { source: "demo", sourceId: "sample" }),
+  ).rejects.toThrow(/intent/);
+  store.linkVault("GSECOND", "x-2", "COTHER", 1);
+  await expect(mention(req.text, { ...req, authorId: "x-2" })).rejects.toThrow(/intent/);
+  expect(store.get(2)).toBeUndefined();
 });

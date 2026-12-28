@@ -9,13 +9,12 @@ import { WalletProblem } from "./wallet.ts";
 export const DECIMALS = 7;
 export const ONE = 10n ** BigInt(DECIMALS);
 
-/** For reading only: cuts to two decimals and never rounds up. */
+/** Keep all significant base units, using the same decimal point as commands. */
 export function show(amount: bigint): string {
   const [whole = "0", fraction = ""] = formatAmount(amount, DECIMALS).split(".");
-  const short = fraction.slice(0, 2).replace(/0+$/, "");
-  if (whole === "0" && !short && amount > 0n) return "<0.01";
+
   const grouped = whole.replace(/\B(?=(\d{3})+$)/g, ",");
-  return short ? `${grouped}.${short}` : grouped;
+  return fraction ? `${grouped}.${fraction}` : grouped;
 }
 
 export function shortAddress(address: string): string {

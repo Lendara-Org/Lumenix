@@ -34,13 +34,19 @@ flowchart LR
 
 ## Dashboard
 
-- It talks to Stellar RPC directly. The API only tells it about the bot and the linked X account.
+- It talks to Stellar RPC directly. The API supplies bot configuration, wallet sessions, linked X identity and private order history.
 - Each action is built and simulated in the browser, signed in the wallet and shown as done only when
   the network confirms it. The page never sees a secret key.
-- There is one vault per wallet, at an address derived from the wallet. The owner finds it from any
-  device.
+- Peep derives the canonical vault from the wallet. The known Lumenix owner has a historical
+  address override. Other historical addresses can be selected by ID. Both reads and signing
+  validate the instance, owner, Wasm, pool, assets and indices. Only the pinned operator can be
+  authorized through the UI. The wallet receipt is saved before sending and checked by hash.
+  This prevents automatic repeats in the same browser profile with Web Locks and local storage.
+  Profiles and devices do not share this state.
 - The setup step is worked out from the state on the network, so it can be left and resumed.
-- The activity comes from the contract's events, which the RPC keeps for about seven days.
+- Activity merges contract events (about seven days of RPC history) and the signed-in owner's latest
+  50 X orders for the selected vault. A matching transaction hash is shown once. A visible dashboard
+  refreshes every 20 seconds while idle. Only explicit user actions can request signatures.
 - It says in advance what the vault would answer to a swap, but only the vault decides.
 
 ## Linking an X account
@@ -48,13 +54,16 @@ flowchart LR
 1. The API sends a message with the site, the wallet, a one-time code and an expiry. The wallet signs
    it as a message, which can never be a transaction. A valid signature opens a session.
 2. X identifies the visitor with OAuth 2.0 and PKCE. Only the session that started the login can
-   finish it, once, within ten minutes.
+   finish it once. Changes and callbacks require wallet proof less than five minutes old.
 3. The API reads the account's id and handle, revokes the token and stores no X credential. The
    permission asked for cannot post.
 
 - An X account gives orders to one vault. A second wallet is refused until the first one unlinks it.
 - Orders are matched by X's numeric id, because a handle can change owner.
-- Posts older than the link never run, and linking a different account starts that date again.
+- Posts must be strictly newer than the link. Each order binds the numeric author, wallet,
+  vault, link version and policy generation. Renewing rules requires a new link. Removing the
+  link invalidates sessions, pending callbacks, unsigned orders and unsent financial replies.
+  It cannot cancel a transaction already broadcast. Revoke on chain to disable the operator.
 - The session is a cookie that scripts cannot read, stored hashed, valid for seven days. Requests
   that change something must come from the web app's own address.
 
@@ -70,10 +79,14 @@ flowchart LR
 - A reply is marked before it is sent. If nobody knows whether it left, it is not sent again.
 - A linked account gets an answer to every command. An allowed account without a link gets quotes and one
   invitation to link; anything that does not start with the bot's handle is ignored.
-- The mentions read in 24 hours have a limit, because X charges for each one. Replies have no links,
-  which cost far more; the dashboard has the link to the transaction.
+- Reads and replies have separate rolling 24-hour budgets of `X_DAILY_MENTIONS` each.
+  Identity checks share a limit of 32. Reservations precede requests and an uncertain read
+  consumes its reservation. These counters cannot enforce a provider spending cap.
+  Configure that cap separately before approving live use.
 - X replaces the bot's refresh token on every use, so the current one is kept in the database, in a
-  file that only its user can read.
+  file that only its user can read. Rotated tokens are encrypted using the seed and OAuth secret.
+  An interrupted exchange requires a new seed. The process lock is local to the checkout.
+  Never run the same operator from another copy or machine.
 
 ## Life of an order
 
@@ -85,11 +98,16 @@ stateDiagram-v2
     submitting --> confirmed: network reports success and the output
     submitting --> failed: it failed or can no longer be included
     submitting --> unknown: the result cannot be verified
+    unknown --> confirmed: matching hash, event and amount
+    unknown --> failed: verified failure
 ```
 
 - One post creates at most one order.
 - The signed transaction is stored before it is sent. After a crash, its hash tells what happened.
-- An order is signed once. Its transaction may be sent again, which is safe, but never replaced.
+- The worker rechecks the link under a SQLite write lock before signing. Only the stored envelope
+  may be retransmitted, while authorized, unexpired and missing from the RPC. Unknown transactions
+  are only looked up by hash. The minimum is the larger of the two rounded-up floors for policy
+  and quote after slippage. The client caps total transaction fees at 1,000,000 stroops.
 - An order fails as not included only after its expiry has passed on the network, about a minute.
 - One order is in flight at a time, even with two workers, because the operator has one account.
 - A post older than five minutes, or older than the vault link, is never run.

@@ -1,5 +1,6 @@
 import {
   Account,
+  StrKey,
   Keypair,
   nativeToScVal,
   rpc,
@@ -86,7 +87,7 @@ describe("StellarGateway", () => {
       getAccount: () => Promise.resolve(new Account(keypair.publicKey(), "7")),
       simulateTransaction: () => Promise.resolve(simulated(xdr.ScVal.scvVoid())),
     });
-    const signed = await gateway.prepareSwap({
+    const sign = await gateway.prepareSwap({
       vault: VAULT,
       amountIn: 20_000_000n,
       minOut: 8_800_000_000n,
@@ -95,6 +96,7 @@ describe("StellarGateway", () => {
       expiresAt: 1_800_000_000,
     });
 
+    const signed = sign();
     const transaction = TransactionBuilder.fromXdr(signed.xdr, TESTNET.passphrase);
     expect(Buffer.from(transaction.hash()).toString("hex")).toBe(signed.hash);
     expect(transaction.signatures).toHaveLength(1);
@@ -108,10 +110,63 @@ describe("StellarGateway", () => {
 
   it("reports what the network knows about a transaction", async () => {
     const { SUCCESS, FAILED, NOT_FOUND } = rpc.Api.GetTransactionStatus;
+    const expected = {
+      vault: VAULT,
+      owner: TESTNET.legacy.owner,
+      generation: 1,
+      nonce: 0n,
+      amountIn: 2n,
+    };
+    const tx = new TransactionBuilder(new Account(keypair.publicKey(), "1"), {
+      fee: "100",
+      networkPassphrase: TESTNET.passphrase,
+    })
+      .setTimeout(60)
+      .build();
+    const hash = Buffer.from(tx.hash()).toString("hex");
     const find = (response: object) =>
-      gatewayWith({ getTransaction: () => Promise.resolve(response) }).findTransaction("aa");
-    const common = { ledger: 5, resultXdr: { feeCharged: 116n } };
-
+      gatewayWith({ getTransaction: () => Promise.resolve(response) }).findTransaction(
+        hash,
+        expected,
+      );
+    const event = {
+      contractId: { value: StrKey.decodeContract(VAULT) },
+      body: {
+        v0: {
+          topics: [xdr.ScVal.scvSymbol("swapped"), nativeToScVal(expected.owner)],
+          data: nativeToScVal({
+            amount_in: 2n,
+            amount_out: 42n,
+            generation: xdr.ScVal.scvU32(1),
+            nonce: 0n,
+          }),
+        },
+      },
+    };
+    const common = {
+      ledger: 5,
+      txHash: hash,
+      envelopeXdr: tx.toEnvelope(),
+      resultXdr: { feeCharged: 116n },
+      events: { contractEventsXdr: [[event]] },
+    };
+    const good = { ...common, status: SUCCESS, returnValue: nativeToScVal(42n, { type: "i128" }) };
+    await expect(find(good)).resolves.toEqual({
+      status: "confirmed",
+      ledger: 5,
+      fee: 116n,
+      amountOut: 42n,
+    });
+    await expect(find({ ...good, txHash: "other" })).rejects.toThrow(/Mismatched/);
+    await expect(find({ ...good, events: { contractEventsXdr: [] } })).resolves.toMatchObject({
+      amountOut: null,
+    });
+    await expect(find({ ...common, status: SUCCESS })).resolves.toMatchObject({ amountOut: null });
+    await expect(find({ ...common, status: FAILED })).resolves.toEqual({
+      status: "failed",
+      ledger: 5,
+      fee: 116n,
+    });
     await expect(
       find({ ...common, status: SUCCESS, returnValue: nativeToScVal(42n, { type: "i128" }) }),
     ).resolves.toEqual({ status: "confirmed", ledger: 5, fee: 116n, amountOut: 42n });

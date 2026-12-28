@@ -1,3 +1,4 @@
+import { walletChallenge } from "@peep/shared";
 import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
@@ -7,10 +8,23 @@ const X_LOGIN_SECONDS = 10 * 60;
 export const SESSION_SECONDS = 7 * 86_400;
 
 const challengeSchema = z.object({ wallet: z.string(), message: z.string() });
-const loginSchema = z.object({ verifier: z.string() });
+const loginSchema = z.object({
+  verifier: z.string(),
+  vault: z.string(),
+  generation: z.number().int(),
+});
 const sessionSchema = z
-  .object({ wallet: z.string(), x_handle: z.string().nullable() })
-  .transform((row) => ({ wallet: row.wallet, xHandle: row.x_handle }));
+  .object({
+    wallet: z.string(),
+    x_handle: z.string().nullable(),
+    contract_id: z.string().nullable(),
+    policy_generation: z.number().nullable(),
+  })
+  .transform((row) => ({
+    wallet: row.wallet,
+    xHandle: row.x_handle,
+    ...(row.x_handle && { vault: row.contract_id, generation: row.policy_generation }),
+  }));
 
 export type Challenge = z.infer<typeof challengeSchema>;
 export type Session = z.infer<typeof sessionSchema>;
@@ -33,16 +47,7 @@ export class AuthStore {
   createChallenge(wallet: string, site: string): { nonce: string; message: string } {
     const nonce = newSecret();
     const expiresAt = this.#now() + CHALLENGE_SECONDS;
-    const message = [
-      "Peep: prove that this wallet is yours.",
-      "This signature moves no funds.",
-      "",
-      `Site: ${site}`,
-      "Network: Stellar testnet",
-      `Wallet: ${wallet}`,
-      `Code: ${nonce}`,
-      `Expires: ${new Date(expiresAt * 1000).toISOString()}`,
-    ].join("\n");
+    const message = walletChallenge(wallet, site, nonce, expiresAt);
     this.#db.prepare("DELETE FROM challenges WHERE expires_at <= ?").run(this.#now());
     this.#db
       .prepare(
@@ -71,36 +76,68 @@ export class AuthStore {
     return token;
   }
 
-  findSession(token: string): Session | undefined {
+  findSession(token: string, fresh = false): Session | undefined {
     const row = this.#db
       .prepare(
-        `SELECT sessions.wallet, x_handle FROM sessions
-         LEFT JOIN users ON users.wallet = sessions.wallet
+        `SELECT sessions.wallet,x_handle,contract_id,policy_generation FROM sessions
+         LEFT JOIN users ON users.wallet = sessions.wallet LEFT JOIN vaults ON vaults.user_id=users.id
          WHERE token_hash = ? AND expires_at > ?`,
       )
-      .get(hash(token), this.#now());
+      .get(hash(token), this.#now() + (fresh ? SESSION_SECONDS - CHALLENGE_SECONDS : 0));
     return row && sessionSchema.parse(row);
   }
 
-  /** A new login replaces the one this session left halfway. */
-  startXLogin(token: string, state: string, verifier: string): void {
+  logout(token: string) {
+    this.#db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash(token));
+  }
+  /** Only the latest proof for a wallet can finish, including across tabs. */
+  startXLogin(
+    token: string,
+    state: string,
+    verifier: string,
+    vault: string,
+    generation: number,
+  ): void {
+    const session = this.findSession(token, true);
+    if (!session) throw new Error("Expired wallet session");
     this.#db
       .prepare(
-        `INSERT INTO x_logins (session_hash, state_hash, verifier, expires_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT (session_hash) DO UPDATE SET state_hash = excluded.state_hash,
-           verifier = excluded.verifier, expires_at = excluded.expires_at`,
+        `INSERT OR REPLACE INTO x_logins
+      (session_hash,state_hash,verifier,expires_at,vault,wallet,generation)
+      VALUES(?,?,?,?,?,?,?)`,
       )
-      .run(hash(token), hash(state), verifier, this.#now() + X_LOGIN_SECONDS);
+      .run(
+        hash(token),
+        hash(state),
+        verifier,
+        this.#now() + X_LOGIN_SECONDS,
+        vault,
+        session.wallet,
+        generation,
+      );
   }
 
-  /** Only the session that started the login can finish it. */
-  takeXLogin(token: string, state: string): string | undefined {
+  takeXLogin(token: string, state: string) {
     const row = this.#db
       .prepare(
-        `DELETE FROM x_logins WHERE session_hash = ? AND state_hash = ? AND expires_at > ?
-         RETURNING verifier`,
+        `UPDATE x_logins SET claimed=1
+      WHERE session_hash=? AND state_hash=? AND expires_at>? AND claimed=0 AND generation IS NOT NULL
+      RETURNING verifier,vault,generation`,
       )
       .get(hash(token), hash(state), this.#now());
-    return row && loginSchema.parse(row).verifier;
+    return row && loginSchema.parse(row);
+  }
+
+  /** Called inside the link transaction, after all provider and ledger requests. */
+  finishXLogin(token: string, state: string) {
+    return (
+      !!this.findSession(token, true) &&
+      this.#db
+        .prepare(
+          `DELETE FROM x_logins
+      WHERE session_hash=? AND state_hash=? AND expires_at>? AND claimed=1`,
+        )
+        .run(hash(token), hash(state), this.#now()).changes === 1
+    );
   }
 }

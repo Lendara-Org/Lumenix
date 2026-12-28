@@ -8,6 +8,7 @@ import { botState, type BotState } from "./checks.ts";
 import { Dialog } from "./Dialog.tsx";
 import { ActionButton, AmountForm, RulesForm } from "./forms.tsx";
 import { PostComposer } from "./PostComposer.tsx";
+import type { OrderSummary } from "./link.ts";
 import type { Services } from "./services.ts";
 import { shortAddress, show, timeLeft, transactionUrl } from "./text.ts";
 import { XAccount } from "./XAccount.tsx";
@@ -80,6 +81,7 @@ export function Overview(props: OverviewProps) {
                 <button
                   type="button"
                   className="button"
+                  disabled={account.wallet.aqua === null || account.wallet.spendable === 0n}
                   onClick={() => {
                     open("deposit");
                   }}
@@ -100,8 +102,17 @@ export function Overview(props: OverviewProps) {
                 </button>
               </div>
               <p>
-                {t.walletHolds(show(account.wallet.spendable), show(account.wallet.aqua ?? 0n))}
+                {t.walletHolds(
+                  show(account.wallet.total),
+                  show(account.wallet.aqua ?? 0n),
+                  show(account.wallet.spendable),
+                )}
               </p>
+              {account.wallet.aqua === null && (
+                <ActionButton stage={stage} onClick={() => void act({ kind: "allowAqua" })}>
+                  {messages.setup.allow}
+                </ActionButton>
+              )}
               <CopyVault id={account.vaultId} />
             </section>
 
@@ -178,7 +189,8 @@ export function Overview(props: OverviewProps) {
               onUnlink={props.onUnlinkX}
             />
             <PostComposer account={account} vault={vault} state={state} quote={props.quote} />
-            <Activity events={account.activity} />
+            {account.activityUnavailable && <p role="status">{messages.activity.unavailable}</p>}
+            <Activity account={account} />
           </div>
         </div>
       </div>
@@ -220,12 +232,18 @@ export function Overview(props: OverviewProps) {
               <>
                 <p>{t.replaceRules}</p>
                 <RulesForm
+                  key={vault.generation}
                   operator={account.bot?.operator ?? null}
                   price={account.price}
                   {...(policy && {
                     current: {
                       maxPerTrade: policy.maxPerTrade,
-                      budget: budget ?? policy.maxPerTrade,
+                      budget: policy.remainingBudget,
+                      rate:
+                        policy.minRateNum % policy.minRateDen === 0n
+                          ? String(policy.minRateNum / policy.minRateDen)
+                          : "",
+                      expires: Number(policy.validUntil),
                     },
                   })}
                   stage={stage}
@@ -310,6 +328,11 @@ function describe(event: ActivityEvent, t: Messages["activity"]): string {
     case "deposited":
       return t.deposited(show(event.amount));
     case "withdrawn":
+      if (
+        event.token !== TESTNET.assets.XLM.contract &&
+        event.token !== TESTNET.assets.AQUA.contract
+      )
+        return t.unknown(String(event.amount), event.token);
       return t.withdrawn(
         show(event.amount),
         event.token === TESTNET.assets.XLM.contract ? "XLM" : "AQUA",
@@ -321,7 +344,16 @@ function describe(event: ActivityEvent, t: Messages["activity"]): string {
   }
 }
 
-function Activity({ events }: { events: ActivityEvent[] }) {
+type OrderRow = OrderSummary & { name: "order"; at: string };
+
+function Activity({ account }: { account: Account }) {
+  const hashes = new Set(account.activity.map((e) => e.txHash));
+  const missing = account.orders
+    .filter((o) => !o.txHash || !hashes.has(o.txHash))
+    .map((o): OrderRow => ({ ...o, name: "order", at: new Date(o.postedAt * 1000).toISOString() }));
+  const events = [...account.activity, ...missing].sort(
+    (a, b) => Date.parse(b.at) - Date.parse(a.at),
+  );
   const {
     language,
     t: { activity: t },
@@ -337,22 +369,36 @@ function Activity({ events }: { events: ActivityEvent[] }) {
     <section className="card white" aria-labelledby="activity-title">
       <h2 id="activity-title">{t.title}</h2>
       {events.length === 0 ? (
-        <p>{t.empty}</p>
+        !account.activityUnavailable && <p>{t.empty}</p>
       ) : (
         <ul className="activity">
           {events.slice(0, 8).map((event) => {
             return (
-              <li key={event.id}>
+              <li key={event.name + String(event.id)}>
                 <div>
-                  <strong>{describe(event, t)}</strong>
+                  <strong>
+                    {event.name !== "order"
+                      ? describe(event, t)
+                      : event.status === "confirmed" && event.amountOut !== null
+                        ? t.swapped(show(event.amountIn), show(event.amountOut))
+                        : `${t.states[event.status]} · ${show(event.amountIn)} XLM`}
+                  </strong>
                   <br />
-                  <a href={transactionUrl(event.txHash)} target="_blank" rel="noreferrer">
-                    {time.format(new Date(event.at))}&nbsp;
-                    <Icon name="out" />
-                    <span className="visually-hidden"> {t.see}</span>
-                  </a>
+                  {event.txHash ? (
+                    <a href={transactionUrl(event.txHash)} target="_blank" rel="noreferrer">
+                      {time.format(new Date(event.at))}&nbsp;
+                      <Icon name="out" />
+                      <span className="visually-hidden"> {t.see}</span>
+                    </a>
+                  ) : (
+                    time.format(new Date(event.at))
+                  )}
                 </div>
-                <span className={`pill ${PILLS[event.name]}`}>{t.labels[event.name]}</span>
+                {event.name === "order" ? (
+                  <span className="pill pill-grey">{t.states[event.status]}</span>
+                ) : (
+                  <span className={`pill ${PILLS[event.name]}`}>{t.labels[event.name]}</span>
+                )}
               </li>
             );
           })}

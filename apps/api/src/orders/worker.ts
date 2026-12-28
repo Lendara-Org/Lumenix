@@ -11,6 +11,8 @@ const MIN_SECONDS_LEFT = 10;
 const POLL_MS = 2_000;
 
 export interface WorkerOptions {
+  until?: number;
+  authors?: readonly string[];
   slippageBps: number;
   orderTtlSeconds: number;
   /** Unix seconds. */
@@ -27,6 +29,7 @@ export class OrderWorker {
   readonly #store: OrderStore;
   readonly #gateway: SwapGateway;
   readonly #options: WorkerOptions;
+  #nextRecovery = 0;
 
   constructor(store: OrderStore, gateway: SwapGateway, options: WorkerOptions) {
     this.#store = store;
@@ -34,20 +37,51 @@ export class OrderWorker {
     this.#options = options;
   }
 
-  async run(signal: AbortSignal): Promise<void> {
+  async run(signal: AbortSignal, mode: "execute" | "monitor" = "execute"): Promise<void> {
     while (!signal.aborted) {
-      await this.tick();
+      if (mode === "monitor") await this.monitor();
+      else await this.tick();
       await sleep(POLL_MS, undefined, { signal }).catch(() => undefined);
     }
   }
 
+  async monitor() {
+    const now = this.#options.now();
+    const active = this.#store.inFlight();
+    const order = active ?? (now >= this.#nextRecovery ? this.#store.unknown() : undefined);
+    if (!order) return;
+    if (!active) this.#nextRecovery = now + 60;
+    try {
+      await this.reconcile(order.id);
+    } catch (error) {
+      this.#options.onError(error, order);
+    }
+  }
+
+  /** Receipt lookup only. Never prepare or retransmit a transaction. */
+  async reconcile(id: number): Promise<void> {
+    const order = this.#store.get(id);
+    if (order?.status === "submitting" || order?.status === "unknown")
+      await this.#settle(order, false);
+  }
+
   /** Does one step: settle the order in flight or, if there is none, start the next. */
-  async tick(): Promise<void> {
+  async tick(onlyId?: number): Promise<void> {
+    const selected = onlyId === undefined ? undefined : this.#store.get(onlyId);
+    if (onlyId !== undefined) {
+      if (!selected || (selected.status !== "pending" && selected.status !== "submitting")) return;
+      if (selected.status === "pending" && this.#store.inFlight()) return;
+    }
     const inFlight = this.#store.inFlight();
-    const order = inFlight ?? this.#store.nextPending();
+    const retry =
+      !selected && !inFlight && this.#options.now() >= this.#nextRecovery
+        ? this.#store.unknown()
+        : undefined;
+    if (retry) this.#nextRecovery = this.#options.now() + 60;
+    const order = selected ?? inFlight ?? retry ?? this.#store.nextPending();
     if (!order) return;
     try {
-      await (inFlight ? this.#settle(order) : this.#start(order));
+      await (order.status !== "pending" ? this.#settle(order) : this.#start(order));
     } catch (error) {
       // A network fault: the order keeps its status and the next tick tries again.
       this.#options.onError(error, order);
@@ -57,8 +91,8 @@ export class OrderWorker {
   async #start(order: Order): Promise<void> {
     try {
       const submission = await this.#prepare(order);
-      if (!this.#store.startSubmission(order.id, submission)) return;
-      await this.#gateway.submit(submission.xdr);
+      const signed = this.#store.startSubmission(order, submission, this.#options.authors);
+      if (signed) await this.#gateway.submit(signed.xdr);
     } catch (error) {
       if (error instanceof OrderRefusal) this.#store.reject(order.id, error.code);
       else if (error instanceof ContractRefusal) {
@@ -70,11 +104,14 @@ export class OrderWorker {
   async #prepare(order: Order) {
     const { now, orderTtlSeconds, slippageBps } = this.#options;
     const time = now();
-    const deadline = order.postedAt + orderTtlSeconds;
+    const deadline = Math.min(order.postedAt + orderTtlSeconds, this.#options.until ?? Infinity);
     if (deadline - time < MIN_SECONDS_LEFT) throw new OrderRefusal("EXPIRED");
 
+    if (!order.owner || !this.#store.authorized(order, this.#options.authors))
+      throw new OrderRefusal("NO_PERMISSION");
     const vault = await this.#gateway.readVault(order.vault);
-    const policy = checkVault(vault, order.amountIn, this.#gateway.operator, time);
+    const policy = checkVault(vault, order.amountIn, this.#gateway.operator, time, order.owner);
+    if (vault.generation !== order.generation) throw new OrderRefusal("NO_PERMISSION");
     const [quotedOut, balance] = await Promise.all([
       this.#gateway.quote(order.amountIn),
       this.#gateway.balance(vault.tokenIn, order.vault),
@@ -87,17 +124,31 @@ export class OrderWorker {
       minOut: minimumOutput(order.amountIn, quotedOut, policy, slippageBps),
       generation: vault.generation,
       nonce: vault.nextNonce,
-      expiresAt: Math.min(time + INCLUSION_SECONDS, deadline),
+      expiresAt: Math.min(time + INCLUSION_SECONDS, deadline, Number(policy.validUntil)),
     };
-    return { ...request, ...(await this.#gateway.prepareSwap(request)), quotedOut };
+    const sign = await this.#gateway.prepareSwap(request);
+    if (BigInt(now()) > policy.validUntil) throw new OrderRefusal("POLICY_EXPIRED");
+    if (now() >= request.expiresAt) throw new OrderRefusal("EXPIRED");
+    return { ...request, sign, quotedOut };
   }
 
-  async #settle(order: Order): Promise<void> {
+  async #settle(order: Order, allowSubmit = true): Promise<void> {
     const { txHash, txXdr, txExpiresAt, submittedAt, minOut } = order;
     if (!txHash || !txXdr || !txExpiresAt || !submittedAt || !minOut) {
       throw new Error("An order in flight has no transaction");
     }
-    const found = await this.#gateway.findTransaction(txHash);
+    const { owner, vault, amountIn, generation, nonce } = order;
+    if (!owner || generation === null || nonce === null) {
+      this.#store.markUnknown(order.id);
+      return;
+    }
+    const found = await this.#gateway.findTransaction(txHash, {
+      owner,
+      vault,
+      amountIn,
+      generation,
+      nonce,
+    });
     switch (found.status) {
       case "confirmed": {
         const { amountOut, fee, ledger } = found;
@@ -109,8 +160,21 @@ export class OrderWorker {
         this.#store.fail(order.id, "EXECUTION_FAILED");
         return;
       case "missing":
+        if (order.status === "unknown") return;
         if (found.latestTime <= txExpiresAt) {
-          await this.#gateway.submit(txXdr);
+          if (!allowSubmit || !this.#store.authorized(order, this.#options.authors)) return;
+          const current = await this.#gateway.readVault(vault);
+          const now = this.#options.now();
+          if (current.generation !== generation || current.nextNonce !== nonce || now > txExpiresAt)
+            return;
+          try {
+            checkVault(current, amountIn, this.#gateway.operator, now, owner);
+          } catch (error) {
+            if (error instanceof OrderRefusal) return;
+            throw error;
+          }
+          if (this.#store.authorized(order, this.#options.authors))
+            await this.#gateway.submit(txXdr);
         } else if (found.oldestTime > submittedAt) {
           // The RPC no longer covers that time, so it cannot say what happened.
           this.#store.markUnknown(order.id);

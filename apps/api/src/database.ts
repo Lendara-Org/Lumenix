@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, openSync, closeSync, lstatSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -105,24 +105,76 @@ const MIGRATIONS = [
   CREATE INDEX mentions_by_state ON mentions (reply_state, created_at);
   CREATE INDEX mentions_by_author ON mentions (author_id);
   `,
+  `
+ ALTER TABLE x_logins ADD COLUMN vault TEXT;
+ ALTER TABLE vaults ADD COLUMN link_version INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE vaults ADD COLUMN policy_generation INTEGER;
+ ALTER TABLE orders ADD COLUMN link_version INTEGER;
+ ALTER TABLE orders ADD COLUMN author_id TEXT;
+ ALTER TABLE orders ADD COLUMN owner TEXT;
+ UPDATE orders SET status='rejected', error='NO_PERMISSION' WHERE status='pending';
+ CREATE TRIGGER cancel_pending AFTER UPDATE OF link_version ON vaults
+ BEGIN
+   UPDATE orders SET status='rejected', error='NO_PERMISSION', updated_at=NEW.linked_at
+   WHERE user_id=NEW.user_id AND status='pending';
+ END;
+ `,
+  `CREATE TABLE x_usage (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, units INTEGER NOT NULL, at INTEGER NOT NULL) STRICT;
+ CREATE INDEX usage_window ON x_usage(kind,at);
+ INSERT INTO x_usage(kind,units,at) SELECT 'read',1,created_at FROM mentions;
+ CREATE TABLE x_cursor (id INTEGER PRIMARY KEY CHECK(id=1), post_id TEXT NOT NULL, posted_at INTEGER NOT NULL) STRICT;
+ `,
+  `UPDATE orders SET owner=(SELECT wallet FROM users WHERE users.id=orders.user_id)
+ WHERE owner IS NULL AND status IN ('unknown','submitting');`,
+  `CREATE TRIGGER stop_replies_on_unlink AFTER UPDATE OF x_user_id ON users
+   WHEN OLD.x_user_id IS NOT NEW.x_user_id
+   BEGIN
+     UPDATE mentions SET reply_state='none' WHERE author_id=OLD.x_user_id
+       AND reply_state IN ('ready','waiting');
+   END;
+   CREATE TRIGGER stop_replies_on_policy_change AFTER UPDATE OF link_version ON vaults
+   BEGIN
+     UPDATE mentions SET reply_state='none'
+       WHERE author_id=(SELECT x_user_id FROM users WHERE id=OLD.user_id)
+       AND reply_state IN ('ready','waiting');
+   END;
+   UPDATE mentions SET reply_state='none' WHERE reply_state IN ('ready','waiting')
+     AND author_id IN (SELECT x_user_id FROM users JOIN vaults ON users.id=vaults.user_id WHERE policy_generation IS NULL);
+  `,
+  `ALTER TABLE x_logins ADD COLUMN wallet TEXT;
+   ALTER TABLE x_logins ADD COLUMN generation INTEGER;
+   ALTER TABLE x_logins ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0;
+   CREATE UNIQUE INDEX one_login_per_wallet ON x_logins(wallet);`,
+  `CREATE TABLE x_trials (deadline INTEGER PRIMARY KEY, started_at INTEGER NOT NULL) STRICT;`,
 ];
 
 export function openDatabase(path: string): DatabaseSync {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
-  migrate(db);
-  // It holds the session of the bot on X, so only this user may read it.
-  for (const file of [path, `${path}-wal`, `${path}-shm`]) {
-    if (existsSync(file)) chmodSync(file, 0o600);
+  if (path !== ":memory:") {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    if (!existsSync(path)) closeSync(openSync(path, "wx", 0o600));
+    if (!lstatSync(path).isFile()) throw new Error("Expected a regular database file");
+    chmodSync(path, 0o600);
   }
-  return db;
+  const db = new DatabaseSync(path);
+  try {
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+    migrate(db);
+    // It holds the session of the bot on X, so only this user may read it.
+    for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+      if (existsSync(file)) chmodSync(file, 0o600);
+    }
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 function migrate(db: DatabaseSync): void {
   db.exec("BEGIN IMMEDIATE");
   try {
     const applied = Number(db.prepare("PRAGMA user_version").get()?.user_version);
+    if (applied > MIGRATIONS.length) throw new Error("Database schema is newer than this API");
     for (const migration of MIGRATIONS.slice(applied)) db.exec(migration);
     db.exec(`PRAGMA user_version = ${String(MIGRATIONS.length)}`);
     db.exec("COMMIT");

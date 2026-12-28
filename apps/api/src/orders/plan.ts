@@ -1,4 +1,4 @@
-import { TESTNET, type Vault, type VaultPolicy } from "@peep/stellar";
+import { trustedVault, type Vault, type VaultPolicy } from "@peep/stellar";
 import { OrderRefusal } from "./errors.ts";
 
 /**
@@ -10,14 +10,9 @@ export function checkVault(
   amountIn: bigint,
   operator: string,
   now: number,
+  owner = vault.owner,
 ): VaultPolicy {
-  const { aquarius, assets, vaultWasmHashes } = TESTNET;
-  if (
-    !vaultWasmHashes.some((hash) => hash === vault.wasmHash) ||
-    vault.pool !== aquarius.pool ||
-    vault.tokenIn !== assets.XLM.contract ||
-    vault.tokenOut !== assets.AQUA.contract
-  ) {
+  if (!trustedVault(vault, owner)) {
     throw new OrderRefusal("VAULT_INVALID");
   }
 
@@ -36,9 +31,21 @@ export function minimumOutput(
   policy: Pick<VaultPolicy, "minRateNum" | "minRateDen">,
   slippageBps: number,
 ): bigint {
-  // Rounded up, like the contract.
+  const max = (1n << 127n) - 1n;
+  if (
+    amountIn <= 0n ||
+    amountIn * policy.minRateNum > max ||
+    quoted > max ||
+    policy.minRateDen <= 0n ||
+    policy.minRateNum <= 0n ||
+    !Number.isInteger(slippageBps) ||
+    slippageBps < 0 ||
+    slippageBps > 1000
+  )
+    throw new OrderRefusal("REFUSED");
+  // Both minimums round up.
   const floor = (amountIn * policy.minRateNum + policy.minRateDen - 1n) / policy.minRateDen;
   if (quoted < floor) throw new OrderRefusal("PRICE_BELOW_MINIMUM");
-  const accepted = (quoted * BigInt(10_000 - slippageBps)) / 10_000n;
+  const accepted = (quoted * BigInt(10_000 - slippageBps) + 9999n) / 10_000n;
   return accepted > floor ? accepted : floor;
 }

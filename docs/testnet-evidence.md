@@ -88,3 +88,23 @@ These were refused during simulation, so they have no transaction:
 - A swap by the owner before the trustline existed: `Error(Contract, #13)`.
 - A contract swap that did not authorize the XLM transfer: `Error(Auth, InvalidAction)`.
 - A contract swap with a minimum above the market: pool error `#2006`.
+
+## Remediation checks, 2026-12-28
+
+- **New Testnet operation.** A temporary account funded by Friendbot used `OwnerClient.prepare`
+  for a single AQUA trustline. It signed locally, submitted once and a new client reconciled the
+  locally calculated hash. [7cdf3226](https://stellar.expert/explorer/testnet/tx/7cdf32266e40ea161d8979ec934db0247ee432f32be44c7b38125606c28a81c9)
+  succeeded in ledger 6480738. The wallet showed the trustline with zero balance.
+- **Read-only integration.** `pnpm verify:testnet` found the Peep and Lumenix instances, simulated
+  an unsigned withdrawal of one stroop on each and obtained a positive Aquarius quote. A synthetic
+  SQLite queue and the real worker reconciled the two historical receipts `c8ade51f` and `5cd5530f`
+  by envelope hash, event, owner, nonce, generation and amount. The check disables signing and
+  submission. It depends on the RPC retaining the transactions and on the current vault state.
+- No new vault, swap, withdrawal, live X interaction or Varial extension signature in this run.
+
+- **Unsigned simulations.** For the account from `7cdf3226` the constructor returned the expected
+  deterministic address. Both documented vaults accepted deposit, policy and revocation simulations.
+- **Local execution.** `pnpm verify:cycle` used public ledger 6480940, the compiled Peep Wasm,
+  the Testnet Aquarius pool Wasm and local simulated authorizations. Of 2 XLM deposited, 1 XLM
+  yielded 359.5306722 AQUA to the owner. Replay and post-revocation execution were refused.
+  The owner withdrew the remaining 1 XLM. No transaction was broadcast by this check.

@@ -1,5 +1,6 @@
 import {
   Account,
+  Address,
   Keypair,
   nativeToScVal,
   rpc,
@@ -10,6 +11,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import {
   OwnerClient,
+  canonicalVaultAddress,
   TESTNET,
   UnconfirmedTransaction,
   vaultAddress,
@@ -17,8 +19,7 @@ import {
 } from "./index.ts";
 import { VAULT_ENTRY } from "./vault.fixture.ts";
 
-const keypair = Keypair.random();
-const OWNER = keypair.publicKey();
+const OWNER: string = TESTNET.legacy.owner;
 const VAULT = vaultAddress(OWNER);
 const NOW = 1_798_000_000;
 
@@ -42,21 +43,35 @@ describe("vaultAddress", () => {
 describe("OwnerClient", () => {
   it("reads a wallet and keeps room for reserves and fees", async () => {
     const entries = [
-      entry({ type: "account", account: { balance: 100_000_000n, numSubEntries: 1 } }),
-      entry({ type: "trustline", trustLine: { balance: 7n } }),
+      entry({
+        type: "account",
+        account: { balance: 100_000_000n, ext: { type: "v0" }, numSubEntries: 1 },
+      }),
+      entry({
+        type: "trustline",
+        trustLine: { balance: 7n, flags: 1, limit: 500n, ext: { type: "v0" } },
+      }),
     ];
     const read = (list: object[]) =>
       clientWith({ getLedgerEntries: () => Promise.resolve({ entries: list }) }).wallet(OWNER);
 
     await expect(read(entries)).resolves.toEqual({
       exists: true,
-      spendable: 75_000_000n,
+      total: 100_000_000n,
+      spendable: 74_000_000n,
       aqua: 7n,
     });
     await expect(
-      read([entry({ type: "account", account: { balance: 1n, numSubEntries: 0 } })]),
-    ).resolves.toEqual({ exists: true, spendable: 0n, aqua: null });
-    await expect(read([])).resolves.toEqual({ exists: false, spendable: 0n, aqua: null });
+      read([
+        entry({ type: "account", account: { balance: 1n, ext: { type: "v0" }, numSubEntries: 0 } }),
+      ]),
+    ).resolves.toEqual({ exists: true, total: 1n, spendable: 0n, aqua: null });
+    await expect(read([])).resolves.toEqual({
+      exists: false,
+      total: 0n,
+      spendable: 0n,
+      aqua: null,
+    });
   });
 
   it("finds the owner's vault only once it exists", async () => {
@@ -68,10 +83,32 @@ describe("OwnerClient", () => {
         getLedgerEntries: () => Promise.resolve({ entries }),
       }).findVault(OWNER);
 
-    await expect(find([])).resolves.toBeNull();
+    await expect(find([])).rejects.toThrow("unavailable");
+    await expect(
+      clientWith({ getLedgerEntries: () => Promise.resolve({ entries: [] }) }).findVault(
+        Keypair.random().publicKey(),
+      ),
+    ).resolves.toBeNull();
+    expect(VAULT).toBe(TESTNET.legacy.vault);
     expect(getContractData).not.toHaveBeenCalled();
     await expect(find([entry({})])).resolves.toMatchObject({ generation: 2 });
     expect(getContractData).toHaveBeenCalledWith(VAULT, expect.anything());
+  });
+
+  it("refuses creation if the RPC reports a different contract address", async () => {
+    const client = clientWith({
+      getAccount: () => Promise.resolve(new Account(OWNER, "7")),
+      simulateTransaction: () =>
+        Promise.resolve({
+          _parsed: true,
+          transactionData: new SorobanDataBuilder(),
+          minResourceFee: "100",
+          result: { auth: [], retval: new Address(TESTNET.aquarius.pool).toScVal() },
+        }),
+    });
+    await expect(client.prepare(OWNER, { kind: "createVault" })).rejects.toThrow(
+      "Unexpected vault address",
+    );
   });
 
   it.each<OwnerAction>([
@@ -83,7 +120,13 @@ describe("OwnerClient", () => {
     {
       kind: "setRules",
       vault: VAULT,
-      rules: { operator: OWNER, maxPerTrade: 3n, budget: 9n, minRate: 400n, validUntil: NOW + 60 },
+      rules: {
+        operator: TESTNET.operator,
+        maxPerTrade: 3n,
+        budget: 9n,
+        minRate: 400n,
+        validUntil: NOW + 60,
+      },
     },
   ])("prepares $kind unsigned, from the owner and with an expiry", async (action) => {
     const simulateTransaction = vi.fn(() =>
@@ -91,11 +134,32 @@ describe("OwnerClient", () => {
         _parsed: true,
         transactionData: new SorobanDataBuilder(),
         minResourceFee: "100",
-        result: { auth: [], retval: xdr.ScVal.scvVoid() },
+        result: {
+          auth: [],
+          retval:
+            action.kind === "createVault"
+              ? new Address(canonicalVaultAddress(OWNER)).toScVal()
+              : xdr.ScVal.scvVoid(),
+        },
       }),
     );
     const client = clientWith({
+      getContractData: () =>
+        Promise.resolve({ val: xdr.LedgerEntryData.fromXdr(VAULT_ENTRY, "base64") }),
       simulateTransaction,
+      getLedgerEntries: () =>
+        Promise.resolve({
+          entries: [
+            entry({
+              type: "account",
+              account: { balance: 100_000_000n, ext: { type: "v0" }, numSubEntries: 1 },
+            }),
+            entry({
+              type: "trustline",
+              trustLine: { ext: { type: "v0" }, flags: 1, balance: 0n, limit: 500n },
+            }),
+          ],
+        }),
       getAccount: () => Promise.resolve(new Account(OWNER, "7")),
     });
 
@@ -114,15 +178,19 @@ describe("OwnerClient", () => {
     const client = clientWith({ getAccount: () => Promise.resolve(new Account(OWNER, "7")) });
     const signed = await client.prepare(OWNER, { kind: "allowAqua" });
     const { SUCCESS, FAILED, NOT_FOUND } = rpc.Api.GetTransactionStatus;
+    const envelopeXdr = TransactionBuilder.fromXdr(signed, TESTNET.passphrase).toEnvelope();
+    const hash = Buffer.from(
+      TransactionBuilder.fromXdr(signed, TESTNET.passphrase).hash(),
+    ).toString("hex");
     const submit = (sent: string, status?: string) =>
       clientWith({
-        sendTransaction: () => Promise.resolve({ status: sent, hash: "aa" }),
-        pollTransaction: () => Promise.resolve({ status }),
+        sendTransaction: () => Promise.resolve({ status: sent, hash }),
+        pollTransaction: () => Promise.resolve({ status, txHash: hash, envelopeXdr }),
       }).submit(signed);
 
-    await expect(submit("PENDING", SUCCESS)).resolves.toBe("aa");
+    await expect(submit("PENDING", SUCCESS)).resolves.toBe(hash);
     await expect(submit("PENDING", FAILED)).rejects.toThrow("failed");
-    await expect(submit("PENDING", NOT_FOUND)).rejects.toEqual(new UnconfirmedTransaction("aa"));
+    await expect(submit("PENDING", NOT_FOUND)).rejects.toEqual(new UnconfirmedTransaction(hash));
     await expect(submit("ERROR")).rejects.toThrow("rejected");
     await expect(submit("TRY_AGAIN_LATER")).rejects.toThrow("busy");
   });
@@ -157,4 +225,136 @@ describe("OwnerClient", () => {
     expect(events.map(({ name }) => name)).toEqual(["revoked", "swapped", "deposited"]);
     expect(events[1]).toMatchObject({ amount_in: 2n, amount_out: 900n, txHash: "aa" });
   });
+});
+
+it("refuses a different owner's vault even when the hash is trusted", async () => {
+  const val = xdr.LedgerEntryData.fromXdr(VAULT_ENTRY, "base64");
+  const client = clientWith({
+    getLedgerEntries: () => Promise.resolve({ entries: [{ val }] }),
+    getContractData: () => Promise.resolve({ val }),
+  });
+  await expect(client.findVault(Keypair.random().publicKey())).rejects.toThrow();
+});
+it("preserves the locally computed hash when submission loses its response", async () => {
+  const client = clientWith({
+    getAccount: () => Promise.resolve(new Account(OWNER, "7")),
+    sendTransaction: () => Promise.reject(new Error("timeout")),
+  });
+  const xdr = await client.prepare(OWNER, { kind: "allowAqua" });
+  const hash = Buffer.from(TransactionBuilder.fromXdr(xdr, TESTNET.passphrase).hash()).toString(
+    "hex",
+  );
+  await expect(client.submit(xdr)).rejects.toMatchObject({ hash });
+});
+
+it("rejects an unpinned operator before simulation", async () => {
+  const val = xdr.LedgerEntryData.fromXdr(VAULT_ENTRY, "base64");
+  const client = clientWith({ getContractData: () => Promise.resolve({ val }) });
+  await expect(
+    client.prepare(OWNER, {
+      kind: "setRules",
+      vault: VAULT,
+      rules: { operator: OWNER, maxPerTrade: 1n, budget: 2n, minRate: 10n, validUntil: NOW + 3600 },
+    }),
+  ).rejects.toThrow("Unsafe policy");
+});
+it("follows event cursors within the current ledger window", async () => {
+  const event = (i: number) => ({
+    ledger: 50,
+    id: String(i),
+    ledgerClosedAt: "2026-12-27T17:32:20Z",
+    txHash: "aa",
+    topic: [xdr.ScVal.scvSymbol("deposited")],
+    value: nativeToScVal({ amount: 1n }),
+  });
+  const getEvents = vi
+    .fn()
+    .mockResolvedValueOnce({
+      events: Array.from({ length: 100 }, (_, i) => event(i)),
+      cursor: "more",
+    })
+    .mockResolvedValueOnce({ events: [event(100)] });
+  const client = clientWith({
+    getHealth: () => Promise.resolve({ latestLedger: 100, oldestLedger: 1 }),
+    getEvents,
+  });
+  const events = await client.activity(VAULT);
+  expect(events).toHaveLength(101);
+  expect(events[0]?.id).toBe("100");
+  expect(getEvents.mock.calls[1]?.[0]).toMatchObject({ cursor: "more" });
+});
+
+it("requires a complete RPC window to rule out inclusion after expiry", async () => {
+  const lookup = (oldestLedgerCloseTime: number, latestLedgerCloseTime: number) =>
+    clientWith({
+      getTransaction: () =>
+        Promise.resolve({
+          status: rpc.Api.GetTransactionStatus.NOT_FOUND,
+          oldestLedgerCloseTime,
+          latestLedgerCloseTime,
+        }),
+    }).reconcile("hash", NOW, NOW + 300);
+  await expect(lookup(NOW + 1, NOW + 301)).rejects.toBeInstanceOf(UnconfirmedTransaction);
+  await expect(lookup(NOW, NOW + 300)).rejects.toBeInstanceOf(UnconfirmedTransaction);
+  await expect(lookup(NOW, NOW + 301)).rejects.toMatchObject({ kind: "rejected" });
+});
+
+it("refreshes just the new ledger window without losing earlier events", async () => {
+  const getHealth = vi
+    .fn()
+    .mockResolvedValueOnce({ oldestLedger: 1, latestLedger: 100 })
+    .mockResolvedValueOnce({ oldestLedger: 1, latestLedger: 110 });
+  const getEvents = vi
+    .fn()
+    .mockResolvedValueOnce({
+      events: [
+        {
+          ledger: 90,
+          id: "e",
+          ledgerClosedAt: "2026-12-27T17:32:20Z",
+          txHash: "aa",
+          topic: [xdr.ScVal.scvSymbol("revoked")],
+          value: nativeToScVal({}),
+        },
+      ],
+    })
+    .mockResolvedValueOnce({ events: [] });
+  const client = clientWith({ getHealth, getEvents });
+  expect(await client.activity(VAULT)).toHaveLength(1);
+  expect(await client.activity(VAULT)).toHaveLength(1);
+  expect(getEvents.mock.calls[1]?.[0]).toMatchObject({ startLedger: 101 });
+});
+
+it.each([
+  [],
+  [
+    entry({
+      type: "trustline",
+      trustLine: { ext: { type: "v0" }, balance: 0n, flags: 2, limit: 500n },
+    }),
+  ],
+  [
+    entry({
+      type: "trustline",
+      trustLine: { ext: { type: "v0" }, balance: 500n, flags: 1, limit: 500n },
+    }),
+  ],
+])("refuses a deposit when the wallet can no longer receive AQUA %#", async (...lines) => {
+  const client = clientWith({
+    getContractData: () =>
+      Promise.resolve({ val: xdr.LedgerEntryData.fromXdr(VAULT_ENTRY, "base64") }),
+    getLedgerEntries: () =>
+      Promise.resolve({
+        entries: [
+          entry({
+            type: "account",
+            account: { balance: 100_000_000n, ext: { type: "v0" }, numSubEntries: 1 },
+          }),
+          ...lines,
+        ],
+      }),
+  });
+  await expect(
+    client.prepare(OWNER, { kind: "deposit", vault: VAULT, amount: 1n }),
+  ).rejects.toMatchObject({ code: 13 });
 });

@@ -1,4 +1,5 @@
 import { scValToNative, type xdr } from "@stellar/stellar-sdk";
+import { TESTNET } from "./testnet.ts";
 import { z } from "zod";
 
 const configSchema = z.object({
@@ -6,6 +7,8 @@ const configSchema = z.object({
   pool: z.string(),
   token_in: z.string(),
   token_out: z.string(),
+  in_idx: z.literal(0),
+  out_idx: z.literal(1),
 });
 
 const policySchema = z.object({
@@ -84,4 +87,15 @@ export function decodeVault(entry: xdr.LedgerEntryData): Vault {
 /** This also runs in the browser, which has no Buffer. */
 export function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function trustedVault(vault: Vault, owner: string): boolean {
+  const { assets, aquarius, vaultWasmHashes } = TESTNET;
+  return (
+    vault.owner === owner &&
+    vaultWasmHashes.some((hash) => hash === vault.wasmHash) &&
+    vault.pool === aquarius.pool &&
+    vault.tokenIn === assets.XLM.contract &&
+    vault.tokenOut === assets.AQUA.contract
+  );
 }

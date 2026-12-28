@@ -1,8 +1,36 @@
+import { walletChallenge } from "@peep/shared";
 import { z } from "zod";
 
 const sessionSchema = z.object({
-  session: z.object({ wallet: z.string(), xHandle: z.string().nullable() }).nullable(),
+  session: z
+    .object({
+      wallet: z.string(),
+      xHandle: z.string().nullable(),
+      vault: z.string().nullable().optional(),
+      generation: z.number().nullable().optional(),
+    })
+    .nullable(),
 });
+const units = z.string().regex(/^\d+$/).transform(BigInt);
+const orderSchema = z
+  .object({
+    id: z.number().int().positive(),
+    status: z.enum(["pending", "submitting", "confirmed", "rejected", "unknown", "failed"]),
+    postedAt: z.number().int().positive(),
+    amountIn: units,
+    amountOut: units.nullable(),
+    txHash: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .nullable(),
+    error: z.string().nullable(),
+  })
+  .refine(
+    (order) =>
+      order.status !== "confirmed" ||
+      (order.txHash !== null && order.amountOut !== null && order.amountOut > 0n),
+  );
+export type OrderSummary = z.infer<typeof orderSchema>;
 const challengeSchema = z.object({ nonce: z.string(), message: z.string() });
 const startSchema = z.object({ url: z.url({ protocol: /^https$/, hostname: /^x\.com$/ }) });
 
@@ -23,16 +51,19 @@ export class LinkProblem extends Error {
 export interface XLink {
   /** Null when nobody signed in on this browser, or the API does not answer. */
   session(): Promise<Session | null>;
+  orders(wallet: string, vault: string): Promise<OrderSummary[]>;
   /** Proves to the API that the wallet belongs to the visitor. */
   signIn(address: string, sign: (message: string) => Promise<string>): Promise<void>;
   /** The page of X where the visitor gives permission. */
-  start(): Promise<string>;
+  start(vault?: string): Promise<string>;
+  logout(): Promise<void>;
   unlink(): Promise<void>;
 }
 
 async function post(path: string, body: object = {}): Promise<unknown> {
   const response = await fetch(`/api${path}`, {
     method: "POST",
+    signal: AbortSignal.timeout(20000),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   }).catch(() => null);
@@ -41,19 +72,42 @@ async function post(path: string, body: object = {}): Promise<unknown> {
 }
 
 export const liveLink: XLink = {
+  async orders(wallet, vault) {
+    const res = await fetch("/api/me/orders?vault=" + encodeURIComponent(vault), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new LinkProblem("failed");
+    return z
+      .object({ wallet: z.literal(wallet), vault: z.literal(vault), orders: z.array(orderSchema) })
+      .parse(await res.json()).orders;
+  },
   async session() {
     try {
-      return sessionSchema.parse(await (await fetch("/api/me")).json()).session;
+      return sessionSchema.parse(
+        await (
+          await fetch("/api/me", { cache: "no-store", signal: AbortSignal.timeout(5000) })
+        ).json(),
+      ).session;
     } catch {
       return null;
     }
   },
   async signIn(address, sign) {
     const { nonce, message } = challengeSchema.parse(await post("/auth/challenge", { address }));
+    const expires = Date.parse(message.split("Expires: ").at(-1) ?? "");
+    if (
+      !(expires > Date.now()) ||
+      message !== walletChallenge(address, window.location.origin, nonce, expires / 1000)
+    )
+      throw new LinkProblem("failed");
     await post("/auth/verify", { nonce, signature: await sign(message) });
   },
-  async start() {
-    return startSchema.parse(await post("/auth/x/start")).url;
+  async logout() {
+    await post("/auth/logout");
+  },
+  async start(vault) {
+    return startSchema.parse(await post("/auth/x/start", { vault })).url;
   },
   async unlink() {
     await post("/auth/x/unlink");

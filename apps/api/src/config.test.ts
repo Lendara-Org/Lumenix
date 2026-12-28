@@ -1,3 +1,4 @@
+import { Keypair } from "@stellar/stellar-sdk";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "./config.ts";
@@ -13,6 +14,8 @@ describe("loadConfig", () => {
       X_ALLOWED_HANDLES: [],
       X_BOT_HANDLE: "Peep_Trade",
       X_BOT_LIVE: false,
+      WORKER_ENABLED: false,
+      X_LINK_ENABLED: false,
       X_DAILY_MENTIONS: 100,
       X_POLL_SECONDS: 15,
       MAX_SLIPPAGE_BPS: 100,
@@ -48,4 +51,19 @@ it("starts the bot only with everything it needs", () => {
   expect(handles(" @ana_dev, bea ,")).toEqual(["ana_dev", "bea"]);
   expect(() => handles("ana OR from:anyone")).toThrow("X_ALLOWED_HANDLES");
   expect(loadConfig({ X_BOT_LIVE: "false" }).X_BOT_LIVE).toBe(false);
+});
+
+it("keeps the operator inert and linking disabled until explicitly enabled", () => {
+  const c = loadConfig({});
+  expect(c.WORKER_ENABLED).toBe(false);
+  expect(c.X_LINK_ENABLED).toBe(false);
+  expect(() => loadConfig({ WORKER_ENABLED: "true" })).toThrow();
+  expect(() => loadConfig({ STELLAR_RPC_URL: "http://rpc.invalid" })).toThrow();
+});
+
+it("permits a receipt worker without running X and refuses incomplete trial settings", () => {
+  const c = loadConfig({ WORKER_ENABLED: "true", OPERATOR_SECRET_KEY: Keypair.random().secret() });
+  expect(c.X_BOT_LIVE).toBe(false);
+  expect(() => loadConfig({ X_TRIAL_UNTIL: "1" })).toThrow();
+  expect(() => loadConfig({ X_TRIAL_WALLET: Keypair.random().publicKey() })).toThrow();
 });

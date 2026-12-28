@@ -74,10 +74,14 @@ function world() {
   const visit = vi.fn<(url: string) => void>();
   const sign = vi.fn((xdr: string) => Promise.resolve(xdr));
   const services: Services = {
+    transactionId: () => "cafe".repeat(16),
+    exclusive: (_key, task) => task(),
     stellar: {
+      reconcile: () => Promise.resolve("cafe".repeat(16)),
       wallet: () =>
         Promise.resolve({
           exists: state.funded,
+          total: state.funded ? 103n * XLM : 0n,
           spendable: state.funded ? 100n * XLM : 0n,
           aqua: state.aqua,
         }),
@@ -91,7 +95,7 @@ function world() {
       },
       submit: () => {
         if (state.pending) apply(state.pending);
-        return Promise.resolve("cafe");
+        return Promise.resolve("cafe".repeat(16));
       },
     },
     wallet: {
@@ -104,6 +108,8 @@ function world() {
       signMessage: (message) => Promise.resolve(`signed ${message}`),
     },
     x: {
+      orders: () => Promise.resolve([]),
+      logout: () => Promise.resolve(),
       session: () => Promise.resolve(state.session),
       signIn: async (address, signMessage) => {
         await signMessage("code");
@@ -143,6 +149,7 @@ function ready() {
     aqua: 0n,
     balance: 8n * XLM,
     vault: {
+      generation: 1,
       nextNonce: 1n,
       policy: {
         operator: BOT,
@@ -161,6 +168,7 @@ function ready() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   // jsdom has no modal dialogs.
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
@@ -282,7 +290,7 @@ it("links an X account after a signature, and unlinks it", async () => {
   expect(state.session?.wallet).toBe(OWNER);
   unmount();
 
-  state.session = { wallet: OWNER, xHandle: "ana_dev" };
+  state.session = { wallet: OWNER, xHandle: "ana_dev", vault: vaultAddress(OWNER), generation: 1 };
   render(<DashboardPage services={services} />);
   expect(await screen.findByText(/Linked to @ana_dev/)).toBeDefined();
   await click("Unlink");
@@ -302,7 +310,7 @@ it("explains why X did not link, once", async () => {
   const { services, state } = ready();
   state.canLinkX = false;
   render(<DashboardPage services={services} />);
-  await screen.findByText("Linking X: coming soon");
+  await screen.findByText("Linking X is off");
   expect(screen.getByRole("alert").textContent).toContain("Another wallet");
   expect(window.location.search).toBe("");
 });
@@ -310,7 +318,7 @@ it("explains why X did not link, once", async () => {
 it("offers to post on X only when the bot is live and the account is linked", async () => {
   const { services, state } = ready();
   const { unmount } = render(<DashboardPage services={services} />);
-  expect(await screen.findByText("X bot: invite-only test")).toBeDefined();
+  expect(await screen.findByText("X bot is off")).toBeDefined();
   unmount();
 
   state.live = true;
@@ -318,10 +326,243 @@ it("offers to post on X only when the bot is live and the account is linked", as
   expect(await screen.findByText("Link your X to post")).toBeDefined();
   second.unmount();
 
-  state.session = { wallet: OWNER, xHandle: "ana_dev" };
+  state.session = { wallet: OWNER, xHandle: "ana_dev", vault: vaultAddress(OWNER), generation: 1 };
   render(<DashboardPage services={services} />);
   const link = await screen.findByRole("link", { name: "Post on X" });
   expect(link.getAttribute("href")).toBe(
     "https://x.com/intent/post?text=%40peep%20swap%202%20XLM%20to%20AQUA",
   );
+});
+
+it("does not let a substituted operator reach the signing form", async () => {
+  const { state, services } = ready();
+  state.operator = OWNER;
+  render(<DashboardPage services={services} />);
+  await click("Change rules");
+  expect(screen.queryByRole("button", { name: "Save rules" })).toBeNull();
+});
+it("preserves emergency withdrawal and revocation without a trustline", async () => {
+  const { state, services } = ready();
+  state.aqua = null;
+  render(<DashboardPage services={services} />);
+  expect(await screen.findByRole("button", { name: "Withdraw" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Turn off Peep" })).toBeDefined();
+});
+
+it("recovers a lost response after reload without a second signature", async () => {
+  const { services, sign } = ready();
+  const send = vi.fn(() => Promise.reject(new Error("timeout")));
+  services.stellar.submit = send;
+  const first = render(<DashboardPage services={services} />);
+  await click("Turn off Peep");
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Turn off Peep" }),
+  );
+  await screen.findByRole("alert");
+  expect(send).toHaveBeenCalledOnce();
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Turn off Peep" }),
+  );
+  await waitFor(() => {
+    expect(sign).toHaveBeenCalledOnce();
+  });
+  first.unmount();
+  const reconcile = vi.spyOn(services.stellar, "reconcile");
+  render(<DashboardPage services={services} />);
+  await screen.findByRole("link", { name: "See it" });
+  expect(reconcile).toHaveBeenCalledOnce();
+  expect(send).toHaveBeenCalledOnce();
+  expect(sign).toHaveBeenCalledOnce();
+});
+
+it("requires a fresh link after the policy changes and keeps the remaining limits", async () => {
+  const { services, state } = ready();
+  state.live = true;
+  state.session = { wallet: OWNER, xHandle: "ana_dev", vault: vaultAddress(OWNER), generation: 0 };
+  render(<DashboardPage services={services} />);
+  await screen.findByText(/link no longer covers/);
+  await screen.findByText("Your vault would accept this swap.");
+  expect(screen.queryByRole("link", { name: "Post on X" })).toBeNull();
+  await click("Change rules");
+  expect(screen.getByLabelText(/Lowest price/)).toHaveProperty("value", "400");
+  expect(screen.getByLabelText(/Total budget/)).toHaveProperty("value", "8");
+  expect(screen.getByLabelText("Keep expiry")).toHaveProperty("checked", true);
+});
+
+it("distinguishes an unavailable history from no events", async () => {
+  const { services } = ready();
+  services.stellar.activity = () => Promise.reject(new Error("offline"));
+  render(<DashboardPage services={services} />);
+  await screen.findByText(/Activity is unavailable/);
+  expect(screen.queryByText(/Nothing in the last/)).toBeNull();
+});
+it("uses the contract ID for unknown tokens", async () => {
+  const { services, log } = ready();
+  log({ name: "withdrawn", token: "OTHER", amount: 1n });
+  render(<DashboardPage services={services} />);
+  await screen.findByText(/1 base units of OTHER/);
+});
+it("persists only a verified selection and passes it to linking", async () => {
+  const { services } = ready();
+  const start = vi.spyOn(services.x, "start");
+  const find = vi.spyOn(services.stellar, "findVault");
+  render(<DashboardPage services={services} />);
+  const input = await screen.findByLabelText("Peep or Lumenix contract ID");
+  find.mockRejectedValueOnce(new Error("Wrong owner"));
+  fireEvent.change(input, { target: { value: "wrong" } });
+  fireEvent.submit(input);
+  await screen.findByRole("alert");
+  expect(localStorage.getItem("peep:vault:" + OWNER)).toBeNull();
+  fireEvent.change(input, { target: { value: "mock-id" } });
+  fireEvent.submit(input);
+  await waitFor(() => {
+    expect(localStorage.getItem("peep:vault:" + OWNER)).toBe("mock-id");
+  });
+  await click("Link my X");
+  await waitFor(() => {
+    expect(start).toHaveBeenCalledWith("mock-id");
+  });
+});
+it("refuses a changed envelope before submitting", async () => {
+  const { services, sign } = ready();
+  sign.mockResolvedValueOnce("changed");
+  services.transactionId = (xdr) => (xdr === "changed" ? "a" : "b").repeat(64);
+  const send = vi.spyOn(services.stellar, "submit");
+  render(<DashboardPage services={services} />);
+  await click("Turn off Peep");
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Turn off Peep" }),
+  );
+  await screen.findByRole("alert");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("authenticates on explicit connect without initiating OAuth and never signs on restore", async () => {
+  const { services, visit } = world();
+  const sign = vi.spyOn(services.wallet, "signMessage");
+  const first = render(<DashboardPage services={services} />);
+  await click("Connect Varial");
+  await screen.findByRole("button", { name: "Get free test XLM" });
+  expect(sign).toHaveBeenCalledOnce();
+  expect(visit).not.toHaveBeenCalled();
+  first.unmount();
+  render(<DashboardPage services={services} />);
+  await screen.findByRole("button", { name: "Get free test XLM" });
+  expect(sign).toHaveBeenCalledOnce();
+});
+it("recovers an authenticated vault on a fresh device before offering creation", async () => {
+  const { services, state } = ready();
+  const id = TESTNET.legacy.vault;
+  state.session = { wallet: OWNER, xHandle: "ana_dev", generation: 1, vault: id };
+  const find = vi.spyOn(services.stellar, "findVault");
+  render(<DashboardPage services={services} />);
+  await screen.findByText("Peep: On");
+  expect(find).toHaveBeenCalledWith(OWNER, id);
+});
+it("refreshes balances and events from another device while the dashboard stays open", async () => {
+  const { services, state, log } = ready();
+  const timer = vi.spyOn(window, "setInterval");
+  render(<DashboardPage services={services} />);
+  await screen.findByText("Peep: On");
+  state.balance = 7n * XLM;
+  log({ name: "swapped", amount_in: XLM, amount_out: 453n * XLM });
+  const refresh = timer.mock.calls.find(([, ms]) => ms === 20000)?.[0];
+  expect(typeof refresh).toBe("function");
+  if (typeof refresh === "function") refresh();
+  await screen.findByText("Swapped 1 XLM for 453 AQUA");
+  expect(screen.getByText("7 XLM")).toBeDefined();
+  timer.mockRestore();
+});
+it("allows recovery from a saved vault that no longer resolves without offering a duplicate", async () => {
+  const { services } = ready();
+  localStorage.setItem("peep:vault:" + OWNER, "unavailable");
+  vi.spyOn(services.stellar, "findVault").mockRejectedValueOnce(new Error("Missing vault"));
+  render(<DashboardPage services={services} />);
+  await screen.findByRole("alert");
+  const input = screen.getByLabelText("Peep or Lumenix contract ID");
+  expect(screen.queryByRole("button", { name: "Create my vault" })).toBeNull();
+  fireEvent.change(input, { target: { value: vaultAddress(OWNER) } });
+  fireEvent.submit(input);
+  await screen.findByText("Peep: On");
+});
+
+it("merges authenticated orders with ledger activity once per hash", async () => {
+  const { services, state } = ready();
+  state.session = { wallet: OWNER, xHandle: null };
+  const tx = state.events[0]?.txHash ?? "hash";
+  services.x.orders = () =>
+    Promise.resolve([
+      {
+        id: 2,
+        status: "pending",
+        postedAt: 1800000000,
+        amountIn: 1n,
+        amountOut: null,
+        txHash: null,
+        error: null,
+      },
+      {
+        id: 1,
+        status: "confirmed",
+        postedAt: 1800000000,
+        amountIn: 2n * XLM,
+        amountOut: 905n * XLM,
+        txHash: tx,
+        error: null,
+      },
+    ]);
+  render(<DashboardPage services={services} />);
+  await screen.findByText(/Pending.*0.0000001 XLM/);
+  expect(screen.getAllByText("Swapped 2 XLM for 905 AQUA")).toHaveLength(1);
+});
+
+it("retires the original deposit form after background receipt confirmation", async () => {
+  const { services, sign } = ready();
+  const send = services.stellar.submit;
+  services.stellar.submit = async (xdr) => {
+    await send(xdr);
+    throw new Error("lost response");
+  };
+  render(<DashboardPage services={services} />);
+  await click("Deposit");
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText(/Amount/), { target: { value: "2" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Deposit" }));
+  await screen.findByRole("alert");
+  fireEvent.focus(window);
+  await screen.findByRole("link", { name: "See it" });
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  expect(sign).toHaveBeenCalledOnce();
+});
+
+it("keeps wallet reserves visible and withdrawal available after depositing the maximum", async () => {
+  const { services } = ready();
+  services.stellar.wallet = () =>
+    Promise.resolve({ exists: true, total: 24000001n, spendable: 0n, aqua: 0n });
+  render(<DashboardPage services={services} />);
+  expect((await screen.findByText(/2\.4000001 XLM/)).textContent).toContain("0 XLM available");
+  expect(screen.getByRole("button", { name: "Deposit" })).toHaveProperty("disabled", true);
+  await click("Withdraw");
+  expect(screen.getByRole("dialog")).toBeDefined();
+});
+
+it("offers only the authorized amount in a bounded X session", async () => {
+  const { state, services } = ready();
+  state.live = true;
+  state.session = { wallet: OWNER, xHandle: "ana_dev", vault: vaultAddress(OWNER), generation: 1 };
+  services.bot = () =>
+    Promise.resolve({
+      live: true,
+      operator: BOT,
+      handle: "Peep_Trade",
+      canLinkX: true,
+      trialUntil: Math.floor(Date.now() / 1000) + 300,
+    });
+  render(<DashboardPage services={services} />);
+  expect(await screen.findByRole("link", { name: "Post on X" })).toBeDefined();
+  fireEvent.change(screen.getByLabelText(/You swap/), { target: { value: "1" } });
+  expect(screen.queryByRole("link", { name: "Post on X" })).toBeNull();
+  expect(screen.getByText("This test accepts one swap of 2 XLM.")).toBeDefined();
 });

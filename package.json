@@ -12,6 +12,8 @@
   "scripts": {
     "prepare": "husky",
     "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "verify:cycle": "pnpm build:contract && node apps/api/cycle.ts",
+    "verify:testnet": "node apps/api/testnet.ts",
     "demo:swap": "pnpm --silent --filter @peep/api demo:swap",
     "build": "pnpm build:web && pnpm build:contract",
     "build:web": "pnpm --filter @peep/web build",
@@ -53,7 +55,8 @@
   },
   "pnpm": {
     "overrides": {
-      "axios@<1.21.0": "1.23.0"
+      "axios@<1.21.0": "1.23.0",
+      "semver@>=7 <7.8.6": "7.8.6"
     }
   }
 }

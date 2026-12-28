@@ -651,3 +651,28 @@ fn set_policy_refuses_invalid_limits() {
     }
     assert_eq!(s.snapshot(), before);
 }
+
+#[test]
+fn revocation_near_ttl_renews_the_instance_without_resetting_spent_budget_or_nonce() {
+    use soroban_sdk::testutils::storage::Instance as _;
+    let s = Setup::new();
+    s.swap(&s.order()).unwrap();
+    let ttl = || {
+        s.env
+            .as_contract(&s.vault, || s.env.storage().instance().get_ttl())
+    };
+    let before = s.client().state();
+    let remaining = s.client().policy().unwrap().remaining_budget;
+    let until = s.env.ledger().sequence() + ttl();
+    s.env.ledger().set_sequence_number(until - 1);
+    assert_eq!(ttl(), 1);
+    s.client().revoke();
+    assert!(ttl() > crate::TTL_THRESHOLD);
+    assert_eq!(s.client().config().owner, s.owner);
+    let state = s.client().state();
+    assert_eq!(state.next_nonce, before.next_nonce);
+    assert_eq!(state.generation, before.generation + 1);
+    let policy = s.client().policy().unwrap();
+    assert_eq!(policy.remaining_budget, remaining);
+    assert!(!policy.enabled);
+}

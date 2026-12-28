@@ -41,6 +41,13 @@ async function requireTestnet(): Promise<void> {
   if (network.networkPassphrase !== TESTNET.passphrase) throw new WalletProblem("network");
 }
 
+async function checkSigner(address: string) {
+  await requireTestnet();
+  const current = await sdk.getAddress();
+  check(current);
+  if (current.address !== address) throw new WalletProblem("failed");
+}
+
 /** Varial, the wallet that was called Freighter until October 2026. */
 export const varial: Wallet = {
   async connect() {
@@ -56,29 +63,34 @@ export const varial: Wallet = {
   async restore() {
     if (!(await sdk.isConnected()).isConnected) return null;
     if (!(await sdk.isAllowed()).isAllowed) return null;
+    await requireTestnet();
     const { address } = await sdk.getAddress();
     return address || null;
   },
 
   async sign(xdr, address) {
-    await requireTestnet();
+    await checkSigner(address);
     const signed = await sdk.signTransaction(xdr, {
       networkPassphrase: TESTNET.passphrase,
       address,
     });
     check(signed);
-    if (!signed.signedTxXdr) throw new WalletProblem("failed");
+    if (!signed.signedTxXdr || signed.signerAddress !== address) throw new WalletProblem("failed");
     return signed.signedTxXdr;
   },
 
   async signMessage(message, address) {
-    await requireTestnet();
+    await checkSigner(address);
     const signed = await sdk.signMessage(message, {
       networkPassphrase: TESTNET.passphrase,
       address,
     });
     check(signed);
-    // Wallets older than version 4 answer in another format.
+    // Older Varial versions return the signature bytes.
+    if (signed.signerAddress !== address) throw new WalletProblem("failed");
+    if (signed.signedMessage instanceof Uint8Array && signed.signedMessage.byteLength === 64) {
+      return btoa(String.fromCharCode(...signed.signedMessage));
+    }
     if (typeof signed.signedMessage !== "string" || !signed.signedMessage) {
       throw new WalletProblem("failed");
     }

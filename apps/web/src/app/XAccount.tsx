@@ -18,14 +18,27 @@ export function XAccount({ account, stage, onLink, onUnlink }: XAccountProps) {
     <section className="card white" aria-labelledby="x-title">
       <div className="card-head">
         <h2 id="x-title">{t.title}</h2>
-        {!xHandle && <span className="pill pill-coral">{t.notLinked}</span>}
+        {!xHandle && (
+          <span className="pill pill-coral">{account.signedIn ? t.notLinked : t.unknown}</span>
+        )}
       </div>
       {xHandle ? (
         <>
           <p className="verdict yes">
             <Icon name="check" /> {t.linked(xHandle)}
           </p>
-          <p>{t.linkedBody}</p>
+          {account.staleLink ? (
+            <>
+              <p role="status">{t.stale}</p>
+              {bot?.canLinkX && (
+                <ActionButton stage={stage} onClick={onLink}>
+                  {t.link}
+                </ActionButton>
+              )}
+            </>
+          ) : (
+            <p>{t.linkedBody}</p>
+          )}
           <p>
             {" "}
             <button

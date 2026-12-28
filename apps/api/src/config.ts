@@ -9,7 +9,7 @@ const schema = z
   .object({
     // Mainnet is out of scope: any other value stops the server at startup.
     NETWORK: z.literal("testnet").default("testnet"),
-    STELLAR_RPC_URL: z.url({ protocol: /^https?$/ }).default(TESTNET.rpcUrl),
+    STELLAR_RPC_URL: z.literal(TESTNET.rpcUrl).default(TESTNET.rpcUrl),
     PORT: z.coerce.number().int().min(1).max(65_535).default(3001),
     /** Relative paths start at the repository root. */
     DATABASE_PATH: z
@@ -28,7 +28,7 @@ const schema = z
       .optional(),
     MAX_SLIPPAGE_BPS: z.coerce.number().int().min(0).max(1_000).default(100),
     /** A post older than this is never executed. */
-    ORDER_TTL_SECONDS: z.coerce.number().int().min(30).max(3_600).default(300),
+    ORDER_TTL_SECONDS: z.coerce.number().int().min(30).max(300).default(300),
     /** Where people open the web app. X refuses `localhost`, but accepts 127.0.0.1. */
     PUBLIC_APP_URL: z
       .url({ protocol: /^https?$/ })
@@ -38,7 +38,27 @@ const schema = z
     X_OAUTH_CLIENT_ID: z.string().optional(),
     X_OAUTH_CLIENT_SECRET: z.string().optional(),
     /** Off by default: when it is on, the bot reads X and answers in public. */
-    X_BOT_LIVE: z.stringbool().default(false),
+    X_BOT_LIVE: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    WORKER_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    X_LINK_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
+    X_TRIAL_UNTIL: z.coerce.number().int().positive().optional(),
+    X_TRIAL_WALLET: z
+      .string()
+      .refine((address) => StrKey.isValidEd25519PublicKey(address))
+      .optional(),
+    X_BOT_ID: z
+      .string()
+      .regex(/^\d{1,19}$/)
+      .optional(),
     /** Starts the session of the bot's account. It works once; the next ones are stored. */
     X_BOT_REFRESH_TOKEN: z.string().optional(),
     /** Accounts that may link and give orders, by commas. Empty: nobody. It protects the X credits. */
@@ -57,16 +77,32 @@ const schema = z
     error: "Set both or neither",
     path: ["X_OAUTH_CLIENT_SECRET"],
   })
+  .refine((env) => !env.WORKER_ENABLED || !!env.OPERATOR_SECRET_KEY, {
+    error: "Worker requires an operator",
+    path: ["WORKER_ENABLED"],
+  })
+  .refine(
+    (env) =>
+      (!env.X_TRIAL_UNTIL && !env.X_TRIAL_WALLET) ||
+      (env.X_BOT_LIVE && !!env.X_TRIAL_UNTIL && !!env.X_TRIAL_WALLET),
+    { error: "Trial requires a deadline, wallet and live bot", path: ["X_TRIAL_UNTIL"] },
+  )
+  .refine(
+    (env) => !env.X_LINK_ENABLED || (!!env.X_OAUTH_CLIENT_ID && env.X_ALLOWED_HANDLES.length > 0),
+    { error: "Linking requires OAuth and X_ALLOWED_HANDLES", path: ["X_LINK_ENABLED"] },
+  )
   .refine(
     (env) =>
       !env.X_BOT_LIVE ||
-      (env.X_OAUTH_CLIENT_ID &&
+      (env.WORKER_ENABLED &&
+        env.X_BOT_ID &&
+        env.X_OAUTH_CLIENT_ID &&
         env.X_BOT_REFRESH_TOKEN &&
         env.OPERATOR_SECRET_KEY &&
         env.X_ALLOWED_HANDLES.length > 0),
     {
       error:
-        "Needs X_OAUTH_CLIENT_ID, X_BOT_REFRESH_TOKEN, X_ALLOWED_HANDLES and OPERATOR_SECRET_KEY",
+        "Needs WORKER_ENABLED, X_BOT_ID, X_OAUTH_CLIENT_ID, X_BOT_REFRESH_TOKEN, X_ALLOWED_HANDLES and OPERATOR_SECRET_KEY",
       path: ["X_BOT_LIVE"],
     },
   );
@@ -78,7 +114,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ""));
   const result = schema.safeParse(present);
   if (!result.success) {
-    throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
+    throw new Error(
+      `Invalid environment: ${result.error.issues.map((i) => (i.code === "custom" ? i.path.join(".") + " (" + i.message + ")" : i.path.join("."))).join(", ")}.`,
+    );
   }
   return result.data;
 }

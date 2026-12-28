@@ -40,12 +40,14 @@ export async function handleMention(
   if (command.kind === "status") {
     return { kind: "status", order: deps.store.latestOf(account.userId) };
   }
-  if (mention.postedAt < account.linkedAt) return refused("POSTED_BEFORE_LINKING");
+  if (mention.source === "x" && mention.postedAt <= account.linkedAt)
+    return refused("POSTED_BEFORE_LINKING");
 
   const order = deps.store.create({
     source: mention.source,
     sourceId: mention.sourceId,
     userId: account.userId,
+    authorId: mention.authorId,
     vault: account.vault,
     amountIn: command.amountIn,
     postedAt: mention.postedAt,

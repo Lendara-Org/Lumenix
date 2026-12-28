@@ -69,9 +69,11 @@ export class FakeNetwork implements SwapGateway {
   prepareSwap(request: SwapRequest) {
     return this.#answer(() => {
       if (this.refusal !== null) throw new ContractRefusal(this.refusal);
-      const hash = `hash-${String(this.#prepared.size)}`;
-      this.#prepared.set(hash, request);
-      return { hash, xdr: hash };
+      return () => {
+        const hash = `hash-${String(this.#prepared.size)}`;
+        this.#prepared.set(hash, request);
+        return { hash, xdr: hash };
+      };
     });
   }
 
