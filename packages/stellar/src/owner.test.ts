@@ -1,5 +1,6 @@
 import {
   Account,
+  Address,
   Keypair,
   nativeToScVal,
   rpc,
@@ -10,6 +11,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import {
   OwnerClient,
+  canonicalVaultAddress,
   TESTNET,
   UnconfirmedTransaction,
   vaultAddress,
@@ -87,6 +89,22 @@ describe("OwnerClient", () => {
     expect(getContractData).toHaveBeenCalledWith(VAULT, expect.anything());
   });
 
+  it("refuses creation if the RPC reports a different contract address", async () => {
+    const client = clientWith({
+      getAccount: () => Promise.resolve(new Account(OWNER, "7")),
+      simulateTransaction: () =>
+        Promise.resolve({
+          _parsed: true,
+          transactionData: new SorobanDataBuilder(),
+          minResourceFee: "100",
+          result: { auth: [], retval: new Address(TESTNET.aquarius.pool).toScVal() },
+        }),
+    });
+    await expect(client.prepare(OWNER, { kind: "createVault" })).rejects.toThrow(
+      "Unexpected vault address",
+    );
+  });
+
   it.each<OwnerAction>([
     { kind: "allowAqua" },
     { kind: "createVault" },
@@ -110,7 +128,13 @@ describe("OwnerClient", () => {
         _parsed: true,
         transactionData: new SorobanDataBuilder(),
         minResourceFee: "100",
-        result: { auth: [], retval: xdr.ScVal.scvVoid() },
+        result: {
+          auth: [],
+          retval:
+            action.kind === "createVault"
+              ? new Address(canonicalVaultAddress(OWNER)).toScVal()
+              : xdr.ScVal.scvVoid(),
+        },
       }),
     );
     const client = clientWith({

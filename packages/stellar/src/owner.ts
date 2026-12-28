@@ -196,10 +196,14 @@ export class OwnerClient extends StellarReader<Rpc> {
     const draft = build(source, operationFor(owner, action), this.#now() + SIGNING_SECONDS);
     // Only contract calls are simulated.
     if (action.kind === "allowAqua") return draft.toXdr();
-    const unsigned = rpc
-      .assembleTransaction(draft, await this.simulate(draft))
-      .build()
-      .toXdr();
+    const simulation = await this.simulate(draft);
+    if (
+      action.kind === "createVault" &&
+      (!simulation.result ||
+        scValToNative(simulation.result.retval) !== canonicalVaultAddress(owner))
+    )
+      throw new Error("Unexpected vault address");
+    const unsigned = rpc.assembleTransaction(draft, simulation).build().toXdr();
     transactionId(unsigned);
     return unsigned;
   }
