@@ -45,7 +45,10 @@ describe("OwnerClient", () => {
         type: "account",
         account: { balance: 100_000_000n, ext: { type: "v0" }, numSubEntries: 1 },
       }),
-      entry({ type: "trustline", trustLine: { balance: 7n } }),
+      entry({
+        type: "trustline",
+        trustLine: { balance: 7n, flags: 1, limit: 500n, ext: { type: "v0" } },
+      }),
     ];
     const read = (list: object[]) =>
       clientWith({ getLedgerEntries: () => Promise.resolve({ entries: list }) }).wallet(OWNER);
@@ -114,6 +117,19 @@ describe("OwnerClient", () => {
       getContractData: () =>
         Promise.resolve({ val: xdr.LedgerEntryData.fromXdr(VAULT_ENTRY, "base64") }),
       simulateTransaction,
+      getLedgerEntries: () =>
+        Promise.resolve({
+          entries: [
+            entry({
+              type: "account",
+              account: { balance: 100_000_000n, ext: { type: "v0" }, numSubEntries: 1 },
+            }),
+            entry({
+              type: "trustline",
+              trustLine: { ext: { type: "v0" }, flags: 1, balance: 0n, limit: 500n },
+            }),
+          ],
+        }),
       getAccount: () => Promise.resolve(new Account(OWNER, "7")),
     });
 
@@ -277,4 +293,38 @@ it("refreshes just the new ledger window without losing earlier events", async (
   expect(await client.activity(VAULT)).toHaveLength(1);
   expect(await client.activity(VAULT)).toHaveLength(1);
   expect(getEvents.mock.calls[1]?.[0]).toMatchObject({ startLedger: 101 });
+});
+
+it.each([
+  [],
+  [
+    entry({
+      type: "trustline",
+      trustLine: { ext: { type: "v0" }, balance: 0n, flags: 2, limit: 500n },
+    }),
+  ],
+  [
+    entry({
+      type: "trustline",
+      trustLine: { ext: { type: "v0" }, balance: 500n, flags: 1, limit: 500n },
+    }),
+  ],
+])("refuses a deposit when the wallet can no longer receive AQUA %#", async (...lines) => {
+  const client = clientWith({
+    getContractData: () =>
+      Promise.resolve({ val: xdr.LedgerEntryData.fromXdr(VAULT_ENTRY, "base64") }),
+    getLedgerEntries: () =>
+      Promise.resolve({
+        entries: [
+          entry({
+            type: "account",
+            account: { balance: 100_000_000n, ext: { type: "v0" }, numSubEntries: 1 },
+          }),
+          ...lines,
+        ],
+      }),
+  });
+  await expect(
+    client.prepare(OWNER, { kind: "deposit", vault: VAULT, amount: 1n }),
+  ).rejects.toThrow(/AQUA/);
 });

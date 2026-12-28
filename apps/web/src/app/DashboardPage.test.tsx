@@ -514,3 +514,24 @@ it("merges authenticated orders with ledger activity once per hash", async () =>
   await screen.findByText(/Pending.*0.0000001 XLM/);
   expect(screen.getAllByText("Swapped 2 XLM for 905 AQUA")).toHaveLength(1);
 });
+
+it("retires the original deposit form after background receipt confirmation", async () => {
+  const { services, sign } = ready();
+  const send = services.stellar.submit;
+  services.stellar.submit = async (xdr) => {
+    await send(xdr);
+    throw new Error("lost response");
+  };
+  render(<DashboardPage services={services} />);
+  await click("Deposit");
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText(/Amount/), { target: { value: "2" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Deposit" }));
+  await screen.findByRole("alert");
+  fireEvent.focus(window);
+  await screen.findByRole("link", { name: "See it" });
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  expect(sign).toHaveBeenCalledOnce();
+});

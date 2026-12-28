@@ -100,6 +100,7 @@ export function useAccount(services: Services) {
     return result && { error: new LinkProblem(result) };
   });
   const [lastHash, setLastHash] = useState<string | null>(null);
+  const [recoveredHash, setRecoveredHash] = useState<string | null>(null);
   const [pendingHash, setPendingHash] = useState<string | null>(null);
   const [connected, setConnected] = useState<string | null>(null);
   const busy = useRef(false);
@@ -115,6 +116,7 @@ export function useAccount(services: Services) {
         if (id !== reading.current) return;
         setPendingHash(null);
         if (hash) {
+          setRecoveredHash(hash);
           setLastHash(hash);
           setProblem(null);
         }
@@ -294,6 +296,7 @@ export function useAccount(services: Services) {
     stage,
     problem,
     lastHash,
+    recoveredHash,
     pendingHash,
     connect,
     fund,

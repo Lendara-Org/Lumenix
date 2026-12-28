@@ -121,7 +121,12 @@ export class OwnerClient extends StellarReader<Rpc> {
   }
 
   async wallet(owner: string): Promise<WalletState> {
+    return (await this.#readWallet(owner)).state;
+  }
+
+  async #readWallet(owner: string) {
     const accountId = Keypair.fromPublicKey(owner).xdrAccountId();
+    let canReceive = false;
     const { entries } = await this.rpc.getLedgerEntries(
       xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId })),
       xdr.LedgerKey.trustline(
@@ -144,10 +149,15 @@ export class OwnerClient extends StellarReader<Rpc> {
         const spendable = val.account.balance - reserve;
         state.spendable = spendable > 0n ? spendable : 0n;
       } else if (val.type === "trustline") {
-        state.aqua = val.trustLine.balance;
+        const line = val.trustLine;
+        state.aqua = line.balance;
+        const reserved = line.ext.type === "v1" ? line.ext.v1.liabilities.buying : 0n;
+        canReceive =
+          (line.flags & xdr.TrustLineFlags.authorizedFlag.value) !== 0 &&
+          line.limit > line.balance + reserved;
       }
     }
-    return state;
+    return { state, canReceive };
   }
 
   /** The owner's vault, or null before it is created. */
@@ -175,6 +185,12 @@ export class OwnerClient extends StellarReader<Rpc> {
           action.rules.maxPerTrade * action.rules.minRate >= 1n << 127n)
       )
         throw new Error("Unsafe policy");
+    }
+    if (action.kind === "deposit") {
+      const { state, canReceive } = await this.#readWallet(owner);
+      if (!canReceive) throw new Error("Wallet cannot receive AQUA");
+      if (action.amount <= 0n || action.amount > state.spendable)
+        throw new Error("Invalid deposit amount");
     }
     const source = await this.rpc.getAccount(owner);
     const draft = build(source, operationFor(owner, action), this.#now() + SIGNING_SECONDS);

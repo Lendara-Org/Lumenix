@@ -100,7 +100,7 @@ export default function DashboardPage({ services: given }: { services?: Services
           (account.vault.policy &&
             (account.wallet.aqua === null || !account.vault.policy.enabled))) ? (
         <Overview
-          key={account.vaultId}
+          key={account.vaultId + (session.recoveredHash ?? "")}
           account={account}
           vault={account.vault}
           stage={stage}
