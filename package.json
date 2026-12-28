@@ -12,6 +12,7 @@
   "scripts": {
     "prepare": "husky",
     "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "verify:cycle": "pnpm build:contract && node apps/api/cycle.ts",
     "verify:testnet": "node apps/api/testnet.ts",
     "demo:swap": "pnpm --silent --filter @peep/api demo:swap",
     "build": "pnpm build:web && pnpm build:contract",
