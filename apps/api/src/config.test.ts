@@ -13,6 +13,8 @@ describe("loadConfig", () => {
       X_ALLOWED_HANDLES: [],
       X_BOT_HANDLE: "Peep_Trade",
       X_BOT_LIVE: false,
+      WORKER_ENABLED: false,
+      X_LINK_ENABLED: false,
       X_DAILY_MENTIONS: 100,
       X_POLL_SECONDS: 15,
       MAX_SLIPPAGE_BPS: 100,
@@ -48,4 +50,12 @@ it("starts the bot only with everything it needs", () => {
   expect(handles(" @ana_dev, bea ,")).toEqual(["ana_dev", "bea"]);
   expect(() => handles("ana OR from:anyone")).toThrow("X_ALLOWED_HANDLES");
   expect(loadConfig({ X_BOT_LIVE: "false" }).X_BOT_LIVE).toBe(false);
+});
+
+it("keeps the operator inert and linking disabled until explicitly enabled", () => {
+  const c = loadConfig({});
+  expect(c.WORKER_ENABLED).toBe(false);
+  expect(c.X_LINK_ENABLED).toBe(false);
+  expect(() => loadConfig({ WORKER_ENABLED: "true" })).toThrow();
+  expect(() => loadConfig({ STELLAR_RPC_URL: "http://rpc.invalid" })).toThrow();
 });

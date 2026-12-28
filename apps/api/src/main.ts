@@ -1,3 +1,6 @@
+import { requireTestnet, reserveOperator } from "./runtime.ts";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { StellarGateway } from "@peep/stellar";
 import { rpc } from "@stellar/stellar-sdk";
 import { Bot } from "./bot/bot.ts";
@@ -10,6 +13,7 @@ import { OrderStore } from "./orders/store.ts";
 import { OrderWorker } from "./orders/worker.ts";
 import { buildServer } from "./server.ts";
 
+process.umask(0o077);
 const config = loadConfig(process.env);
 const now = () => Math.floor(Date.now() / 1000);
 const db = openDatabase(config.DATABASE_PATH);
@@ -27,16 +31,29 @@ const app = buildServer(
 );
 const stop = new AbortController();
 const running: Promise<void>[] = [];
-if (config.OPERATOR_SECRET_KEY) {
+let lock: ReturnType<typeof reserveOperator> | undefined;
+// Let the current step finish, then close.
+app.addHook("onClose", async () => {
+  stop.abort();
+  await Promise.all(running);
+  lock?.close();
+  db.close();
+});
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void app.close());
+await app.listen({ port: config.PORT, host: "127.0.0.1" });
+if (config.WORKER_ENABLED && config.OPERATOR_SECRET_KEY) {
   const server = new rpc.Server(config.STELLAR_RPC_URL);
+  await requireTestnet(server);
   const gateway = new StellarGateway(config.OPERATOR_SECRET_KEY, server);
+  mkdirSync(join(import.meta.dirname, "../../../data"), { recursive: true, mode: 0o700 });
+  lock = reserveOperator(join(import.meta.dirname, "../../../data", gateway.operator + ".lock"));
   const orders = new OrderStore(db, now);
   const worker = new OrderWorker(orders, gateway, {
     slippageBps: config.MAX_SLIPPAGE_BPS,
     orderTtlSeconds: config.ORDER_TTL_SECONDS,
     now,
-    onError: (error, order) => {
-      app.log.error({ err: error, orderId: order.id }, "Order step failed; it will be retried");
+    onError: (_error, order) => {
+      app.log.error({ orderId: order.id }, "Order step failed; it will be retried");
     },
   });
   running.push(worker.run(stop.signal));
@@ -59,27 +76,14 @@ if (config.OPERATOR_SECRET_KEY) {
         orderTtlSeconds: config.ORDER_TTL_SECONDS,
         dailyMentions: config.X_DAILY_MENTIONS,
         now,
-        onError: (error, step) => {
-          app.log.error({ err: error, step }, "X step failed");
+        onError: (_error, step) => {
+          app.log.error({ step }, "X step failed");
         },
       },
     );
     running.push(bot.run(stop.signal));
-    app.log.info(
-      { handle: config.X_BOT_HANDLE, authors: config.X_ALLOWED_HANDLES },
-      "Bot is live on X",
-    );
+    app.log.info({ handle: config.X_BOT_HANDLE }, "Bot is live on X");
   }
 } else {
-  app.log.warn("OPERATOR_SECRET_KEY is not set, so no order will be executed");
+  app.log.info("Worker disabled");
 }
-
-// Let the current step finish, then close.
-app.addHook("onClose", async () => {
-  stop.abort();
-  await Promise.all(running);
-  db.close();
-});
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void app.close());
-
-await app.listen({ port: config.PORT, host: "127.0.0.1" });

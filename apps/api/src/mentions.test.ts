@@ -121,3 +121,40 @@ it("keeps orders after a restart", async () => {
     rmSync(folder, { recursive: true });
   }
 });
+
+it("refuses a newer database without rewriting its version", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const dir = mkdtempSync(join(tmpdir(), "peep-schema-"));
+  const file = join(dir, "schema.db");
+  try {
+    const db = new DatabaseSync(file);
+    db.exec("PRAGMA user_version=999");
+    db.close();
+    expect(() => openDatabase(file)).toThrow(/newer/);
+    const raw = new DatabaseSync(file);
+    expect(raw.prepare("PRAGMA user_version").get()?.user_version).toBe(999);
+    raw.close();
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+it("takes a process lock before using an operator and rejects the wrong network", async () => {
+  const { reserveOperator, requireTestnet } = await import("./runtime.ts");
+  const folder = mkdtempSync(join(tmpdir(), "peep-lock-"));
+  const path = join(folder, "lock");
+  try {
+    const lock = reserveOperator(path);
+    expect(() => reserveOperator(path)).toThrow(/Another/);
+    lock.close();
+    reserveOperator(path).close();
+    await expect(
+      requireTestnet({
+        getNetwork: () =>
+          Promise.resolve({ passphrase: "other", protocolVersion: "30", friendbotUrl: "" }),
+      }),
+    ).rejects.toThrow(/network/);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});

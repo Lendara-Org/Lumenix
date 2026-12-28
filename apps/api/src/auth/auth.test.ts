@@ -9,6 +9,7 @@ import { NOW } from "../testing.ts";
 
 const ORIGIN = "http://127.0.0.1:5173";
 const X_APP = {
+  X_LINK_ENABLED: "true",
   X_OAUTH_CLIENT_ID: "client",
   X_OAUTH_CLIENT_SECRET: "app-secret",
   X_ALLOWED_HANDLES: "Ana_Dev",
@@ -177,11 +178,14 @@ it("links only the accounts on the list", async () => {
   expect(await me(cookie)).toMatchObject({ xHandle: null });
 
   xUser = { id: "42", username: "ana_dev" };
-  app = buildServer(loadConfig({ ...X_APP, X_ALLOWED_HANDLES: "" }), {
-    db,
-    now: () => now,
-    fetch: xApi,
-  });
+  app = buildServer(
+    { ...loadConfig(X_APP), X_ALLOWED_HANDLES: [] },
+    {
+      db,
+      now: () => now,
+      fetch: xApi,
+    },
+  );
   expect((await link(Keypair.random())).location).toBe(`${ORIGIN}/app?x=not_allowed`);
 });
 

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, openSync, closeSync, lstatSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -108,21 +108,32 @@ const MIGRATIONS = [
 ];
 
 export function openDatabase(path: string): DatabaseSync {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
-  migrate(db);
-  // It holds the session of the bot on X, so only this user may read it.
-  for (const file of [path, `${path}-wal`, `${path}-shm`]) {
-    if (existsSync(file)) chmodSync(file, 0o600);
+  if (path !== ":memory:") {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    if (!existsSync(path)) closeSync(openSync(path, "wx", 0o600));
+    if (!lstatSync(path).isFile()) throw new Error("Expected a regular database file");
+    chmodSync(path, 0o600);
   }
-  return db;
+  const db = new DatabaseSync(path);
+  try {
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+    migrate(db);
+    // It holds the session of the bot on X, so only this user may read it.
+    for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+      if (existsSync(file)) chmodSync(file, 0o600);
+    }
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 function migrate(db: DatabaseSync): void {
   db.exec("BEGIN IMMEDIATE");
   try {
     const applied = Number(db.prepare("PRAGMA user_version").get()?.user_version);
+    if (applied > MIGRATIONS.length) throw new Error("Database schema is newer than this API");
     for (const migration of MIGRATIONS.slice(applied)) db.exec(migration);
     db.exec(`PRAGMA user_version = ${String(MIGRATIONS.length)}`);
     db.exec("COMMIT");

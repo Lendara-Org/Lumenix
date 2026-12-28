@@ -26,7 +26,7 @@ export function buildServer(
 
   const { X_OAUTH_CLIENT_ID: clientId, X_OAUTH_CLIENT_SECRET: clientSecret } = config;
   const x =
-    clientId && clientSecret
+    (config.X_LINK_ENABLED || config.X_BOT_LIVE) && clientId && clientSecret
       ? new XIdentity(
           { clientId, clientSecret },
           `${config.PUBLIC_APP_URL}/api/auth/x/callback`,

@@ -29,3 +29,11 @@ it("names the bot's account without revealing its key", async () => {
     operator: null,
   });
 });
+
+it("keeps OAuth offline even with configured credentials", async () => {
+  const app = buildServer(
+    loadConfig({ X_OAUTH_CLIENT_ID: "id", X_OAUTH_CLIENT_SECRET: "secret" }),
+    deps,
+  );
+  expect((await app.inject("/bot")).json()).toMatchObject({ canLinkX: false, live: false });
+});

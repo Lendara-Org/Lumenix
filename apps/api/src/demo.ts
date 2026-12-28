@@ -2,6 +2,8 @@
  * Runs a simulated X post through the real parser, database, worker and
  * testnet contracts. Usage: pnpm demo:swap <VAULT_ID> "@Peep_Trade swap 2 XLM to AQUA"
  */
+import { requireTestnet, reserveOperator } from "./runtime.ts";
+import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { formatAmount } from "@peep/shared";
@@ -24,11 +26,15 @@ if (!StrKey.isValidContract(vault) || !text) {
 const config = loadConfig(process.env);
 if (!config.OPERATOR_SECRET_KEY) throw new Error("Set OPERATOR_SECRET_KEY in .env");
 
-const gateway = new StellarGateway(
-  config.OPERATOR_SECRET_KEY,
-  new rpc.Server(config.STELLAR_RPC_URL),
-);
-const db = openDatabase(config.DATABASE_PATH);
+process.umask(0o077);
+const server = new rpc.Server(config.STELLAR_RPC_URL);
+await requireTestnet(server);
+const gateway = new StellarGateway(config.OPERATOR_SECRET_KEY, server);
+const dir = resolve(import.meta.dirname, "../../../data");
+const file = resolve(dir, "demo.db");
+if (config.DATABASE_PATH === file) throw new Error("Demo database must be separate");
+const db = openDatabase(file);
+const lock = reserveOperator(resolve(dir, gateway.operator + ".lock"));
 const store = new OrderStore(db, now);
 
 print("DEMO MODE: X event simulated. Swaps are real, on testnet.");
@@ -56,6 +62,7 @@ switch (outcome.kind) {
     print(describe(await settle(outcome.order)));
 }
 db.close();
+lock.close();
 
 async function settle(order: Order): Promise<Order> {
   const worker = new OrderWorker(store, gateway, {
