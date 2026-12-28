@@ -221,12 +221,13 @@ it("invalidates every outstanding login on unlink, including during callback", a
   const state = (await startX(second)).searchParams.get("state") ?? "";
   await post("/auth/x/unlink", {}, cookie);
   expect(await comeBack(second, { state, code: "one" })).toBe(ORIGIN + "/app?x=failed");
+  let checks = 0;
   app = buildServer(loadConfig(X_APP), {
     db,
     now: () => now,
     fetch: xApi,
     generation: (wallet) => {
-      new OrderStore(db, () => now).unlinkX(wallet);
+      if (++checks === 3) new OrderStore(db, () => now).unlinkX(wallet);
       return Promise.resolve(1);
     },
   });
@@ -240,4 +241,29 @@ it("requires recent proof and supports logout", async () => {
   expect((await post("/auth/x/start", {}, cookie)).statusCode).toBe(401);
   await post("/auth/logout", {}, cookie);
   expect(await me(cookie)).toBeNull();
+});
+
+it("pins the selected vault and its generation before leaving for X", async () => {
+  const owner = Keypair.random();
+  const cookie = await signIn(owner);
+  const vault = vaultAddress(owner.publicKey());
+  let generation = 1;
+  const lookup = vi.fn(() => Promise.resolve(generation));
+  app = buildServer(loadConfig(X_APP), { db, now: () => now, generation: lookup, fetch: xApi });
+  const state = (await startX(cookie)).searchParams.get("state") ?? "";
+  expect(lookup).toHaveBeenCalledWith(owner.publicKey(), vault);
+  generation++;
+  expect(await comeBack(cookie, { state, code: "one" })).toBe(ORIGIN + "/app?x=failed");
+  expect(xApi).not.toHaveBeenCalled();
+  expect(new OrderStore(db, () => now).findAccount("42")).toBeUndefined();
+});
+it("prevents a superseded callback from replacing a newer link", async () => {
+  const owner = Keypair.random();
+  const first = await signIn(owner);
+  const old = (await startX(first)).searchParams.get("state") ?? "";
+  const second = await link(owner);
+  expect(second.location).toBe(ORIGIN + "/app?x=linked");
+  xUser = { id: "43", username: "ana_dev" };
+  expect(await comeBack(first, { state: old, code: "old" })).toBe(ORIGIN + "/app?x=failed");
+  expect(new OrderStore(db, () => now).findAccount("42")).toBeDefined();
 });

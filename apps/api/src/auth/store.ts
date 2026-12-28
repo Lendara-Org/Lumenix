@@ -7,7 +7,11 @@ const X_LOGIN_SECONDS = 10 * 60;
 export const SESSION_SECONDS = 7 * 86_400;
 
 const challengeSchema = z.object({ wallet: z.string(), message: z.string() });
-const loginSchema = z.object({ verifier: z.string(), vault: z.string() });
+const loginSchema = z.object({
+  verifier: z.string(),
+  vault: z.string(),
+  generation: z.number().int(),
+});
 const sessionSchema = z
   .object({
     wallet: z.string(),
@@ -94,25 +98,54 @@ export class AuthStore {
   logout(token: string) {
     this.#db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash(token));
   }
-  /** A new login replaces the one this session left halfway. */
-  startXLogin(token: string, state: string, verifier: string, vault: string): void {
+  /** Only the latest proof for a wallet can finish, including across tabs. */
+  startXLogin(
+    token: string,
+    state: string,
+    verifier: string,
+    vault: string,
+    generation: number,
+  ): void {
+    const session = this.findSession(token, true);
+    if (!session) throw new Error("Expired wallet session");
     this.#db
       .prepare(
-        `INSERT INTO x_logins (session_hash, state_hash, verifier, expires_at,vault) VALUES (?, ?, ?, ?,?)
-         ON CONFLICT (session_hash) DO UPDATE SET state_hash = excluded.state_hash,
-           vault=excluded.vault,verifier = excluded.verifier, expires_at = excluded.expires_at`,
+        `INSERT OR REPLACE INTO x_logins
+      (session_hash,state_hash,verifier,expires_at,vault,wallet,generation)
+      VALUES(?,?,?,?,?,?,?)`,
       )
-      .run(hash(token), hash(state), verifier, this.#now() + X_LOGIN_SECONDS, vault);
+      .run(
+        hash(token),
+        hash(state),
+        verifier,
+        this.#now() + X_LOGIN_SECONDS,
+        vault,
+        session.wallet,
+        generation,
+      );
   }
 
-  /** Only the session that started the login can finish it. */
   takeXLogin(token: string, state: string) {
     const row = this.#db
       .prepare(
-        `DELETE FROM x_logins WHERE session_hash = ? AND state_hash = ? AND expires_at > ?
-         RETURNING verifier,vault`,
+        `UPDATE x_logins SET claimed=1
+      WHERE session_hash=? AND state_hash=? AND expires_at>? AND claimed=0 AND generation IS NOT NULL
+      RETURNING verifier,vault,generation`,
       )
       .get(hash(token), hash(state), this.#now());
     return row && loginSchema.parse(row);
+  }
+
+  /** Called inside the link transaction, after all provider and ledger requests. */
+  finishXLogin(token: string, state: string) {
+    return (
+      !!this.findSession(token, true) &&
+      this.#db
+        .prepare(
+          `DELETE FROM x_logins
+      WHERE session_hash=? AND state_hash=? AND expires_at>? AND claimed=1`,
+        )
+        .run(hash(token), hash(state), this.#now()).changes === 1
+    );
   }
 }

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
-import { OwnerClient, trustedVault } from "@peep/stellar";
+import { OwnerClient, TESTNET, trustedVault } from "@peep/stellar";
 import { requireTestnet } from "./runtime.ts";
 import { Keypair, rpc } from "@stellar/stellar-sdk";
 import { registerAuth } from "./auth/routes.ts";
@@ -68,6 +68,8 @@ export function buildServer(
           master < Math.max(1, ...thresholds) ||
           !trustedVault(vault, owner) ||
           !vault.policy?.enabled ||
+          operator !== TESTNET.operator ||
+          vault.policy.validUntil < BigInt(deps.now()) ||
           vault.policy.operator !== operator
         )
           throw new Error("Cannot authorize wallet");

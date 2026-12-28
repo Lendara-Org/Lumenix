@@ -88,7 +88,7 @@ export function registerAuth(
     return { session: session ?? null };
   });
 
-  app.post("/auth/x/start", { preHandler: sameSite }, (request, reply) => {
+  app.post("/auth/x/start", { preHandler: sameSite }, async (request, reply) => {
     const token = sessionToken(request);
     const session = auth.findSession(token, true);
     if (!session) return fail(reply, 401, "NO_SESSION");
@@ -104,7 +104,13 @@ export function registerAuth(
       })
       .safeParse(request.body);
     if (!input.success) return fail(reply, 400, "BAD_REQUEST");
-    auth.startXLogin(token, state, verifier, input.data.vault ?? vaultAddress(session.wallet));
+    const vault = input.data.vault ?? vaultAddress(session.wallet);
+    try {
+      const initial = await generation(session.wallet, vault);
+      auth.startXLogin(token, state, verifier, vault, initial);
+    } catch {
+      return fail(reply, 409, "VAULT_NOT_AUTHORIZED");
+    }
     return { url: x.authorizeUrl(state, verifier) };
   });
 
@@ -119,18 +125,16 @@ export function registerAuth(
     if (!login) return back("failed");
     if (!code) return back(error === "access_denied" ? "declined" : "failed");
     try {
+      if ((await generation(session.wallet, login.vault)) !== login.generation)
+        return await back("failed");
       reserveIdentity();
       const user = await x.identify(code, login.verifier);
       if (!allowed.has(user.handle.toLowerCase())) return await back("not_allowed");
       const { wallet } = session;
       const gen = await generation(wallet, login.vault);
-      accounts.linkVault(
-        wallet,
-        user.id,
-        login.vault,
-        gen,
-        user.handle,
-        () => auth.findSession(token, true)?.wallet === wallet,
+      if (gen !== login.generation) return await back("failed");
+      accounts.linkVault(wallet, user.id, login.vault, gen, user.handle, () =>
+        auth.finishXLogin(token, state),
       );
       return await back("linked");
     } catch (error) {

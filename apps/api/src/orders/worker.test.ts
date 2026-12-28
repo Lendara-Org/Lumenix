@@ -272,3 +272,27 @@ it("recovers an unverified receipt later without signing or sending again", asyn
   expect(store.get(id)).toMatchObject({ status: "confirmed", error: null });
   expect(network.received).toHaveLength(1);
 });
+
+it("does not resubmit an envelope when the policy has changed on chain", async () => {
+  network.mode = "lose";
+  addOrder();
+  await tick(1);
+  network.vault.generation++;
+  await tick(2);
+  expect(network.received).toHaveLength(1);
+  network.time += 61;
+  await tick(1);
+  expect(store.inFlight()).toBeUndefined();
+});
+it("does not let a delayed simulation outlive the policy at signing", async () => {
+  const { id } = addOrder();
+  if (network.vault.policy) network.vault.policy.validUntil = BigInt(NOW + 10);
+  const prepare = network.prepareSwap.bind(network);
+  vi.spyOn(network, "prepareSwap").mockImplementation((req) => {
+    network.time += 11;
+    return prepare(req);
+  });
+  await tick(2);
+  expect(network.received).toHaveLength(0);
+  expect(store.get(id)?.error).toBe("POLICY_EXPIRED");
+});

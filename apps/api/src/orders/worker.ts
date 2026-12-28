@@ -95,9 +95,11 @@ export class OrderWorker {
       minOut: minimumOutput(order.amountIn, quotedOut, policy, slippageBps),
       generation: vault.generation,
       nonce: vault.nextNonce,
-      expiresAt: Math.min(time + INCLUSION_SECONDS, deadline),
+      expiresAt: Math.min(time + INCLUSION_SECONDS, deadline, Number(policy.validUntil)),
     };
-    return { ...request, sign: await this.#gateway.prepareSwap(request), quotedOut };
+    const sign = await this.#gateway.prepareSwap(request);
+    if (BigInt(now()) > policy.validUntil) throw new OrderRefusal("POLICY_EXPIRED");
+    return { ...request, sign, quotedOut };
   }
 
   async #settle(order: Order): Promise<void> {
@@ -130,6 +132,17 @@ export class OrderWorker {
       case "missing":
         if (order.status === "unknown") return;
         if (found.latestTime <= txExpiresAt) {
+          if (!this.#store.authorized(order, this.#options.authors)) return;
+          const current = await this.#gateway.readVault(vault);
+          const now = this.#options.now();
+          if (current.generation !== generation || current.nextNonce !== nonce || now > txExpiresAt)
+            return;
+          try {
+            checkVault(current, amountIn, this.#gateway.operator, now, owner);
+          } catch (error) {
+            if (error instanceof OrderRefusal) return;
+            throw error;
+          }
           if (this.#store.authorized(order, this.#options.authors))
             await this.#gateway.submit(txXdr);
         } else if (found.oldestTime > submittedAt) {

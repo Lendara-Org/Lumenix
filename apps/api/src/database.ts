@@ -141,6 +141,10 @@ const MIGRATIONS = [
    UPDATE mentions SET reply_state='none' WHERE reply_state IN ('ready','waiting')
      AND author_id IN (SELECT x_user_id FROM users JOIN vaults ON users.id=vaults.user_id WHERE policy_generation IS NULL);
   `,
+  `ALTER TABLE x_logins ADD COLUMN wallet TEXT;
+   ALTER TABLE x_logins ADD COLUMN generation INTEGER;
+   ALTER TABLE x_logins ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0;
+   CREATE UNIQUE INDEX one_login_per_wallet ON x_logins(wallet);`,
 ];
 
 export function openDatabase(path: string): DatabaseSync {
