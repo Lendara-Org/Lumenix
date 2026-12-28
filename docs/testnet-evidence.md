@@ -101,3 +101,10 @@ These were refused during simulation, so they have no transaction:
   by envelope hash, event, owner, nonce, generation and amount. The check disables signing and
   submission. It depends on the RPC retaining the transactions and on the current vault state.
 - No new vault, swap, withdrawal, live X interaction or Varial extension signature in this run.
+
+- **Unsigned simulations.** For the account from `7cdf3226` the constructor returned the expected
+  deterministic address. Both documented vaults accepted deposit, policy and revocation simulations.
+- **Local execution.** `pnpm verify:cycle` used public ledger 6480940, the compiled Peep Wasm,
+  the Testnet Aquarius pool Wasm and local simulated authorizations. Of 2 XLM deposited, 1 XLM
+  yielded 359.5306722 AQUA to the owner. Replay and post-revocation execution were refused.
+  The owner withdrew the remaining 1 XLM. No transaction was broadcast by this check.

@@ -16,7 +16,7 @@ the bought tokens go to the owner's wallet. Only the owner can withdraw, change 
   [transactions](docs/testnet-evidence.md) to prove it.
 - **Web app:** a landing page with a practice mode, and a dashboard that connects the Varial wallet
   (called Freighter until October 2026), creates the vault, sets its rules, moves funds, turns the
-  bot off and lists what happened on chain.
+  bot off and combines contract events with the signed-in owner’s order history.
   Everything is in English and Spanish; commands are always in English.
 - **X account link:** the owner signs a message with the wallet and gives permission on X.
 - **X bot:** reads its mentions, runs the commands of linked accounts and replies with the result.
@@ -49,7 +49,9 @@ After a lost response, keep the same browser profile and use **Refresh and check
 Do not clear site storage or repeat the action elsewhere. If RPC history is incomplete, reconcile
 independently from the transaction hash before authorizing further movement.
 
-Run `pnpm verify:testnet` for a read-only check of two vaults and historical swap receipts.
+Run `pnpm verify:testnet` for read-only constructor and owner simulations, two vaults and historical receipts.
+After `pnpm setup:stellar`, `pnpm verify:cycle` runs the compiled Peep and Aquarius contracts locally
+with a public Testnet snapshot and simulated authorizations. It sends no transactions.
 It depends on RPC retention. See the [Testnet results](docs/testnet-evidence.md) for the
 separate, signed trustline test.
 
@@ -58,10 +60,14 @@ separate, signed trustline test.
 Finish the five steps of the dashboard and use **Copy address** under your vault. Then run a
 simulated X post through the real parser, separate `data/demo.db`, worker and contracts.
 A swap here **moves Testnet tokens**. Use only your own authorized test vault and keep the bot off.
-Before retrying a command, check the existing order and hash. Each CLI invocation creates a new post.
+Choose a unique request ID per intended swap. Reuse that ID and the same amount to resume after an
+interruption. Without `--id` the CLI generates and prints a new ID. Check `status` first. It queries the
+receipt without signing or resending. With no ID it selects the last demo order for the vault.
 
 ```bash
-pnpm demo:swap <VAULT_ID> "@Peep_Trade swap 2 XLM to AQUA"
+pnpm demo:swap <VAULT_ID> "@Peep_Trade quote 2 XLM to AQUA"
+pnpm demo:swap <VAULT_ID> "@Peep_Trade swap 2 XLM to AQUA" --id my-test-001
+pnpm demo:swap <VAULT_ID> "@Peep_Trade status" --id my-test-001
 ```
 
 The commands are `swap 2 XLM to AQUA`, `quote 2 XLM to AQUA` and `status`.

@@ -34,7 +34,7 @@ flowchart LR
 
 ## Dashboard
 
-- It talks to Stellar RPC directly. The API only tells it about the bot and the linked X account.
+- It talks to Stellar RPC directly. The API supplies bot configuration, wallet sessions, linked X identity and private order history.
 - Each action is built and simulated in the browser, signed in the wallet and shown as done only when
   the network confirms it. The page never sees a secret key.
 - Peep derives the canonical vault from the wallet. The known Lumenix owner has a historical
@@ -44,7 +44,9 @@ flowchart LR
   This prevents automatic repeats in the same browser profile with Web Locks and local storage.
   Profiles and devices do not share this state.
 - The setup step is worked out from the state on the network, so it can be left and resumed.
-- The activity comes from the contract's events, which the RPC keeps for about seven days.
+- Activity merges contract events (about seven days of RPC history) and the signed-in owner's latest
+  50 X orders for the selected vault. A matching transaction hash is shown once. A visible dashboard
+  refreshes every 20 seconds while idle. Only explicit user actions can request signatures.
 - It says in advance what the vault would answer to a swap, but only the vault decides.
 
 ## Linking an X account
