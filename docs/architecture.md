@@ -1,7 +1,8 @@
 # Architecture
 
-The vault contract, the dashboard and the order worker run on testnet. The X link and the bot are
-built, but were only tested against a simulated X. The bot is off unless `X_BOT_LIVE=true`.
+The vault contract, the dashboard, the order worker, the X link and the bot have run on testnet. The
+[first swap from a real X post](testnet-evidence.md) was on 2026-12-28. The bot is off unless
+`X_BOT_LIVE=true`.
 
 ```mermaid
 flowchart LR

@@ -3,6 +3,29 @@
 Every status below was read from Stellar RPC. Testnet is reset a few times a
 year, so these links will stop working.
 
+## Swap from a real X post, 2026-12-28
+
+The first complete run with the real X and the real Varial extension. The API ran on a team computer
+in the limited mode of `X_TRIAL_UNTIL`, which allows one swap and one reply.
+
+- Owner: `GASTGRVMFUXWUDXSWG6NHCZY4BPT43YAA34RUN2C35ISXM4IV4JSWWVP`
+- Vault: `CD4T6SDKQRGEZOVZ7H5VU5VPLWBMPZAJ437USVMZVHPSIUTJ55DSK7IZ`, with the current Wasm hash
+- Policy: 3 XLM per swap, 10 XLM in total, at least 294 AQUA per XLM,
+  [e2ad5b3d](https://stellar.expert/explorer/testnet/tx/e2ad5b3d77803032c8949a41b5435fb15d260473bb467e9cc8889a11c4c37e16).
+- Deposits: 20 XLM in two transactions,
+  [d3858a65](https://stellar.expert/explorer/testnet/tx/d3858a65322e990a34a546d3e3f1f7e159140bff9e5c025f2ef0a9c1769f1a6c) and
+  [241f11c9](https://stellar.expert/explorer/testnet/tx/241f11c9ed758b9ababb762f034dcc47236cc7c48824754973d0d201cfdcc6fb).
+
+| Time (UTC) | Step                                                      | Evidence                                                                                                                |
+| ---------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 20:04:40   | The linked account posts `@Peep_Trade swap 2 XLM to AQUA` | [Post](https://x.com/Anouk_Rimola/status/2137640897680740428)                                                           |
+| 20:04:56   | 2 XLM swapped for 655.1968226 AQUA, ledger 6492927        | [a39866cc](https://stellar.expert/explorer/testnet/tx/a39866cc8b3d774a9bf625a4a53d5d27525d11c4a43d75ff30d6dc2e4eac8f13) |
+| 20:04:58   | The bot has answered and turned itself off                | [Reply](https://x.com/Peep_Trade/status/2137640972297101633)                                                            |
+
+Afterwards the vault held 18 XLM, the policy had 8 XLM of budget left and the nonce was 1. The run
+read one post and sent one reply. An attempt minutes before stopped before reading X, because the
+bot's saved session was no longer valid; its account had to be authorized again.
+
 ## Rename to Peep, 2026-12-27
 
 The project was called Lumenix until this date. Renaming the contract package changed the Wasm hash,

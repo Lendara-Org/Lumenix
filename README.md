@@ -5,7 +5,7 @@
 
   <h1>Peep · XLM to AQUA</h1>
   <p><strong>Request a swap from X. Let your Stellar vault enforce the rules.</strong><br>
-  <sub>Testnet only · Live wallet dashboard · Simulated X commands</sub></p>
+  <sub>Testnet only · Live wallet dashboard · Real swaps from X posts</sub></p>
   <p>
     <a href="https://peep-rho.vercel.app/"><strong>Try the demo</strong></a> &nbsp;·&nbsp;
     <a href="https://peep-rho.vercel.app/app"><strong>Open the live app</strong></a> &nbsp;·&nbsp;
@@ -38,9 +38,25 @@ and drag the swap size from 2 to 6 XLM. With the limit at 3 XLM, the result chan
   <sub>Recorded on the public site · Sample price in practice mode · No funds move</sub>
 </p>
 
-> **Stellar Testnet only.** The dashboard is live. Public X linking, mention polling and replies
-> are off. The [recorded swaps](#testnet-evidence) settled on Testnet with simulated commands.
-> The contracts have not been independently audited.
+## A real swap from X
+
+On December 28, 2026, a post from a linked account moved real Testnet funds. The swap reached the
+ledger **16 seconds** after the post, and the bot answered in public.
+
+<p align="center">
+  <a href="https://x.com/Anouk_Rimola/status/2137640897680740428">
+    <img src="docs/assets/readme/x-swap.png" width="560" alt="Anouk Rímola posts: @Peep_Trade swap 2 XLM to AQUA. Peep answers: Swapped 2 XLM for 655.1968226 AQUA on Stellar testnet, with the transaction hash.">
+  </a>
+</p>
+
+[The post](https://x.com/Anouk_Rimola/status/2137640897680740428) · [The bot's reply](https://x.com/Peep_Trade/status/2137640972297101633) · [The transaction](https://stellar.expert/explorer/testnet/tx/a39866cc8b3d774a9bf625a4a53d5d27525d11c4a43d75ff30d6dc2e4eac8f13)
+
+The vault paid 2 XLM and the owner's wallet received 655.1968226 AQUA. The owner used the Varial
+extension to create the vault, set the rules, deposit and link the X account.
+
+> **Stellar Testnet only.** The dashboard is public. The bot is not: each X request costs money, so
+> only the team's three X accounts can use it, and it ran on a team computer for this test.
+> X is off on the public site. The contracts have not been independently audited.
 
 ## The problem
 
@@ -56,6 +72,15 @@ expiry. The operator can request one kind of trade, **XLM → AQUA**, through a 
 
 The operator cannot withdraw the deposit, change the rules or choose a recipient. The owner can
 revoke permission and withdraw the remaining balance directly from the vault.
+
+## Who it is for
+
+- **People who already talk about trades on X.** They can act on an idea with one post, without
+  opening the wallet for each swap.
+- **People who want a trading bot but not its usual risk.** The funds stay in a vault that only its
+  owner can withdraw from, and the most the bot can spend is set in advance.
+- **Developers building bots or agents on Stellar.** The [vault](contracts/vault/src/lib.rs) is an
+  open example of a spending limit that the contract enforces, not the backend.
 
 ## How it works
 
@@ -131,7 +156,11 @@ after revocation.
   </a>
 </p>
 
-**Start with the failed transaction.** The vault still had funds and 3 XLM of unused budget.
+**The full path, with a real wallet and a real post.** In the [swap from X](#a-real-swap-from-x),
+the owner had authorized 3 XLM per swap and 10 XLM in total. After [the transaction](https://stellar.expert/explorer/testnet/tx/a39866cc8b3d774a9bf625a4a53d5d27525d11c4a43d75ff30d6dc2e4eac8f13), 8 XLM of
+budget were left.
+
+**Then look at the failed transaction.** In an earlier run, the vault still had funds and 3 XLM of unused budget.
 The owner revoked permission in ledger 6,458,640. One ledger later, the contract refused the
 already signed order with `PolicyDisabled` (9005).
 
@@ -153,7 +182,7 @@ RPC history limits can affect how long these records remain available.
 ## Tech stack
 
 <p align="center">
-  <img src="docs/assets/readme/ecosystem.png" width="900" alt="Stellar for settlement, Soroban for vault rules, Aquarius for liquidity, Varial for signing and X for gated commands.">
+  <img src="docs/assets/readme/ecosystem.png" width="900" alt="Stellar for settlement, Soroban for vault rules, Aquarius for liquidity, Varial for signing and X for commands.">
 </p>
 
 | Layer                                                                 | Implementation                                                          |
@@ -164,7 +193,7 @@ RPC history limits can affect how long these records remain available.
 | [Contract](contracts/vault)                                           | Rust compiled to Wasm for Soroban                                       |
 | [Shared logic](packages/shared) · [Stellar clients](packages/stellar) | Command parsing, integer token amounts, Stellar SDK and Aquarius quotes |
 
-## Getting started
+## How to run
 
 For the public demo, open the [landing page](https://peep-rho.vercel.app/) or the
 [Testnet dashboard](https://peep-rho.vercel.app/app). Wallet actions require
@@ -182,9 +211,30 @@ cp .env.example .env
 pnpm dev
 ```
 
-Open `http://127.0.0.1:5173`. Local development uses SQLite. Practice mode needs no credentials.
+`pnpm dev` starts the web app and the API. Open `http://127.0.0.1:5173`. Local development uses
+SQLite. Practice mode needs no credentials.
 Keep X and the signing worker off. Setting a local policy for the pinned operator requires the
 team's Testnet operator configuration. Never put a user's wallet key in the API.
+
+<details>
+<summary><strong>Environment variables</strong></summary>
+
+The defaults in [.env.example](.env.example) are enough for the site and practice mode. These turn on
+the rest. Never commit their values.
+
+| Variable                                     | What it is for                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------- |
+| `OPERATOR_SECRET_KEY`                        | Testnet key of the bot. It signs swaps and is never a user's key.         |
+| `WORKER_ENABLED`                             | Runs the worker. With X off, it only checks receipts.                     |
+| `X_LINK_ENABLED`                             | Lets a wallet link an X account.                                          |
+| `X_OAUTH_CLIENT_ID`, `X_OAUTH_CLIENT_SECRET` | The X app that identifies users.                                          |
+| `X_ALLOWED_HANDLES`                          | The only X accounts that can link and use the bot.                        |
+| `X_BOT_LIVE`                                 | The bot reads X and answers in public. This spends X credits.             |
+| `X_BOT_ID`, `X_BOT_REFRESH_TOKEN`            | The bot's X account and its session.                                      |
+| `X_DAILY_MENTIONS`                           | Most posts read in 24 hours.                                              |
+| `X_TRIAL_UNTIL`, `X_TRIAL_WALLET`            | Optional. Limit a live run to 10 minutes, one wallet, one swap and reply. |
+
+</details>
 
 <details>
 <summary><strong>Verify the build and replay the checks</strong></summary>
@@ -208,12 +258,16 @@ pnpm verify:cycle
 </details>
 
 <details>
-<summary><strong>Operator notes for an approved X trial</strong></summary>
+<summary><strong>Operator notes for running the bot on X</strong></summary>
 
 Live X access can incur charges. Keep `X_LINK_ENABLED`, `X_BOT_LIVE` and `WORKER_ENABLED` off
-for the public demo. An approved trial requires an allowlist, OAuth credentials, a verified bot ID,
+for the public demo. A live run requires an allowlist, OAuth credentials, a verified bot ID,
 the bot's refresh token, the pinned operator and explicit usage limits. Run only one executor.
 X rotates refresh tokens, so separate instances must never share the same bot session.
+
+For a limited run like the recorded one, set `X_TRIAL_WALLET` to the owner's address and
+`X_TRIAL_UNTIL` to a Unix time at most 10 minutes ahead. It accepts only
+`@Peep_Trade swap 2 XLM to AQUA`, posted after the bot starts, and turns itself off after one reply.
 
 Register the exact callback for the selected environment.
 
@@ -227,16 +281,18 @@ linking again. [Configuration checks](apps/api/src/config.ts) · [Bot implementa
 
 ## Current status
 
-| Available now                 | Scope                                                                                                                                        |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public website                | English and Spanish UI, practice mode with a sample price, Testnet vault dashboard and [API health](https://peep-rho.vercel.app/api/health). |
-| Verified on Testnet           | Deposits, policy changes, Aquarius swaps, revocation, refusal after revocation and withdrawals.                                              |
-| Implemented with gated access | X linking, mention processing and public replies. The public deployment runs in monitor mode. A live X round trip remains unverified.        |
+| Available now                   | Scope                                                                                                                                        |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public website                  | English and Spanish UI, practice mode with a sample price, Testnet vault dashboard and [API health](https://peep-rho.vercel.app/api/health). |
+| Verified on Testnet             | Deposits, policy changes, Aquarius swaps, revocation, refusal after revocation and withdrawals.                                              |
+| Verified with real X and Varial | One complete run: link, post, swap and public reply. The bot is limited to the team's accounts.                                              |
+| Simulated                       | The sample price and commands in practice mode, and the posts in the earlier swaps of the [evidence](docs/testnet-evidence.md).              |
+| Not running yet                 | X on the public site. That deployment only checks receipts.                                                                                  |
 
 ## Roadmap
 
-- Run a capped, opt-in X trial and match the public reply to a verified Testnet receipt.
-- Test recovery across wallet reconnects and worker interruptions during that flow.
+- Test recovery across wallet reconnects and worker interruptions during a live X run.
+- Host the bot, so that it does not depend on a team computer.
 - Arrange an independent contract review before considering real funds.
 
 ## Team
