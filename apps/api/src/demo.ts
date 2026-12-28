@@ -38,10 +38,10 @@ const lock = reserveOperator(resolve(dir, gateway.operator + ".lock"));
 const store = new OrderStore(db, now);
 
 print("DEMO MODE: X event simulated. Swaps are real, on testnet.");
-const { owner } = await gateway.readVault(vault);
+const { owner, generation } = await gateway.readVault(vault);
 // A wallet that already linked its real X account keeps it.
 const authorId = store.xUserOf(owner) ?? `demo:${owner}`;
-if (authorId.startsWith("demo:")) store.linkVault(owner, authorId, vault);
+if (authorId.startsWith("demo:")) store.linkVault(owner, authorId, vault, generation);
 
 const outcome = await handleMention(
   { source: "demo", sourceId: randomUUID(), authorId, text, postedAt: now() },

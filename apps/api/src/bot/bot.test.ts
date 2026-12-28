@@ -51,7 +51,7 @@ function start(dailyMentions = 100) {
 }
 
 beforeEach(() => {
-  now = NOW;
+  now = NOW - 1;
   posts = [];
   sent = [];
   queries = [];
@@ -72,7 +72,7 @@ beforeEach(() => {
   }
   const db = openDatabase(":memory:");
   orders = new OrderStore(db, () => now);
-  orders.linkVault("GOWNER", "7", VAULT, "ana_dev");
+  orders.linkVault("GOWNER", "7", VAULT, 1, "ana_dev");
   mentions = new MentionStore(db, () => now);
   worker = new OrderWorker(orders, network, {
     slippageBps: 100,
@@ -80,6 +80,7 @@ beforeEach(() => {
     now: () => now,
     onError,
   });
+  now = NOW;
   bot = start();
 });
 

@@ -7,7 +7,7 @@ const X_LOGIN_SECONDS = 10 * 60;
 export const SESSION_SECONDS = 7 * 86_400;
 
 const challengeSchema = z.object({ wallet: z.string(), message: z.string() });
-const loginSchema = z.object({ verifier: z.string() });
+const loginSchema = z.object({ verifier: z.string(), vault: z.string() });
 const sessionSchema = z
   .object({ wallet: z.string(), x_handle: z.string().nullable() })
   .transform((row) => ({ wallet: row.wallet, xHandle: row.x_handle }));
@@ -71,36 +71,39 @@ export class AuthStore {
     return token;
   }
 
-  findSession(token: string): Session | undefined {
+  findSession(token: string, fresh = false): Session | undefined {
     const row = this.#db
       .prepare(
         `SELECT sessions.wallet, x_handle FROM sessions
          LEFT JOIN users ON users.wallet = sessions.wallet
          WHERE token_hash = ? AND expires_at > ?`,
       )
-      .get(hash(token), this.#now());
+      .get(hash(token), this.#now() + (fresh ? SESSION_SECONDS - CHALLENGE_SECONDS : 0));
     return row && sessionSchema.parse(row);
   }
 
+  logout(token: string) {
+    this.#db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash(token));
+  }
   /** A new login replaces the one this session left halfway. */
-  startXLogin(token: string, state: string, verifier: string): void {
+  startXLogin(token: string, state: string, verifier: string, vault: string): void {
     this.#db
       .prepare(
-        `INSERT INTO x_logins (session_hash, state_hash, verifier, expires_at) VALUES (?, ?, ?, ?)
+        `INSERT INTO x_logins (session_hash, state_hash, verifier, expires_at,vault) VALUES (?, ?, ?, ?,?)
          ON CONFLICT (session_hash) DO UPDATE SET state_hash = excluded.state_hash,
-           verifier = excluded.verifier, expires_at = excluded.expires_at`,
+           vault=excluded.vault,verifier = excluded.verifier, expires_at = excluded.expires_at`,
       )
-      .run(hash(token), hash(state), verifier, this.#now() + X_LOGIN_SECONDS);
+      .run(hash(token), hash(state), verifier, this.#now() + X_LOGIN_SECONDS, vault);
   }
 
   /** Only the session that started the login can finish it. */
-  takeXLogin(token: string, state: string): string | undefined {
+  takeXLogin(token: string, state: string) {
     const row = this.#db
       .prepare(
         `DELETE FROM x_logins WHERE session_hash = ? AND state_hash = ? AND expires_at > ?
-         RETURNING verifier`,
+         RETURNING verifier,vault`,
       )
       .get(hash(token), hash(state), this.#now());
-    return row && loginSchema.parse(row).verifier;
+    return row && loginSchema.parse(row);
   }
 }

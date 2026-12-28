@@ -11,6 +11,7 @@ const MIN_SECONDS_LEFT = 10;
 const POLL_MS = 2_000;
 
 export interface WorkerOptions {
+  authors?: readonly string[];
   slippageBps: number;
   orderTtlSeconds: number;
   /** Unix seconds. */
@@ -57,8 +58,8 @@ export class OrderWorker {
   async #start(order: Order): Promise<void> {
     try {
       const submission = await this.#prepare(order);
-      if (!this.#store.startSubmission(order.id, submission)) return;
-      await this.#gateway.submit(submission.xdr);
+      const signed = this.#store.startSubmission(order, submission, this.#options.authors);
+      if (signed) await this.#gateway.submit(signed.xdr);
     } catch (error) {
       if (error instanceof OrderRefusal) this.#store.reject(order.id, error.code);
       else if (error instanceof ContractRefusal) {
@@ -73,8 +74,11 @@ export class OrderWorker {
     const deadline = order.postedAt + orderTtlSeconds;
     if (deadline - time < MIN_SECONDS_LEFT) throw new OrderRefusal("EXPIRED");
 
+    if (!order.owner || !this.#store.authorized(order, this.#options.authors))
+      throw new OrderRefusal("NO_PERMISSION");
     const vault = await this.#gateway.readVault(order.vault);
-    const policy = checkVault(vault, order.amountIn, this.#gateway.operator, time);
+    const policy = checkVault(vault, order.amountIn, this.#gateway.operator, time, order.owner);
+    if (vault.generation !== order.generation) throw new OrderRefusal("NO_PERMISSION");
     const [quotedOut, balance] = await Promise.all([
       this.#gateway.quote(order.amountIn),
       this.#gateway.balance(vault.tokenIn, order.vault),
@@ -89,7 +93,7 @@ export class OrderWorker {
       nonce: vault.nextNonce,
       expiresAt: Math.min(time + INCLUSION_SECONDS, deadline),
     };
-    return { ...request, ...(await this.#gateway.prepareSwap(request)), quotedOut };
+    return { ...request, sign: await this.#gateway.prepareSwap(request), quotedOut };
   }
 
   async #settle(order: Order): Promise<void> {
@@ -110,7 +114,8 @@ export class OrderWorker {
         return;
       case "missing":
         if (found.latestTime <= txExpiresAt) {
-          await this.#gateway.submit(txXdr);
+          if (this.#store.authorized(order, this.#options.authors))
+            await this.#gateway.submit(txXdr);
         } else if (found.oldestTime > submittedAt) {
           // The RPC no longer covers that time, so it cannot say what happened.
           this.#store.markUnknown(order.id);

@@ -16,7 +16,15 @@ function newWorker(): OrderWorker {
 
 function addOrder(sourceId = "post-1", amountIn = 100n) {
   const userId = store.findAccount("x-1")?.userId ?? 0;
-  return store.create({ source: "x", sourceId, userId, vault: VAULT, amountIn, postedAt: NOW });
+  return store.create({
+    source: "x",
+    sourceId,
+    authorId: "x-1",
+    userId,
+    vault: VAULT,
+    amountIn,
+    postedAt: NOW,
+  });
 }
 
 async function tick(times: number): Promise<void> {
@@ -27,7 +35,7 @@ beforeEach(() => {
   onError.mockClear();
   network = new FakeNetwork();
   store = new OrderStore(openDatabase(":memory:"), () => network.time);
-  store.linkVault("GOWNER", "x-1", VAULT);
+  store.linkVault("GOWNER", "x-1", VAULT, 1);
   worker = newWorker();
 });
 
@@ -200,4 +208,51 @@ it("stops when asked", async () => {
   const running = worker.run(stop.signal);
   stop.abort();
   await expect(running).resolves.toBeUndefined();
+});
+
+it.each(["unlink", "relink", "generation", "owner"])(
+  "blocks a pending order after %s",
+  async (change) => {
+    const { id } = addOrder();
+    if (change === "generation") network.vault.generation++;
+    else if (change === "owner") network.vault.owner = "GOTHER";
+    else {
+      store.unlinkX("GOWNER");
+      if (change === "relink") store.linkVault("GOWNER", "x-1", VAULT, 1);
+    }
+    await tick(2);
+    expect(network.received).toEqual([]);
+    expect(store.get(id)?.status).toBe("rejected");
+  },
+);
+
+it("signs once across competing workers and never resends after unlink", async () => {
+  network.mode = "lose";
+  const { id } = addOrder();
+  const prepare = network.prepareSwap.bind(network);
+  const signed = vi.fn();
+  vi.spyOn(network, "prepareSwap").mockImplementation(async (request) => {
+    const sign = await prepare(request);
+    return () => {
+      signed();
+      return sign();
+    };
+  });
+  await Promise.all([worker.tick(), newWorker().tick()]);
+  expect(signed).toHaveBeenCalledOnce();
+  store.unlinkX("GOWNER");
+  await worker.tick();
+  expect(network.received).toHaveLength(1);
+  expect(store.get(id)?.status).toBe("submitting");
+});
+it("does not sign if the account changes during simulation", async () => {
+  const { id } = addOrder();
+  const sign = vi.fn();
+  vi.spyOn(network, "prepareSwap").mockImplementation(() => {
+    store.unlinkX("GOWNER");
+    return Promise.resolve(sign);
+  });
+  await worker.tick();
+  expect(sign).not.toHaveBeenCalled();
+  expect(store.get(id)?.status).toBe("rejected");
 });

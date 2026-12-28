@@ -49,6 +49,7 @@ if (config.WORKER_ENABLED && config.OPERATOR_SECRET_KEY) {
   lock = reserveOperator(join(import.meta.dirname, "../../../data", gateway.operator + ".lock"));
   const orders = new OrderStore(db, now);
   const worker = new OrderWorker(orders, gateway, {
+    authors: config.X_ALLOWED_HANDLES,
     slippageBps: config.MAX_SLIPPAGE_BPS,
     orderTtlSeconds: config.ORDER_TTL_SECONDS,
     now,

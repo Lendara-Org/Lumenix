@@ -105,6 +105,20 @@ const MIGRATIONS = [
   CREATE INDEX mentions_by_state ON mentions (reply_state, created_at);
   CREATE INDEX mentions_by_author ON mentions (author_id);
   `,
+  `
+ ALTER TABLE x_logins ADD COLUMN vault TEXT;
+ ALTER TABLE vaults ADD COLUMN link_version INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE vaults ADD COLUMN policy_generation INTEGER;
+ ALTER TABLE orders ADD COLUMN link_version INTEGER;
+ ALTER TABLE orders ADD COLUMN author_id TEXT;
+ ALTER TABLE orders ADD COLUMN owner TEXT;
+ UPDATE orders SET status='rejected', error='NO_PERMISSION' WHERE status='pending';
+ CREATE TRIGGER cancel_pending AFTER UPDATE OF link_version ON vaults
+ BEGIN
+   UPDATE orders SET status='rejected', error='NO_PERMISSION', updated_at=NEW.linked_at
+   WHERE user_id=NEW.user_id AND status='pending';
+ END;
+ `,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

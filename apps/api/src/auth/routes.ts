@@ -19,6 +19,7 @@ const callbackQuery = z.object({
 });
 
 export interface AuthDeps {
+  generation: (wallet: string, vault: string) => Promise<number>;
   auth: AuthStore;
   accounts: Pick<OrderStore, "linkVault" | "unlinkX">;
   /** Null when the server has no X app. */
@@ -32,7 +33,7 @@ export interface AuthDeps {
 /** Links a wallet, proven with a signature, to an X account, proven by X. */
 export function registerAuth(
   app: FastifyInstance,
-  { auth, accounts, x, appUrl, allowedHandles }: AuthDeps,
+  { auth, accounts, x, appUrl, allowedHandles, generation }: AuthDeps,
 ): void {
   const allowed = new Set(allowedHandles.map((handle) => handle.toLowerCase()));
   // Another site cannot act with the visitor's cookie.
@@ -43,6 +44,21 @@ export function registerAuth(
   const fail = (reply: FastifyReply, status: number, error: string) =>
     reply.code(status).send({ error });
 
+  let reset = Date.now() + 60_000,
+    requests = 0;
+  app.addHook("onRequest", async (request, reply) => {
+    if (!request.url.startsWith("/auth/")) return;
+    if (Date.now() >= reset) {
+      requests = 0;
+      reset = Date.now() + 60_000;
+    }
+    if (++requests > 60) return fail(reply, 429, "SLOW_DOWN");
+  });
+  app.post("/auth/logout", { preHandler: sameSite }, (request, reply) => {
+    auth.logout(sessionToken(request));
+    void reply.header("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+    return { ok: true };
+  });
   app.post("/auth/challenge", { preHandler: sameSite }, (request, reply) => {
     const body = challengeBody.safeParse(request.body);
     if (!body.success) return fail(reply, 400, "BAD_REQUEST");
@@ -67,17 +83,27 @@ export function registerAuth(
   });
 
   app.get("/me", (request) => {
-    const session = auth.findSession(sessionToken(request));
+    const session = auth.findSession(sessionToken(request), true);
     return { session: session ?? null };
   });
 
   app.post("/auth/x/start", { preHandler: sameSite }, (request, reply) => {
     const token = sessionToken(request);
-    if (!auth.findSession(token)) return fail(reply, 401, "NO_SESSION");
+    const session = auth.findSession(token, true);
+    if (!session) return fail(reply, 401, "NO_SESSION");
     if (!x) return fail(reply, 503, "X_NOT_CONFIGURED");
     const state = newSecret();
     const verifier = newSecret();
-    auth.startXLogin(token, state, verifier);
+    const input = z
+      .object({
+        vault: z
+          .string()
+          .refine((v) => StrKey.isValidContract(v))
+          .optional(),
+      })
+      .safeParse(request.body);
+    if (!input.success) return fail(reply, 400, "BAD_REQUEST");
+    auth.startXLogin(token, state, verifier, input.data.vault ?? vaultAddress(session.wallet));
     return { url: x.authorizeUrl(state, verifier) };
   });
 
@@ -88,24 +114,32 @@ export function registerAuth(
     const query = callbackQuery.safeParse(request.query);
     if (!x || !session || !query.success) return back("failed");
     const { state, code, error } = query.data;
-    const verifier = auth.takeXLogin(token, state);
-    if (!verifier) return back("failed");
+    const login = auth.takeXLogin(token, state);
+    if (!login) return back("failed");
     if (!code) return back(error === "access_denied" ? "declined" : "failed");
     try {
-      const user = await x.identify(code, verifier);
+      const user = await x.identify(code, login.verifier);
       if (!allowed.has(user.handle.toLowerCase())) return await back("not_allowed");
       const { wallet } = session;
-      accounts.linkVault(wallet, user.id, vaultAddress(wallet), user.handle);
+      const gen = await generation(wallet, login.vault);
+      accounts.linkVault(
+        wallet,
+        user.id,
+        login.vault,
+        gen,
+        user.handle,
+        () => auth.findSession(token, true)?.wallet === wallet,
+      );
       return await back("linked");
     } catch (error) {
       if (error instanceof XAccountTaken) return back("taken");
-      request.log.error({ err: error }, "Could not link the X account");
+      request.log.error("Could not link the X account");
       return back("failed");
     }
   });
 
   app.post("/auth/x/unlink", { preHandler: sameSite }, (request, reply) => {
-    const session = auth.findSession(sessionToken(request));
+    const session = auth.findSession(sessionToken(request), true);
     if (!session) return fail(reply, 401, "NO_SESSION");
     accounts.unlinkX(session.wallet);
     return { ok: true };

@@ -41,7 +41,7 @@ export interface SwapGateway {
   readVault(vault: string): Promise<Vault>;
   balance(token: string, holder: string): Promise<bigint>;
   quote(amountIn: bigint): Promise<bigint>;
-  prepareSwap(request: SwapRequest): Promise<SignedTransaction>;
+  prepareSwap(request: SwapRequest): Promise<() => SignedTransaction>;
   submit(signedXdr: string): Promise<string>;
   findTransaction(hash: string): Promise<TransactionLookup>;
 }
@@ -61,8 +61,8 @@ export class StellarGateway extends StellarReader<Rpc> implements SwapGateway {
     this.operator = this.#keypair.publicKey();
   }
 
-  /** Builds, simulates and signs a swap. Nothing is sent. */
-  async prepareSwap(request: SwapRequest): Promise<SignedTransaction> {
+  /** Defers signing until the worker holds the database reservation. */
+  async prepareSwap(request: SwapRequest): Promise<() => SignedTransaction> {
     const operation = new Contract(request.vault).call(
       "swap",
       nativeToScVal(request.amountIn, { type: "i128" }),
@@ -74,8 +74,11 @@ export class StellarGateway extends StellarReader<Rpc> implements SwapGateway {
     const draft = build(await this.rpc.getAccount(this.operator), operation, request.expiresAt);
     const simulation = await this.simulate(draft);
     const transaction = rpc.assembleTransaction(draft, simulation).build();
-    transaction.sign(this.#keypair);
-    return { hash: Buffer.from(transaction.hash()).toString("hex"), xdr: transaction.toXdr() };
+    if (BigInt(transaction.fee) > 1_000_000n) throw new Error("Fee exceeds safety limit");
+    return () => {
+      transaction.sign(this.#keypair);
+      return { hash: Buffer.from(transaction.hash()).toString("hex"), xdr: transaction.toXdr() };
+    };
   }
 
   /**

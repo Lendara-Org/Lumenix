@@ -31,7 +31,12 @@ beforeEach(() => {
   xUser = { id: "42", username: "ana_dev" };
   xApi.mockClear();
   db = openDatabase(":memory:");
-  app = buildServer(loadConfig(X_APP), { db, now: () => now, fetch: xApi });
+  app = buildServer(loadConfig(X_APP), {
+    db,
+    now: () => now,
+    generation: () => Promise.resolve(1),
+    fetch: xApi,
+  });
 });
 
 function post(url: string, payload: object = {}, cookie = "", origin = ORIGIN) {
@@ -85,7 +90,7 @@ it("links a proven wallet to a proven X account, and unlinks it", async () => {
   });
 
   expect((await post("/auth/x/unlink", {}, cookie)).statusCode).toBe(200);
-  expect(await me(cookie)).toMatchObject({ xHandle: null });
+  expect(await me(cookie)).toBeNull();
   expect(store.findAccount("42")).toBeUndefined();
 });
 
@@ -183,6 +188,7 @@ it("links only the accounts on the list", async () => {
     {
       db,
       now: () => now,
+      generation: () => Promise.resolve(1),
       fetch: xApi,
     },
   );
@@ -201,4 +207,31 @@ it("says when the server has no X app", async () => {
   const cookie = await signIn(Keypair.random());
   expect((await post("/auth/x/start", {}, cookie)).statusCode).toBe(503);
   expect(() => loadConfig({ X_OAUTH_CLIENT_ID: "client" })).toThrow("Set both or neither");
+});
+
+it("invalidates every outstanding login on unlink, including during callback", async () => {
+  const owner = Keypair.random();
+  const { cookie } = await link(owner);
+  const second = await signIn(owner);
+  const state = (await startX(second)).searchParams.get("state") ?? "";
+  await post("/auth/x/unlink", {}, cookie);
+  expect(await comeBack(second, { state, code: "one" })).toBe(ORIGIN + "/app?x=failed");
+  app = buildServer(loadConfig(X_APP), {
+    db,
+    now: () => now,
+    fetch: xApi,
+    generation: (wallet) => {
+      new OrderStore(db, () => now).unlinkX(wallet);
+      return Promise.resolve(1);
+    },
+  });
+  expect((await link(owner)).location).toBe(ORIGIN + "/app?x=failed");
+  expect(new OrderStore(db, () => now).findAccount("42")).toBeUndefined();
+});
+it("requires recent proof and supports logout", async () => {
+  const cookie = await signIn(Keypair.random());
+  now += 301;
+  expect((await post("/auth/x/start", {}, cookie)).statusCode).toBe(401);
+  await post("/auth/logout", {}, cookie);
+  expect(await me(cookie)).toBeNull();
 });

@@ -86,7 +86,7 @@ describe("StellarGateway", () => {
       getAccount: () => Promise.resolve(new Account(keypair.publicKey(), "7")),
       simulateTransaction: () => Promise.resolve(simulated(xdr.ScVal.scvVoid())),
     });
-    const signed = await gateway.prepareSwap({
+    const sign = await gateway.prepareSwap({
       vault: VAULT,
       amountIn: 20_000_000n,
       minOut: 8_800_000_000n,
@@ -95,6 +95,7 @@ describe("StellarGateway", () => {
       expiresAt: 1_800_000_000,
     });
 
+    const signed = sign();
     const transaction = TransactionBuilder.fromXdr(signed.xdr, TESTNET.passphrase);
     expect(Buffer.from(transaction.hash()).toString("hex")).toBe(signed.hash);
     expect(transaction.signatures).toHaveLength(1);

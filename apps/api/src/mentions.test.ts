@@ -12,14 +12,14 @@ let store: OrderStore;
 
 function mention(text: string, change: Partial<Mention> = {}) {
   return handleMention(
-    { source: "x", sourceId: "post-1", authorId: "x-1", text, postedAt: NOW, ...change },
+    { source: "x", sourceId: "post-1", authorId: "x-1", text, postedAt: NOW + 1, ...change },
     { store, quote: (amountIn) => network.quote(amountIn), handle: "peep" },
   );
 }
 
 beforeEach(() => {
   store = new OrderStore(openDatabase(":memory:"), () => NOW);
-  store.linkVault("GOWNER", "x-1", VAULT);
+  store.linkVault("GOWNER", "x-1", VAULT, 1);
 });
 
 describe("handleMention", () => {
@@ -71,13 +71,13 @@ describe("handleMention", () => {
 describe("linkVault", () => {
   it("refuses an X account that belongs to another wallet", () => {
     expect(() => {
-      store.linkVault("GOTHER", "x-1", "COTHER");
+      store.linkVault("GOTHER", "x-1", "COTHER", 1);
     }).toThrow(XAccountTaken);
     expect(store.findAccount("x-1")?.vault).toBe(VAULT);
   });
 
   it("moves to a new vault", () => {
-    store.linkVault("GOWNER", "x-1", "CNEW");
+    store.linkVault("GOWNER", "x-1", "CNEW", 1);
     expect(store.findAccount("x-1")?.vault).toBe("CNEW");
   });
 });
@@ -85,12 +85,12 @@ describe("linkVault", () => {
 it("ignores posts made before the X account was linked", async () => {
   let now = NOW;
   store = new OrderStore(openDatabase(":memory:"), () => now);
-  store.linkVault("GOWNER", "x-1", VAULT);
+  store.linkVault("GOWNER", "x-1", VAULT, 1);
   now = NOW + 100;
-  store.linkVault("GOWNER", "x-1", VAULT);
+  store.linkVault("GOWNER", "x-1", VAULT, 1);
   expect(store.findAccount("x-1")?.linkedAt).toBe(NOW);
 
-  store.linkVault("GOWNER", "x-2", VAULT);
+  store.linkVault("GOWNER", "x-2", VAULT, 1);
   expect(store.findAccount("x-1")).toBeUndefined();
   await expect(
     mention("@peep swap 2 XLM to AQUA", { authorId: "x-2", postedAt: NOW + 50 }),
@@ -110,7 +110,7 @@ it("keeps orders after a restart", async () => {
     const db = openDatabase(path);
     for (const file of [path, `${path}-wal`]) expect(statSync(file).mode & 0o777).toBe(0o600);
     store = new OrderStore(db, () => NOW);
-    store.linkVault("GOWNER", "x-1", VAULT);
+    store.linkVault("GOWNER", "x-1", VAULT, 1);
     await mention("@peep swap 2 XLM to AQUA");
     db.close();
 

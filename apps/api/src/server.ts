@@ -1,6 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
-import { Keypair } from "@stellar/stellar-sdk";
+import { OwnerClient, trustedVault } from "@peep/stellar";
+import { requireTestnet } from "./runtime.ts";
+import { Keypair, rpc } from "@stellar/stellar-sdk";
 import { registerAuth } from "./auth/routes.ts";
 import { AuthStore } from "./auth/store.ts";
 import { XIdentity } from "./auth/x.ts";
@@ -13,6 +15,7 @@ export interface ServerDeps {
   now: () => number;
   /** Reaches X. Tests replace it. */
   fetch?: typeof fetch;
+  generation?: (wallet: string, vault: string) => Promise<number>;
 }
 
 export function buildServer(
@@ -46,6 +49,25 @@ export function buildServer(
   }));
 
   registerAuth(app, {
+    generation:
+      deps.generation ??
+      (async (owner, id) => {
+        const server = new rpc.Server(config.STELLAR_RPC_URL);
+        await requireTestnet(server);
+        const [vault, account] = await Promise.all([
+          new OwnerClient(server).readVault(id),
+          server.getAccountEntry(owner),
+        ]);
+        const [master = 0, ...thresholds] = account.thresholds.value;
+        if (
+          master < Math.max(1, ...thresholds) ||
+          !trustedVault(vault, owner) ||
+          !vault.policy?.enabled ||
+          vault.policy.operator !== operator
+        )
+          throw new Error("Cannot authorize wallet");
+        return vault.generation;
+      }),
     auth: new AuthStore(deps.db, deps.now),
     accounts: new OrderStore(deps.db, deps.now),
     x,
