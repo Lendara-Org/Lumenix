@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="558" viewBox="0 0 1080 558" role="img" aria-labelledby="title desc">
+<title id="title">Peep on Vercel and Stellar Testnet</title>
+<desc id="desc">The browser signs through Varial and calls Stellar directly. The API stores sessions and orders in Supabase. The monitor reads receipts. Live X and operator execution are disabled. The vault swaps through Aquarius.</desc>
+<defs><marker id="tip" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="12" refX="10" refY="6" orient="auto-start-reverse"><path d="M1 1L10 6L1 11" fill="none" stroke="#080706" stroke-width="2.6" stroke-linejoin="round"/></marker></defs>
+<rect x="0" y="0" width="1080" height="558" rx="34" fill="#fbefe2"/>
+<rect x="0" y="350" width="1080" height="208" rx="34" fill="#87cedc"/>
+<text x="36" y="45" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="17" font-weight="700" text-anchor="start" fill="#080706" letter-spacing="1.8">WEB  /  OFF-CHAIN</text>
+<text x="764" y="393" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="17" font-weight="700" text-anchor="start" fill="#080706" letter-spacing="1.8">STELLAR TESTNET</text>
+<rect x="36" y="70" width="280" height="121" rx="22" fill="#fff"/>
+<text x="176.0" y="109" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="26" font-weight="800" text-anchor="middle" fill="#080706" letter-spacing="-0.6">React + Varial</text>
+<text x="176.0" y="140" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">Browser dashboard</text>
+<text x="176.0" y="165" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">Wallet signatures</text>
+<rect x="393" y="70" width="294" height="121" rx="22" fill="#e49be0"/>
+<text x="540.0" y="109" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="26" font-weight="800" text-anchor="middle" fill="#080706" letter-spacing="-0.6">Vercel</text>
+<text x="540.0" y="140" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">Fastify API</text>
+<text x="540.0" y="165" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">Worker in monitor mode</text>
+<rect x="764" y="70" width="280" height="121" rx="22" fill="#fff"/>
+<text x="904.0" y="109" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="26" font-weight="800" text-anchor="middle" fill="#080706" letter-spacing="-0.6">Supabase</text>
+<text x="904.0" y="140" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">Private PostgreSQL</text>
+<text x="904.0" y="165" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">Sessions and orders</text>
+<path d="M320 130H389" stroke="#080706" stroke-width="2.8" fill="none" marker-end="url(#tip)" marker-start="url(#tip)"/>
+<path d="M691 130H760" stroke="#080706" stroke-width="2.8" fill="none" marker-end="url(#tip)" marker-start="url(#tip)"/>
+<path d="M176 196V411" stroke="#080706" stroke-width="2.8" fill="none" marker-end="url(#tip)"/>
+<rect x="59" y="241" width="234" height="64" rx="22" fill="#fbefe2"/>
+<text x="176" y="263" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#080706" letter-spacing="0">Owner actions</text>
+<text x="176" y="290" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">via Stellar RPC</text>
+<path d="M540 411V196" stroke="#080706" stroke-width="2.8" fill="none" marker-end="url(#tip)"/>
+<rect x="436" y="241" width="208" height="64" rx="22" fill="#fbefe2"/>
+<text x="540" y="263" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#080706" letter-spacing="0">RPC receipts</text>
+<text x="540" y="290" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">by transaction hash</text>
+<rect x="764" y="225" width="280" height="86" rx="22" fill="#080706"/>
+<text x="904" y="260" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="23" font-weight="700" text-anchor="middle" fill="#fff" letter-spacing="0">X integration</text>
+<text x="904" y="288" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="600" text-anchor="middle" fill="#f3f475" letter-spacing="0">Live access off</text>
+<path d="M758 268H713Q697 268 697 252V220Q697 209 682 209H645V195" stroke="#080706" stroke-width="2.8" fill="none" marker-end="url(#tip)" stroke-dasharray="8 7"/>
+<rect x="36" y="416" width="651" height="107" rx="22" fill="#f3f475"/>
+<text x="361.5" y="455" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="26" font-weight="800" text-anchor="middle" fill="#080706" letter-spacing="-0.6">Personal Soroban vault</text>
+<text x="361.5" y="486" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">Enforces the policy and sends AQUA to the owner</text>
+<rect x="764" y="416" width="280" height="107" rx="22" fill="#fff"/>
+<text x="904.0" y="455" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="26" font-weight="800" text-anchor="middle" fill="#080706" letter-spacing="-0.6">Aquarius</text>
+<text x="904.0" y="486" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">XLM / AQUA pool</text>
+<path d="M691 470H760" stroke="#080706" stroke-width="2.8" fill="none" marker-end="url(#tip)" marker-start="url(#tip)"/>
+</svg>
