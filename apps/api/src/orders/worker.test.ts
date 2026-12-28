@@ -256,3 +256,19 @@ it("does not sign if the account changes during simulation", async () => {
   expect(sign).not.toHaveBeenCalled();
   expect(store.get(id)?.status).toBe("rejected");
 });
+
+it("recovers an unverified receipt later without signing or sending again", async () => {
+  const { id } = addOrder();
+  await tick(1);
+  vi.spyOn(network, "findTransaction").mockResolvedValueOnce({
+    status: "confirmed",
+    ledger: 9,
+    fee: 5n,
+    amountOut: null,
+  });
+  await tick(1);
+  expect(store.get(id)?.status).toBe("unknown");
+  await tick(1);
+  expect(store.get(id)).toMatchObject({ status: "confirmed", error: null });
+  expect(network.received).toHaveLength(1);
+});

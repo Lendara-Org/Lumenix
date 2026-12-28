@@ -224,6 +224,14 @@ export class OrderStore {
     return this.#one("status = 'submitting'");
   }
 
+  unknown(): Order | undefined {
+    const row = this.#one("status='unknown' ORDER BY updated_at,id");
+    if (row)
+      this.#db
+        .prepare("UPDATE orders SET updated_at=? WHERE id=? AND status='unknown'")
+        .run(this.#now(), row.id);
+    return row;
+  }
   nextPending(): Order | undefined {
     return this.#one("status = 'pending' ORDER BY id");
   }
@@ -304,7 +312,7 @@ export class OrderStore {
     this.#db
       .prepare(
         `UPDATE orders SET status = 'confirmed', amount_out = ?, fee = ?, ledger = ?,
-           updated_at = ? WHERE id = ? AND status = 'submitting'`,
+           error=NULL,updated_at = ? WHERE id = ? AND status IN ('submitting','unknown')`,
       )
       .run(result.amountOut.toString(), result.fee.toString(), result.ledger, this.#now(), id);
   }
@@ -314,7 +322,11 @@ export class OrderStore {
   }
 
   fail(id: number, error: OrderError): void {
-    this.#close(id, "submitting", "failed", error);
+    this.#db
+      .prepare(
+        "UPDATE orders SET status='failed',error=?,updated_at=? WHERE id=? AND status IN ('submitting','unknown')",
+      )
+      .run(error, this.#now(), id);
   }
 
   markUnknown(id: number): void {

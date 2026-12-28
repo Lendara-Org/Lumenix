@@ -3,6 +3,12 @@
  * docs/integration.md.
  */
 export const TESTNET = {
+  // Public identities verified against the historical Testnet transactions.
+  operator: "GAQE5GR43AK5FYJFCEPBZRTWDFHAYYJDMVW62F4OK5ACSNJJPTIYRFQA",
+  legacy: {
+    owner: "GACW2RDYWIRVCQE5EOXR7FEZANCYXGJR4PFQBKQOR7DWPQRRLQKPVSZD",
+    vault: "CB56FQCU33VMPVA63XPLHBIRNASLP236NTYT4ZEOO4IPBYG6BVJ5TH74",
+  },
   passphrase: "Test SDF Network ; September 2015",
   rpcUrl: "https://soroban-testnet.stellar.org",
   aquarius: {

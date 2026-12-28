@@ -13,9 +13,9 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { z } from "zod";
-import { build, StellarReader } from "./reader.ts";
+import { transactionId, matchesReceipt, build, StellarReader } from "./reader.ts";
 import { TESTNET } from "./testnet.ts";
-import type { Vault } from "./vault.ts";
+import { trustedVault, type Vault } from "./vault.ts";
 
 const AQUA = new Asset("AQUA", TESTNET.assets.AQUA.issuer);
 
@@ -99,6 +99,7 @@ export class UnconfirmedTransaction extends Error {
 
 type Rpc = Pick<
   rpc.Server,
+  | "getTransaction"
   | "getAccount"
   | "getContractData"
   | "getEvents"
@@ -130,7 +131,15 @@ export class OwnerClient extends StellarReader<Rpc> {
     for (const { val } of entries) {
       if (val.type === "account") {
         state.exists = true;
-        const reserve = BASE_RESERVE * BigInt(2 + val.account.numSubEntries) + FEE_RESERVE;
+        const v1 = val.account.ext.type === "v1" ? val.account.ext.v1 : null;
+        const v2 = v1?.ext.type === "v2" ? v1.ext.v2 : null;
+        const reserve =
+          BASE_RESERVE *
+            BigInt(
+              2 + val.account.numSubEntries + (v2?.numSponsoring ?? 0) - (v2?.numSponsored ?? 0),
+            ) +
+          FEE_RESERVE +
+          (v1?.liabilities.selling ?? 0n);
         const spendable = val.account.balance - reserve;
         state.spendable = spendable > 0n ? spendable : 0n;
       } else if (val.type === "trustline") {
@@ -141,42 +150,74 @@ export class OwnerClient extends StellarReader<Rpc> {
   }
 
   /** The owner's vault, or null before it is created. */
-  async findVault(owner: string): Promise<Vault | null> {
-    const contract = new Contract(vaultAddress(owner));
+  async findVault(owner: string, id = vaultAddress(owner)): Promise<Vault | null> {
+    const contract = new Contract(id);
     const { entries } = await this.rpc.getLedgerEntries(contract.getFootprint());
     const entry = entries[0];
-    if (!entry) return null;
-    return this.readVault(contract.contractId());
+    if (!entry) {
+      if (id !== canonicalVaultAddress(owner)) throw new Error("Selected vault unavailable");
+      return null;
+    }
+    const vault = await this.readVault(contract.contractId());
+    if (!trustedVault(vault, owner)) throw new Error("Untrusted vault");
+    return vault;
   }
 
   /** Builds and simulates an action. The result still needs the owner's signature. */
   async prepare(owner: string, action: OwnerAction): Promise<string> {
+    if ("vault" in action) {
+      const vault = await this.readVault(action.vault);
+      if (!trustedVault(vault, owner)) throw new Error("Untrusted vault");
+      if (
+        action.kind === "setRules" &&
+        (action.rules.operator !== TESTNET.operator ||
+          action.rules.maxPerTrade * action.rules.minRate >= 1n << 127n)
+      )
+        throw new Error("Unsafe policy");
+    }
     const source = await this.rpc.getAccount(owner);
     const draft = build(source, operationFor(owner, action), this.#now() + SIGNING_SECONDS);
     // Only contract calls are simulated.
     if (action.kind === "allowAqua") return draft.toXdr();
-    return rpc
+    const unsigned = rpc
       .assembleTransaction(draft, await this.simulate(draft))
       .build()
       .toXdr();
+    transactionId(unsigned);
+    return unsigned;
   }
 
   /** Sends a signed transaction and returns its hash once the network confirms it. */
   async submit(signedXdr: string): Promise<string> {
     const transaction = TransactionBuilder.fromXdr(signedXdr, TESTNET.passphrase);
-    const sent = await this.rpc.sendTransaction(transaction);
-    if (sent.status === "ERROR") throw new SubmissionProblem("rejected");
-    if (sent.status === "TRY_AGAIN_LATER") throw new SubmissionProblem("busy");
-
-    const result = await this.rpc.pollTransaction(sent.hash, { attempts: 30 });
-    switch (result.status) {
-      case rpc.Api.GetTransactionStatus.SUCCESS:
-        return sent.hash;
-      case rpc.Api.GetTransactionStatus.FAILED:
-        throw new SubmissionProblem("failed");
-      case rpc.Api.GetTransactionStatus.NOT_FOUND:
-        throw new UnconfirmedTransaction(sent.hash);
+    const hash = transactionId(signedXdr);
+    try {
+      const sent = await this.rpc.sendTransaction(transaction);
+      if (sent.hash !== hash) throw new UnconfirmedTransaction(hash);
+      if (sent.status === "ERROR") throw new SubmissionProblem("rejected");
+      if (sent.status === "TRY_AGAIN_LATER") throw new SubmissionProblem("busy");
+      return this.#resolve(hash, await this.rpc.pollTransaction(hash, { attempts: 30 }));
+    } catch (error) {
+      if (error instanceof SubmissionProblem) throw error;
+      throw new UnconfirmedTransaction(hash);
     }
+  }
+  async reconcile(hash: string, from: number, expires: number) {
+    const result = await this.rpc.getTransaction(hash);
+    if (
+      result.status === rpc.Api.GetTransactionStatus.NOT_FOUND &&
+      z.coerce.number().int().positive().parse(result.latestLedgerCloseTime) > expires &&
+      z.coerce.number().int().positive().parse(result.oldestLedgerCloseTime) <= from
+    )
+      throw new SubmissionProblem("rejected");
+    return this.#resolve(hash, result);
+  }
+  #resolve(hash: string, result: rpc.Api.GetTransactionResponse) {
+    if (result.status === rpc.Api.GetTransactionStatus.NOT_FOUND || !matchesReceipt(hash, result))
+      throw new UnconfirmedTransaction(hash);
+    if (result.status === rpc.Api.GetTransactionStatus.FAILED)
+      throw new SubmissionProblem("failed");
+    return hash;
   }
 
   /** What happened in a vault, newest first. The RPC keeps about seven days. */
@@ -189,17 +230,32 @@ export class OwnerClient extends StellarReader<Rpc> {
       if (start <= oldestLedger + 20) break;
     }
     const pages = await Promise.all(
-      windows.map((startLedger, index) =>
-        this.rpc.getEvents({
+      windows.map(async (startLedger, index) => {
+        const endLedger = windows[index - 1] ?? latestLedger + 1;
+        const filters: rpc.Api.EventFilter[] = [{ type: "contract", contractIds: [vault] }];
+        const result: rpc.Api.EventResponse[] = [];
+        let page = await this.rpc.getEvents({
           startLedger,
-          // Its end is exclusive, so windows never repeat an event.
-          ...(index > 0 && { endLedger: windows[index - 1] }),
-          filters: [{ type: "contract", contractIds: [vault] }],
+          ...(index > 0 && { endLedger }),
+          filters,
           limit: 100,
-        }),
-      ),
+        });
+        const seen = new Set<string>();
+        for (;;) {
+          const slice = page.events.filter((event) => event.ledger < endLedger);
+          result.push(...slice);
+          if (slice.length < 100) break;
+          if (!page.cursor || seen.has(page.cursor)) throw new Error("Invalid event cursor");
+          seen.add(page.cursor);
+          page = await this.rpc.getEvents({ cursor: page.cursor, filters, limit: 100 });
+        }
+        return result.reverse();
+      }),
     );
-    return pages.flatMap(({ events }) => events.map(decodeEvent).reverse()).filter((e) => !!e);
+    return pages
+      .flat()
+      .map(decodeEvent)
+      .filter((e) => !!e);
   }
 }
 
@@ -208,6 +264,9 @@ export class OwnerClient extends StellarReader<Rpc> {
  * owner finds it again from any device and nobody has to store it.
  */
 export function vaultAddress(owner: string): string {
+  return owner === TESTNET.legacy.owner ? TESTNET.legacy.vault : canonicalVaultAddress(owner);
+}
+export function canonicalVaultAddress(owner: string): string {
   const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
     new xdr.HashIdPreimageContractId({
       networkId: hash(utf8(TESTNET.passphrase)),

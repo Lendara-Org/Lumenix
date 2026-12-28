@@ -9,7 +9,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { TESTNET } from "./testnet.ts";
-import { decodeVault, type Vault } from "./vault.ts";
+import { toHex, decodeVault, type Vault } from "./vault.ts";
 
 /** Paid on top of the resource fee, in stroops, to be included under load. */
 const INCLUSION_FEE = "10000";
@@ -37,7 +37,13 @@ export class StellarReader<Rpc extends ReaderRpc = ReaderRpc> {
 
   async readVault(vault: string): Promise<Vault> {
     const key = xdr.ScVal.scvLedgerKeyContractInstance();
-    return decodeVault((await this.rpc.getContractData(vault, key)).val);
+    const { val } = await this.rpc.getContractData(vault, key);
+    if (
+      val.type !== "contractData" ||
+      scValToNative(xdr.ScVal.scvAddress(val.contractData.contract)) !== vault
+    )
+      throw new Error("Wrong contract instance");
+    return decodeVault(val);
   }
 
   async balance(token: string, holder: string): Promise<bigint> {
@@ -87,4 +93,16 @@ export function build(source: Account, operation: xdr.Operation, expiresAt: numb
   })
     .addOperation(operation)
     .build();
+}
+
+export function transactionId(text: string) {
+  const tx = TransactionBuilder.fromXdr(text, TESTNET.passphrase);
+  if (BigInt(tx.fee) > 1_000_000n) throw new Error("Fee exceeds safety limit");
+  return toHex(tx.hash());
+}
+export function matchesReceipt(
+  hash: string,
+  r: rpc.Api.GetSuccessfulTransactionResponse | rpc.Api.GetFailedTransactionResponse,
+) {
+  return r.txHash === hash && transactionId(r.envelopeXdr.toXdr("base64")) === hash;
 }

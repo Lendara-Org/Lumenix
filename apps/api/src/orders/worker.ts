@@ -28,6 +28,7 @@ export class OrderWorker {
   readonly #store: OrderStore;
   readonly #gateway: SwapGateway;
   readonly #options: WorkerOptions;
+  #nextRecovery = 0;
 
   constructor(store: OrderStore, gateway: SwapGateway, options: WorkerOptions) {
     this.#store = store;
@@ -45,10 +46,13 @@ export class OrderWorker {
   /** Does one step: settle the order in flight or, if there is none, start the next. */
   async tick(): Promise<void> {
     const inFlight = this.#store.inFlight();
-    const order = inFlight ?? this.#store.nextPending();
+    const retry =
+      !inFlight && this.#options.now() >= this.#nextRecovery ? this.#store.unknown() : undefined;
+    if (retry) this.#nextRecovery = this.#options.now() + 60;
+    const order = inFlight ?? retry ?? this.#store.nextPending();
     if (!order) return;
     try {
-      await (inFlight ? this.#settle(order) : this.#start(order));
+      await (inFlight || retry ? this.#settle(order) : this.#start(order));
     } catch (error) {
       // A network fault: the order keeps its status and the next tick tries again.
       this.#options.onError(error, order);
@@ -101,7 +105,18 @@ export class OrderWorker {
     if (!txHash || !txXdr || !txExpiresAt || !submittedAt || !minOut) {
       throw new Error("An order in flight has no transaction");
     }
-    const found = await this.#gateway.findTransaction(txHash);
+    const { owner, vault, amountIn, generation, nonce } = order;
+    if (!owner || generation === null || nonce === null) {
+      this.#store.markUnknown(order.id);
+      return;
+    }
+    const found = await this.#gateway.findTransaction(txHash, {
+      owner,
+      vault,
+      amountIn,
+      generation,
+      nonce,
+    });
     switch (found.status) {
       case "confirmed": {
         const { amountOut, fee, ledger } = found;
@@ -113,6 +128,7 @@ export class OrderWorker {
         this.#store.fail(order.id, "EXECUTION_FAILED");
         return;
       case "missing":
+        if (order.status === "unknown") return;
         if (found.latestTime <= txExpiresAt) {
           if (this.#store.authorized(order, this.#options.authors))
             await this.#gateway.submit(txXdr);

@@ -124,6 +124,8 @@ const MIGRATIONS = [
  INSERT INTO x_usage(kind,units,at) SELECT 'read',1,created_at FROM mentions;
  CREATE TABLE x_cursor (id INTEGER PRIMARY KEY CHECK(id=1), post_id TEXT NOT NULL, posted_at INTEGER NOT NULL) STRICT;
  `,
+  `UPDATE orders SET owner=(SELECT wallet FROM users WHERE users.id=orders.user_id)
+ WHERE owner IS NULL AND status IN ('unknown','submitting');`,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

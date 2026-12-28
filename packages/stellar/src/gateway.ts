@@ -1,4 +1,5 @@
 import {
+  StrKey,
   Contract,
   Keypair,
   nativeToScVal,
@@ -7,7 +8,7 @@ import {
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
 import { z } from "zod";
-import { build, StellarReader } from "./reader.ts";
+import { matchesReceipt, build, StellarReader } from "./reader.ts";
 import { TESTNET } from "./testnet.ts";
 import type { Vault } from "./vault.ts";
 
@@ -29,6 +30,13 @@ export interface SignedTransaction {
   xdr: string;
 }
 
+export interface ExpectedSwap {
+  vault: string;
+  owner: string;
+  amountIn: bigint;
+  generation: number;
+  nonce: bigint;
+}
 export type TransactionLookup =
   | { status: "confirmed"; ledger: number; fee: bigint; amountOut: bigint | null }
   | { status: "failed"; ledger: number; fee: bigint }
@@ -43,7 +51,7 @@ export interface SwapGateway {
   quote(amountIn: bigint): Promise<bigint>;
   prepareSwap(request: SwapRequest): Promise<() => SignedTransaction>;
   submit(signedXdr: string): Promise<string>;
-  findTransaction(hash: string): Promise<TransactionLookup>;
+  findTransaction(hash: string, expected: ExpectedSwap): Promise<TransactionLookup>;
 }
 
 type Rpc = Pick<
@@ -90,8 +98,10 @@ export class StellarGateway extends StellarReader<Rpc> implements SwapGateway {
     return (await this.rpc.sendTransaction(transaction)).status;
   }
 
-  async findTransaction(hash: string): Promise<TransactionLookup> {
+  async findTransaction(hash: string, expected: ExpectedSwap): Promise<TransactionLookup> {
     const found = await this.rpc.getTransaction(hash);
+    if (found.status !== rpc.Api.GetTransactionStatus.NOT_FOUND && !matchesReceipt(hash, found))
+      throw new Error("Mismatched transaction receipt");
     switch (found.status) {
       case rpc.Api.GetTransactionStatus.SUCCESS: {
         const value: unknown = found.returnValue ? scValToNative(found.returnValue) : null;
@@ -99,7 +109,8 @@ export class StellarGateway extends StellarReader<Rpc> implements SwapGateway {
           status: "confirmed",
           ledger: found.ledger,
           fee: found.resultXdr.feeCharged,
-          amountOut: typeof value === "bigint" ? value : null,
+          amountOut:
+            typeof value === "bigint" && matchesSwap(found.events, expected, value) ? value : null,
         };
       }
       case rpc.Api.GetTransactionStatus.FAILED:
@@ -112,4 +123,32 @@ export class StellarGateway extends StellarReader<Rpc> implements SwapGateway {
         };
     }
   }
+}
+
+export function matchesSwap(
+  events: rpc.Api.TransactionEvents,
+  expected: ExpectedSwap,
+  out: bigint,
+) {
+  const schema = z.object({
+    amount_in: z.bigint(),
+    amount_out: z.bigint(),
+    nonce: z.bigint(),
+    generation: z.number(),
+  });
+  return events.contractEventsXdr.flat().some((event) => {
+    if (!event.contractId || StrKey.encodeContract(event.contractId.value) !== expected.vault)
+      return false;
+    const { topics, data } = event.body.v0;
+    const [name, owner] = topics.map((t): unknown => scValToNative(t));
+    const result = schema.safeParse(scValToNative(data));
+    if (name !== "swapped" || owner !== expected.owner || !result.success) return false;
+    const v = result.data;
+    return (
+      v.amount_out === out &&
+      v.amount_in === expected.amountIn &&
+      v.nonce === expected.nonce &&
+      v.generation === expected.generation
+    );
+  });
 }
