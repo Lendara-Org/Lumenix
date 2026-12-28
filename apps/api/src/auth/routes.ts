@@ -22,7 +22,7 @@ export interface AuthDeps {
   reserveIdentity: () => void;
   generation: (wallet: string, vault: string) => Promise<number>;
   auth: AuthStore;
-  accounts: Pick<OrderStore, "linkVault" | "unlinkX">;
+  accounts: Pick<OrderStore, "linkVault" | "unlinkX" | "history">;
   /** Null when the server has no X app. */
   x: XIdentity | null;
   /** Origin of the web app, such as https://example.com. */
@@ -83,7 +83,21 @@ export function registerAuth(
     return { ok: true };
   });
 
-  app.get("/me", (request) => {
+  app.get("/me/orders", (request, reply) => {
+    void reply.header("Cache-Control", "private, no-store");
+    const session = auth.findSession(sessionToken(request));
+    if (!session) return fail(reply, 401, "NO_SESSION");
+    const query = z
+      .object({ vault: z.string().refine((id) => StrKey.isValidContract(id)) })
+      .strict()
+      .safeParse(request.query);
+    if (!query.success) return fail(reply, 400, "BAD_REQUEST");
+    const { vault } = query.data;
+    return { wallet: session.wallet, vault, orders: accounts.history(session.wallet, vault) };
+  });
+
+  app.get("/me", (request, reply) => {
+    void reply.header("Cache-Control", "private, no-store");
     const session = auth.findSession(sessionToken(request));
     return { session: session ?? null };
   });

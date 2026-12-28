@@ -303,6 +303,14 @@ export const en = {
     unlink: "Unlink",
   },
   activity: {
+    states: {
+      pending: "Pending",
+      submitting: "Confirming",
+      confirmed: "Confirmed",
+      failed: "Failed",
+      rejected: "Rejected",
+      unknown: "Unverified",
+    },
     unknown: (amount: string, id: string) => `Withdrew ${amount} base units of ${id}`,
     unavailable: "Activity is unavailable. Refresh to try again.",
     title: "Activity",

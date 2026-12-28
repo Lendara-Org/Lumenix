@@ -113,6 +113,7 @@ type Rpc = Pick<
 /** What the owner does from the dashboard. It never sees a secret key. */
 export class OwnerClient extends StellarReader<Rpc> {
   readonly #now: () => number;
+  #recent: { vault: string; latest: number; events: rpc.Api.EventResponse[] } | undefined;
 
   constructor(server: Rpc, now: () => number = () => Math.floor(Date.now() / 1000)) {
     super(server);
@@ -223,11 +224,17 @@ export class OwnerClient extends StellarReader<Rpc> {
   /** What happened in a vault, newest first. The RPC keeps about seven days. */
   async activity(vault: string): Promise<ActivityEvent[]> {
     const { latestLedger, oldestLedger } = await this.rpc.getHealth();
+    // Refresh only ledgers we have not seen. Replace the cache on a vault switch or network reset.
+    const prior =
+      this.#recent?.vault === vault && this.#recent.latest <= latestLedger
+        ? this.#recent
+        : undefined;
+    const oldest = Math.min(latestLedger, oldestLedger + 20);
+    const first = Math.max(oldest, (prior?.latest ?? 0) + 1);
     const windows: number[] = [];
     // The oldest ledger may be dropped while these requests travel.
-    for (let start = latestLedger - EVENT_WINDOW + 1; ; start -= EVENT_WINDOW) {
-      windows.push(Math.max(start, oldestLedger + 20));
-      if (start <= oldestLedger + 20) break;
+    for (let end = latestLedger; end >= first; end -= EVENT_WINDOW) {
+      windows.push(Math.max(first, end - EVENT_WINDOW + 1));
     }
     const pages = await Promise.all(
       windows.map(async (startLedger, index) => {
@@ -252,10 +259,9 @@ export class OwnerClient extends StellarReader<Rpc> {
         return result.reverse();
       }),
     );
-    return pages
-      .flat()
-      .map(decodeEvent)
-      .filter((e) => !!e);
+    const events = pages.flat().concat(prior?.events.filter((e) => e.ledger >= oldest) ?? []);
+    this.#recent = { vault, latest: latestLedger, events };
+    return events.map(decodeEvent).filter((e) => !!e);
   }
 }
 

@@ -11,6 +11,26 @@ const sessionSchema = z.object({
     })
     .nullable(),
 });
+const units = z.string().regex(/^\d+$/).transform(BigInt);
+const orderSchema = z
+  .object({
+    id: z.number().int().positive(),
+    status: z.enum(["pending", "submitting", "confirmed", "rejected", "unknown", "failed"]),
+    postedAt: z.number().int().positive(),
+    amountIn: units,
+    amountOut: units.nullable(),
+    txHash: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .nullable(),
+    error: z.string().nullable(),
+  })
+  .refine(
+    (order) =>
+      order.status !== "confirmed" ||
+      (order.txHash !== null && order.amountOut !== null && order.amountOut > 0n),
+  );
+export type OrderSummary = z.infer<typeof orderSchema>;
 const challengeSchema = z.object({ nonce: z.string(), message: z.string() });
 const startSchema = z.object({ url: z.url({ protocol: /^https$/, hostname: /^x\.com$/ }) });
 
@@ -31,6 +51,7 @@ export class LinkProblem extends Error {
 export interface XLink {
   /** Null when nobody signed in on this browser, or the API does not answer. */
   session(): Promise<Session | null>;
+  orders(wallet: string, vault: string): Promise<OrderSummary[]>;
   /** Proves to the API that the wallet belongs to the visitor. */
   signIn(address: string, sign: (message: string) => Promise<string>): Promise<void>;
   /** The page of X where the visitor gives permission. */
@@ -51,6 +72,16 @@ async function post(path: string, body: object = {}): Promise<unknown> {
 }
 
 export const liveLink: XLink = {
+  async orders(wallet, vault) {
+    const res = await fetch("/api/me/orders?vault=" + encodeURIComponent(vault), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new LinkProblem("failed");
+    return z
+      .object({ wallet: z.literal(wallet), vault: z.literal(vault), orders: z.array(orderSchema) })
+      .parse(await res.json()).orders;
+  },
   async session() {
     try {
       return sessionSchema.parse(

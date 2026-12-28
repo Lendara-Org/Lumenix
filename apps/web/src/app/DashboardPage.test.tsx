@@ -107,6 +107,7 @@ function world() {
       signMessage: (message) => Promise.resolve(`signed ${message}`),
     },
     x: {
+      orders: () => Promise.resolve([]),
       logout: () => Promise.resolve(),
       session: () => Promise.resolve(state.session),
       signIn: async (address, signMessage) => {
@@ -482,4 +483,34 @@ it("allows recovery from a saved vault that no longer resolves without offering 
   fireEvent.change(input, { target: { value: vaultAddress(OWNER) } });
   fireEvent.submit(input);
   await screen.findByText("Peep: On");
+});
+
+it("merges authenticated orders with ledger activity once per hash", async () => {
+  const { services, state } = ready();
+  state.session = { wallet: OWNER, xHandle: null };
+  const tx = state.events[0]?.txHash ?? "hash";
+  services.x.orders = () =>
+    Promise.resolve([
+      {
+        id: 2,
+        status: "pending",
+        postedAt: 1800000000,
+        amountIn: 1n,
+        amountOut: null,
+        txHash: null,
+        error: null,
+      },
+      {
+        id: 1,
+        status: "confirmed",
+        postedAt: 1800000000,
+        amountIn: 2n * XLM,
+        amountOut: 905n * XLM,
+        txHash: tx,
+        error: null,
+      },
+    ]);
+  render(<DashboardPage services={services} />);
+  await screen.findByText(/Pending.*0.0000001 XLM/);
+  expect(screen.getAllByText("Swapped 2 XLM for 905 AQUA")).toHaveLength(1);
 });

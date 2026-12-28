@@ -9,7 +9,7 @@ import {
   type WalletState,
 } from "@peep/stellar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LinkProblem, linkResult } from "./link.ts";
+import { LinkProblem, linkResult, type OrderSummary } from "./link.ts";
 import type { Bot, Services } from "./services.ts";
 import { recover, sendOnce } from "./pending.ts";
 import { ONE } from "./text.ts";
@@ -21,6 +21,7 @@ export interface Account {
   vault: Vault | null;
   vaultXlm: bigint;
   activity: ActivityEvent[];
+  orders: OrderSummary[];
   activityUnavailable: boolean;
   staleLink: boolean;
   signedIn: boolean;
@@ -59,13 +60,14 @@ async function readAccount(
     stellar.quote(ONE).catch(() => null),
   ]);
   if (!vault && preferred) throw new Error("Missing vault");
-  const [vaultXlm, activity] = vault
+  const [vaultXlm, activity, orders] = vault
     ? await Promise.all([
         stellar.balance(TESTNET.assets.XLM.contract, vaultId),
         // Old events are nice to have; the vault works without them.
         stellar.activity(vaultId).catch(() => null),
+        session?.wallet === address ? services.x.orders(address, vaultId).catch(() => null) : [],
       ])
-    : [0n, []];
+    : [0n, [], []];
   const readAt = Math.floor(Date.now() / 1000);
   const xHandle = session?.wallet === address ? session.xHandle : null;
   const staleLink =
@@ -76,7 +78,8 @@ async function readAccount(
     vaultId,
     vault,
     vaultXlm,
-    activityUnavailable: activity === null,
+    activityUnavailable: activity === null || orders === null,
+    orders: orders ?? [],
     activity: activity ?? [],
     bot,
     xHandle,

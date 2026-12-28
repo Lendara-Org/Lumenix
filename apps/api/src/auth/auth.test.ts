@@ -267,3 +267,47 @@ it("prevents a superseded callback from replacing a newer link", async () => {
   expect(await comeBack(first, { state: old, code: "old" })).toBe(ORIGIN + "/app?x=failed");
   expect(new OrderStore(db, () => now).findAccount("42")).toBeDefined();
 });
+
+it("returns only the proven wallet's order history with integer strings, even after unlink", async () => {
+  const owner = Keypair.random();
+  const { cookie } = await link(owner);
+  const vault = vaultAddress(owner.publicKey());
+  const orders = new OrderStore(db, () => now);
+  const account = orders.findAccount("42");
+  if (!account) throw new Error("Missing account");
+  const order = orders.create({
+    source: "x",
+    sourceId: "post",
+    vault,
+    userId: account.userId,
+    authorId: "42",
+    amountIn: 9007199254740993n,
+    postedAt: now + 1,
+  });
+  const get = (session: string) =>
+    app.inject({ url: "/me/orders?vault=" + vault, headers: { cookie: session } });
+  expect((await get("")).statusCode).toBe(401);
+  const other = await signIn(Keypair.random());
+  expect((await get(other)).json()).toMatchObject({ orders: [] });
+  expect((await get(cookie)).json()).toEqual({
+    wallet: owner.publicKey(),
+    vault,
+    orders: [
+      {
+        id: order.id,
+        status: "pending",
+        postedAt: now + 1,
+        amountIn: "9007199254740993",
+        amountOut: null,
+        txHash: null,
+        error: null,
+      },
+    ],
+  });
+  await post("/auth/x/unlink", {}, cookie);
+  expect((await get(cookie)).statusCode).toBe(401);
+  const again = await signIn(owner);
+  expect((await get(again)).json()).toMatchObject({
+    orders: [{ id: order.id, status: "rejected", error: "NO_PERMISSION" }],
+  });
+});

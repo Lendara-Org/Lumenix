@@ -305,6 +305,14 @@ export const es: Messages = {
     unlink: "Desvincular",
   },
   activity: {
+    states: {
+      pending: "Pendiente",
+      submitting: "Confirmando",
+      confirmed: "Confirmada",
+      failed: "Fallida",
+      rejected: "Rechazada",
+      unknown: "Sin verificar",
+    },
     unknown: (amount: string, id: string) => `Retiro de ${amount} unidades base de ${id}`,
     unavailable: "No se pudo consultar la actividad. Actualizá para volver a intentar.",
     title: "Actividad",

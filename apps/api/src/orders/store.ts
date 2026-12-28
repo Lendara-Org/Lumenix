@@ -216,6 +216,17 @@ export class OrderStore {
     return this.#one("id = ?", id);
   }
 
+  /** Owner-only view. Never expose signed envelopes, source IDs or link records. */
+  history(wallet: string, vault: string) {
+    return this.#db
+      .prepare(
+        `SELECT id,status,posted_at AS postedAt,amount_in AS amountIn,
+     amount_out AS amountOut,tx_hash AS txHash,error FROM orders
+     WHERE owner=? AND vault=? AND source='x' ORDER BY id DESC LIMIT 50`,
+      )
+      .all(wallet, vault);
+  }
+
   latestOf(userId: number): Order | undefined {
     return this.#one(
       `user_id = ? AND EXISTS (

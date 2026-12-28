@@ -252,3 +252,29 @@ it("requires a complete RPC window to rule out inclusion after expiry", async ()
   await expect(lookup(NOW, NOW + 300)).rejects.toBeInstanceOf(UnconfirmedTransaction);
   await expect(lookup(NOW, NOW + 301)).rejects.toMatchObject({ kind: "rejected" });
 });
+
+it("refreshes just the new ledger window without losing earlier events", async () => {
+  const getHealth = vi
+    .fn()
+    .mockResolvedValueOnce({ oldestLedger: 1, latestLedger: 100 })
+    .mockResolvedValueOnce({ oldestLedger: 1, latestLedger: 110 });
+  const getEvents = vi
+    .fn()
+    .mockResolvedValueOnce({
+      events: [
+        {
+          ledger: 90,
+          id: "e",
+          ledgerClosedAt: "2026-12-27T17:32:20Z",
+          txHash: "aa",
+          topic: [xdr.ScVal.scvSymbol("revoked")],
+          value: nativeToScVal({}),
+        },
+      ],
+    })
+    .mockResolvedValueOnce({ events: [] });
+  const client = clientWith({ getHealth, getEvents });
+  expect(await client.activity(VAULT)).toHaveLength(1);
+  expect(await client.activity(VAULT)).toHaveLength(1);
+  expect(getEvents.mock.calls[1]?.[0]).toMatchObject({ startLedger: 101 });
+});

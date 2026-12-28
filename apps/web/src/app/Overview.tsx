@@ -8,6 +8,7 @@ import { botState, type BotState } from "./checks.ts";
 import { Dialog } from "./Dialog.tsx";
 import { ActionButton, AmountForm, RulesForm } from "./forms.tsx";
 import { PostComposer } from "./PostComposer.tsx";
+import type { OrderSummary } from "./link.ts";
 import type { Services } from "./services.ts";
 import { shortAddress, show, timeLeft, transactionUrl } from "./text.ts";
 import { XAccount } from "./XAccount.tsx";
@@ -184,11 +185,8 @@ export function Overview(props: OverviewProps) {
               onUnlink={props.onUnlinkX}
             />
             <PostComposer account={account} vault={vault} state={state} quote={props.quote} />
-            {account.activityUnavailable ? (
-              <p role="status">{messages.activity.unavailable}</p>
-            ) : (
-              <Activity events={account.activity} />
-            )}
+            {account.activityUnavailable && <p role="status">{messages.activity.unavailable}</p>}
+            <Activity account={account} />
           </div>
         </div>
       </div>
@@ -342,7 +340,16 @@ function describe(event: ActivityEvent, t: Messages["activity"]): string {
   }
 }
 
-function Activity({ events }: { events: ActivityEvent[] }) {
+type OrderRow = OrderSummary & { name: "order"; at: string };
+
+function Activity({ account }: { account: Account }) {
+  const hashes = new Set(account.activity.map((e) => e.txHash));
+  const missing = account.orders
+    .filter((o) => !o.txHash || !hashes.has(o.txHash))
+    .map((o): OrderRow => ({ ...o, name: "order", at: new Date(o.postedAt * 1000).toISOString() }));
+  const events = [...account.activity, ...missing].sort(
+    (a, b) => Date.parse(b.at) - Date.parse(a.at),
+  );
   const {
     language,
     t: { activity: t },
@@ -358,22 +365,36 @@ function Activity({ events }: { events: ActivityEvent[] }) {
     <section className="card white" aria-labelledby="activity-title">
       <h2 id="activity-title">{t.title}</h2>
       {events.length === 0 ? (
-        <p>{t.empty}</p>
+        !account.activityUnavailable && <p>{t.empty}</p>
       ) : (
         <ul className="activity">
           {events.slice(0, 8).map((event) => {
             return (
-              <li key={event.id}>
+              <li key={event.name + String(event.id)}>
                 <div>
-                  <strong>{describe(event, t)}</strong>
+                  <strong>
+                    {event.name !== "order"
+                      ? describe(event, t)
+                      : event.status === "confirmed" && event.amountOut !== null
+                        ? t.swapped(show(event.amountIn), show(event.amountOut))
+                        : `${t.states[event.status]} · ${show(event.amountIn)} XLM`}
+                  </strong>
                   <br />
-                  <a href={transactionUrl(event.txHash)} target="_blank" rel="noreferrer">
-                    {time.format(new Date(event.at))}&nbsp;
-                    <Icon name="out" />
-                    <span className="visually-hidden"> {t.see}</span>
-                  </a>
+                  {event.txHash ? (
+                    <a href={transactionUrl(event.txHash)} target="_blank" rel="noreferrer">
+                      {time.format(new Date(event.at))}&nbsp;
+                      <Icon name="out" />
+                      <span className="visually-hidden"> {t.see}</span>
+                    </a>
+                  ) : (
+                    time.format(new Date(event.at))
+                  )}
                 </div>
-                <span className={`pill ${PILLS[event.name]}`}>{t.labels[event.name]}</span>
+                {event.name === "order" ? (
+                  <span className="pill pill-grey">{t.states[event.status]}</span>
+                ) : (
+                  <span className={`pill ${PILLS[event.name]}`}>{t.labels[event.name]}</span>
+                )}
               </li>
             );
           })}
