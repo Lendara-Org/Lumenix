@@ -17,4 +17,4 @@ export {
 } from "./owner.ts";
 export { ContractRefusal } from "./reader.ts";
 export { TESTNET } from "./testnet.ts";
-export { type Vault, type VaultPolicy } from "./vault.ts";
+export { trustedVault, type Vault, type VaultPolicy } from "./vault.ts";

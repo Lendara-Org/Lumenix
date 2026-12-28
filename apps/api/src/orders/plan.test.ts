@@ -35,7 +35,7 @@ describe("minimumOutput", () => {
   const rate = { minRateNum: 400n, minRateDen: 1n };
 
   it("takes the slippage from the quote", () => {
-    expect(minimumOutput(20n, 9_060n, rate, 100)).toBe(8_969n);
+    expect(minimumOutput(20n, 9_060n, rate, 100)).toBe(8_970n);
   });
 
   it("never goes below the owner's rate", () => {
@@ -51,4 +51,15 @@ describe("minimumOutput", () => {
       expect.objectContaining({ code: "PRICE_BELOW_MINIMUM" }) as Error,
     );
   });
+});
+
+it("never truncates either minimum and rejects i128 overflow", () => {
+  for (let i = 1n; i <= 10_000n; i++) {
+    const q = i + 1n;
+    const m = minimumOutput(i, q, { minRateNum: 1n, minRateDen: 3n }, 100);
+    if (m * 3n < i || m * 10_000n < q * 9900n) throw new Error("Below minimum");
+  }
+  expect(() =>
+    minimumOutput(2n, 2n, { minRateNum: 2n ** 126n, minRateDen: 2n ** 126n }, 1),
+  ).toThrow();
 });
