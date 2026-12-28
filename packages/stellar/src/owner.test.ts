@@ -237,3 +237,18 @@ it("follows event cursors within the current ledger window", async () => {
   expect(events[0]?.id).toBe("100");
   expect(getEvents.mock.calls[1]?.[0]).toMatchObject({ cursor: "more" });
 });
+
+it("requires a complete RPC window to rule out inclusion after expiry", async () => {
+  const lookup = (oldestLedgerCloseTime: number, latestLedgerCloseTime: number) =>
+    clientWith({
+      getTransaction: () =>
+        Promise.resolve({
+          status: rpc.Api.GetTransactionStatus.NOT_FOUND,
+          oldestLedgerCloseTime,
+          latestLedgerCloseTime,
+        }),
+    }).reconcile("hash", NOW, NOW + 300);
+  await expect(lookup(NOW + 1, NOW + 301)).rejects.toBeInstanceOf(UnconfirmedTransaction);
+  await expect(lookup(NOW, NOW + 300)).rejects.toBeInstanceOf(UnconfirmedTransaction);
+  await expect(lookup(NOW, NOW + 301)).rejects.toMatchObject({ kind: "rejected" });
+});
