@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import postgres from "postgres";
+import { TESTNET } from "@peep/stellar";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { apiPath, createCloud } from "../cloud.ts";
 import { FakeNetwork, NOW, VAULT } from "../testing.ts";
@@ -222,5 +223,28 @@ it("authenticates the monitor and rejects public invocations, live X and non-tes
   expect(
     (await app.inject({ url: "/auth/logout", method: "POST", headers: { origin } })).statusCode,
   ).toBe(429);
+  await app.close();
+});
+
+it("preserves the sole vault parameter through the deployed history rewrite", async () => {
+  const env = { PUBLIC_APP_URL: origin, CRON_SECRET: "c".repeat(40) };
+  const app = createCloud(sql, env);
+  const session = await backend(sql, () => Math.floor(Date.now() / 1000)).auth.createSession(
+    wallet,
+  );
+  const headers = { cookie: "peep_session=" + session };
+  const { rewrites } = JSON.parse(
+    readFileSync(new URL("../../../../vercel.json", import.meta.url), "utf8"),
+  ) as { rewrites: { source: string; destination: string }[] };
+  const route = rewrites.find((rule) => rule.source === "/api/me/orders");
+  if (!route) throw new Error("History must not capture dynamic route parameters");
+  for (const path of [route.source, route.destination]) {
+    const target = new URL(path, origin);
+    target.searchParams.set("vault", TESTNET.assets.XLM.contract);
+    const url = apiPath(target.href);
+    expect((await app.inject({ url, headers })).statusCode).toBe(200);
+    expect((await app.inject({ url: url + "&extra=1", headers })).statusCode).toBe(400);
+    expect((await app.inject({ url: url + "&vault=V", headers })).statusCode).toBe(400);
+  }
   await app.close();
 });

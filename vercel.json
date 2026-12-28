@@ -6,7 +6,18 @@
   "functions": { "api/peep.js": { "maxDuration": 60 } },
   "regions": ["iad1"],
   "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/peep?__path=:path*" },
+    { "source": "/api/health", "destination": "/api/peep?__path=health" },
+    { "source": "/api/bot", "destination": "/api/peep?__path=bot" },
+    { "source": "/api/worker", "destination": "/api/peep?__path=worker" },
+    { "source": "/api/jobs/worker", "destination": "/api/peep?__path=jobs/worker" },
+    { "source": "/api/me", "destination": "/api/peep?__path=me" },
+    { "source": "/api/me/orders", "destination": "/api/peep?__path=me/orders" },
+    { "source": "/api/auth/challenge", "destination": "/api/peep?__path=auth/challenge" },
+    { "source": "/api/auth/verify", "destination": "/api/peep?__path=auth/verify" },
+    { "source": "/api/auth/logout", "destination": "/api/peep?__path=auth/logout" },
+    { "source": "/api/auth/x/start", "destination": "/api/peep?__path=auth/x/start" },
+    { "source": "/api/auth/x/unlink", "destination": "/api/peep?__path=auth/x/unlink" },
+    { "source": "/api/auth/x/callback", "destination": "/api/peep?__path=auth/x/callback" },
     { "source": "/app", "destination": "/index.html" }
   ],
   "crons": [{ "path": "/api/jobs/worker", "schedule": "0 6 * * *" }]
