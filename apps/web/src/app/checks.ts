@@ -20,13 +20,16 @@ export function botState(
   return "on";
 }
 
-/** Why the vault would refuse this swap, or null if it would accept it. */
+/**
+ * Why the vault would refuse this order, or null if it would accept it. A swap brings its quote,
+ * and a payment what its recipient may still receive.
+ */
 export function refusal(
   vault: Vault,
   balance: bigint,
   state: BotState,
   amount: bigint,
-  quote: bigint,
+  request: { quote: bigint } | { allowance: bigint },
   t: Messages,
 ): string | null {
   if (state !== "on" || !vault.policy) return t.botStates[state].detail;
@@ -34,6 +37,9 @@ export function refusal(
   if (amount > maxPerTrade) return t.refusals.limit(show(maxPerTrade));
   if (amount > remainingBudget) return t.refusals.budget(show(remainingBudget));
   if (amount > balance) return t.refusals.balance(show(balance));
+  if ("allowance" in request)
+    return amount > request.allowance ? t.refusals.payee(show(request.allowance)) : null;
+  const { quote } = request;
   if (quote * minRateDen < amount * minRateNum) return t.refusals.price;
   return null;
 }

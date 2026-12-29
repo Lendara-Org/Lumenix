@@ -1,11 +1,12 @@
 import { useLanguage } from "../i18n/language.tsx";
 import { formatAmount } from "@peep/shared";
-import type { Vault } from "@peep/stellar";
+import { supportsPayments, type Vault } from "@peep/stellar";
 import { useEffect, useState } from "react";
 import { BOT_HANDLE } from "../bot.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { refusal, type BotState } from "./checks.ts";
 import { readAmount } from "./forms.tsx";
+import { approvedPayees } from "./Payees.tsx";
 import type { Services } from "./services.ts";
 import { DECIMALS, ONE, show } from "./text.ts";
 import type { Account } from "./useAccount.ts";
@@ -22,6 +23,15 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
   const { t: messages } = useLanguage();
   const t = messages.composer;
 
+  const people = supportsPayments(vault)
+    ? approvedPayees(account, vault).filter((payee) => payee.handle && payee.allowance > 0n)
+    : [];
+  const [paying, setPaying] = useState(false);
+  const [chosen, setChosen] = useState("");
+  // Null for a swap. Someone removed meanwhile is never kept.
+  const payee = paying
+    ? (people.find(({ address }) => address === chosen) ?? people[0] ?? null)
+    : null;
   const [text, setText] = useState("2");
   const [answer, setAnswer] = useState<{ amount: bigint; out: bigint | null; at: number } | null>(
     null,
@@ -76,19 +86,24 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
     fresh?.out && account.price && amount
       ? 10000n - (fresh.out * ONE * 10000n) / (amount * account.price)
       : null;
+  const request = payee ? { allowance: payee.allowance } : fresh?.out ? { quote: fresh.out } : null;
   const reason =
-    amount !== null && fresh !== null && fresh.out !== null
-      ? refusal(vault, account.vaultXlm, state, amount, fresh.out, messages)
+    amount !== null && request !== null
+      ? refusal(vault, account.vaultXlm, state, amount, request, messages)
       : null;
   const post =
     amount === null
       ? null
-      : `@${account.bot?.handle ?? BOT_HANDLE} swap ${formatAmount(amount, DECIMALS)} XLM to AQUA`;
+      : `@${account.bot?.handle ?? BOT_HANDLE} ${payee ? "send" : "swap"} ${formatAmount(amount, DECIMALS)} XLM to ${payee?.handle ? `@${payee.handle}` : "AQUA"}`;
 
   let verdict = { className: "wait", text: t.waiting };
   if (amount === null) verdict = { className: "no", text: t.badAmount };
   else if (trialUntil && amount !== 2n * ONE) verdict = { className: "no", text: t.trialAmount };
-  else if (fresh?.out === null) {
+  else if (payee) {
+    verdict = reason
+      ? { className: "no", text: reason }
+      : { className: "yes", text: t.acceptsPayment };
+  } else if (fresh?.out === null) {
     verdict = { className: "no", text: t.noPrice };
   } else if (fresh) {
     verdict = reason ? { className: "no", text: reason } : { className: "yes", text: t.accepts };
@@ -103,8 +118,45 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
   return (
     <section className="card white" aria-labelledby="post-title">
       <h2 id="post-title">{t.title}</h2>
+      {people.length > 0 && (
+        <fieldset className="choices">
+          <legend className="visually-hidden">{t.kind}</legend>
+          {[false, true].map((option) => (
+            <label key={String(option)}>
+              <input
+                type="radio"
+                name="kind"
+                checked={(payee !== null) === option}
+                onChange={() => {
+                  setPaying(option);
+                  setCopied(false);
+                }}
+              />
+              {option ? t.pay : t.swap}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {payee && (
+        <label className="field">
+          <span>{t.person}</span>
+          <select
+            value={payee.address}
+            onChange={(event) => {
+              setChosen(event.target.value);
+              setCopied(false);
+            }}
+          >
+            {people.map(({ address, handle, allowance }) => (
+              <option key={address} value={address}>
+                @{handle} · {messages.payees.left(show(allowance))}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="field">
-        <span>{t.amount}</span>
+        <span>{payee ? t.payAmount : t.amount}</span>
         <input
           inputMode="decimal"
           autoComplete="off"
@@ -114,8 +166,8 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
             setCopied(false);
           }}
         />
-        <small>{t.quote(fresh?.out ? show(fresh.out) : "…")}</small>
-        {fresh?.out && impact !== null ? (
+        {!payee && <small>{t.quote(fresh?.out ? show(fresh.out) : "…")}</small>}
+        {!payee && fresh?.out && impact !== null ? (
           <small>
             {t.impact(
               new Date(fresh.at).toLocaleTimeString(),
@@ -139,7 +191,7 @@ export function PostComposer({ account, vault, state, quote }: PostComposerProps
           <span className="pill pill-grey">{t.soon}</span>
         ) : !account.xHandle ||
           account.staleLink ||
-          account.wallet.aqua === null ||
+          (!payee && account.wallet.aqua === null) ||
           verdict.className !== "yes" ? (
           <button type="button" className="button light outline" disabled>
             {t.linkFirst}

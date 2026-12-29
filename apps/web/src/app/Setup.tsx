@@ -24,12 +24,15 @@ interface SetupProps {
   account: Account | null;
   stage: Stage | null;
   problem: string | null;
+  bar?: ReactNode;
+  otherVault?: ReactNode;
   onConnect: () => void;
   onFund: () => void;
   onAction: (action: OwnerAction) => void;
 }
 
-export function Setup({ account, stage, problem, onConnect, onFund, onAction }: SetupProps) {
+export function Setup({ account, stage, problem, bar, otherVault, ...on }: SetupProps) {
+  const { onConnect, onFund, onAction } = on;
   const t = useLanguage().t.setup;
 
   const done = stepsDone(account);
@@ -38,6 +41,8 @@ export function Setup({ account, stage, problem, onConnect, onFund, onAction }: 
       <div className="wrap">
         <h1>{t.title}</h1>
         <p className="large">{t.intro}</p>
+        {bar}
+        {otherVault}
         <p className="progress-count">{t.progress(done)}</p>
         <div className="progress" aria-hidden="true">
           {t.steps.map((title, index) => (

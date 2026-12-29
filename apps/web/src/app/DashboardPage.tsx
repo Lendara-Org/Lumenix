@@ -7,6 +7,7 @@ import { Overview } from "./Overview.tsx";
 import { liveServices, type Services } from "./services.ts";
 import { Setup, stepsDone } from "./Setup.tsx";
 import { explain, shortAddress, transactionUrl } from "./text.ts";
+import { AccountBar } from "./AccountBar.tsx";
 import { OtherVault } from "./OtherVault.tsx";
 import { useAccount } from "./useAccount.ts";
 
@@ -16,6 +17,23 @@ export default function DashboardPage({ services: given }: { services?: Services
   const session = useAccount(services);
   const { account, stage, lastHash, connected } = session;
   const { t } = useLanguage();
+  const bar = connected && (
+    <AccountBar
+      account={account}
+      stage={stage}
+      pendingHash={session.pendingHash}
+      onRefresh={() => session.refresh(connected)}
+      onLogin={() => void session.login(connected)}
+      onLogout={() => void session.logout(connected)}
+    />
+  );
+  const otherVault = account && (
+    <OtherVault
+      account={account}
+      stage={stage}
+      onOpen={(id) => void session.selectVault(account.address, id)}
+    />
+  );
   const problem = session.problem && explain(session.problem.error, t);
 
   return (
@@ -30,45 +48,6 @@ export default function DashboardPage({ services: given }: { services?: Services
         {account?.xHandle && <span className="pill pill-grey hide-small">@{account.xHandle}</span>}
       </Header>
 
-      {connected && (
-        <section className="wrap identity" aria-label={t.dashboard.manage}>
-          <div className="actions">
-            <button
-              className="link-button"
-              disabled={!!stage}
-              onClick={() => void session.refresh(connected)}
-            >
-              {t.dashboard.refresh}
-            </button>
-            {account?.bot && (
-              <button
-                className="link-button"
-                disabled={!!stage}
-                onClick={() =>
-                  void (account.signedIn ? session.logout(connected) : session.login(connected))
-                }
-              >
-                {account.signedIn ? t.dashboard.logout : t.dashboard.login}
-              </button>
-            )}
-          </div>
-          {session.pendingHash && (
-            <p role="status">
-              {t.errors.unconfirmed}{" "}
-              <a href={transactionUrl(session.pendingHash)} target="_blank" rel="noreferrer">
-                {session.pendingHash}
-              </a>
-            </p>
-          )}
-        </section>
-      )}
-      {account && (
-        <OtherVault
-          account={account}
-          stage={stage}
-          onOpen={(id) => void session.selectVault(account.address, id)}
-        />
-      )}
       {session.status === "restoring" ? (
         <div className="loading-page" role="status">
           <Mascot className="mascot-hop" />
@@ -83,6 +62,8 @@ export default function DashboardPage({ services: given }: { services?: Services
           key={account.vaultId + (session.recoveredHash ?? "")}
           account={account}
           vault={account.vault}
+          bar={bar}
+          otherVault={otherVault}
           stage={stage}
           problem={problem}
           quote={quote}
@@ -96,6 +77,8 @@ export default function DashboardPage({ services: given }: { services?: Services
       ) : (
         <Setup
           account={account}
+          bar={bar}
+          otherVault={otherVault}
           stage={stage}
           problem={problem}
           onConnect={() => void session.connect()}

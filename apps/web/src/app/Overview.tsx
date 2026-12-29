@@ -1,7 +1,7 @@
 import type { Messages } from "../i18n/en.ts";
 import { useLanguage } from "../i18n/language.tsx";
 import { TESTNET, type ActivityEvent, type OwnerAction, type Vault } from "@peep/stellar";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "../ui/Icon.tsx";
 import { Mascot, type Mood } from "../ui/Mascot.tsx";
 import { botState, type BotState } from "./checks.ts";
@@ -22,6 +22,8 @@ interface OverviewProps {
   vault: Vault;
   stage: Stage | null;
   problem: string | null;
+  bar?: ReactNode;
+  otherVault?: ReactNode;
   quote: Services["stellar"]["quote"];
   /** Resolves to true when the network confirmed it. */
   onAction: (action: OwnerAction) => Promise<boolean>;
@@ -68,6 +70,7 @@ export function Overview(props: OverviewProps) {
           <div>
             <h1>{t.title}</h1>
             <p className="large">{t.intro}</p>
+            {props.bar}
           </div>
           <BotStatus state={state} />
         </div>
@@ -120,6 +123,7 @@ export function Overview(props: OverviewProps) {
                 </ActionButton>
               )}
               <CopyVault id={account.vaultId} />
+              {props.otherVault}
             </section>
 
             <section className="card sky" aria-labelledby="rules-title">

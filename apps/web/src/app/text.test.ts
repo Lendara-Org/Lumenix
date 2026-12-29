@@ -67,13 +67,22 @@ describe("what the vault would answer", () => {
   });
 
   it("applies each rule at its exact limit", () => {
-    expect(refusal(vault(), 99n, "on", 30n, 12_000n, en)).toBeNull();
-    expect(refusal(vault(), 99n, "on", 30n, 11_999n, en)).toContain("below your minimum");
-    expect(refusal(vault(), 99n, "on", 31n, 99_999n, en)).toContain("limit per swap");
-    expect(refusal(vault({ remainingBudget: 29n }), 99n, "on", 30n, 99_999n, en)).toContain(
-      "budget",
+    expect(refusal(vault(), 99n, "on", 30n, { quote: 12_000n }, en)).toBeNull();
+    expect(refusal(vault(), 99n, "on", 30n, { quote: 11_999n }, en)).toContain(
+      "below your minimum",
     );
-    expect(refusal(vault(), 29n, "on", 30n, 99_999n, en)).toContain("Your vault has only");
-    expect(refusal(vault(), 99n, "off", 1n, 99_999n, en)).toContain("No swaps");
+    expect(refusal(vault(), 99n, "on", 31n, { quote: 99_999n }, en)).toContain(
+      "limit per swap or payment",
+    );
+    expect(
+      refusal(vault({ remainingBudget: 29n }), 99n, "on", 30n, { quote: 99_999n }, en),
+    ).toContain("budget");
+    expect(refusal(vault(), 99n, "on", 30n, { allowance: 30n }, en)).toBeNull();
+    expect(refusal(vault(), 99n, "on", 30n, { allowance: 29n }, en)).toContain("can receive only");
+    expect(refusal(vault(), 99n, "on", 31n, { allowance: 99n }, en)).toContain("limit per swap");
+    expect(refusal(vault(), 29n, "on", 30n, { quote: 99_999n }, en)).toContain(
+      "Your vault has only",
+    );
+    expect(refusal(vault(), 99n, "off", 1n, { quote: 99_999n }, en)).toContain("No swaps");
   });
 });

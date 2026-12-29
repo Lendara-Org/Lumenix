@@ -47,7 +47,6 @@ export function Payees({ account, vault, stage, onAdd, ...on }: PayeesProps) {
   if (!account.bot?.payments) return null;
   const canPay = supportsPayments(vault);
   const payees = canPay ? approvedPayees(account, vault) : [];
-  const named = payees.find((payee) => payee.handle && payee.allowance > 0n);
   return (
     <section className="card white" aria-labelledby="payees-title">
       <h2 id="payees-title">{t.title}</h2>
@@ -110,14 +109,6 @@ export function Payees({ account, vault, stage, onAdd, ...on }: PayeesProps) {
             {t.add}
           </button>
         </div>
-      )}
-      {named?.handle && (
-        <p>
-          {t.example}{" "}
-          <code>
-            @{account.bot.handle} send 1 XLM to @{named.handle}
-          </code>
-        </p>
       )}
     </section>
   );
