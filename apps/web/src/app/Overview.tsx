@@ -26,6 +26,7 @@ interface OverviewProps {
   /** Resolves to true when the network confirmed it. */
   onAction: (action: OwnerAction) => Promise<boolean>;
   onApprovePayee: (payee: NewPayee) => Promise<boolean>;
+  onReplaceVault: () => void;
   onLinkX: () => void;
   onUnlinkX: () => void;
   onClearProblem: () => void;
@@ -189,6 +190,7 @@ export function Overview(props: OverviewProps) {
               account={account}
               vault={vault}
               stage={stage}
+              onReplaceVault={props.onReplaceVault}
               onAdd={() => {
                 setPayee(null);
                 open("payee");

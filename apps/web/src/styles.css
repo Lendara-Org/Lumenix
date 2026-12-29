@@ -751,6 +751,9 @@ h1 span {
 .field [aria-invalid="true"] {
   border-color: #b3261e;
 }
+.other-vault {
+  margin-block: 24px 0;
+}
 .field [readonly] {
   background: transparent;
 }

@@ -2,6 +2,7 @@ import {
   TESTNET,
   UnconfirmedTransaction,
   SubmissionProblem,
+  replacementVaultAddress,
   vaultAddress,
   type ActivityEvent,
   type OwnerAction,
@@ -26,6 +27,8 @@ export interface Account {
   vaultId: string;
   vault: Vault | null;
   vaultXlm: bigint;
+  /** The other vault of this wallet, if it had one replaced. */
+  other: { id: string; vault: Vault; xlm: bigint } | null;
   activity: ActivityEvent[];
   orders: OrderSummary[];
   payeeNames: PayeeName[];
@@ -50,6 +53,21 @@ export type Stage = "preparing" | "signing" | "confirming";
 
 export type AccountStatus = "restoring" | "disconnected" | "ready";
 
+/** Never blocks the vault in use. */
+async function readOther({ stellar }: Services, owner: string, current: string) {
+  const replacement = replacementVaultAddress(owner);
+  const id = current === replacement ? vaultAddress(owner) : replacement;
+  try {
+    const [vault, xlm] = await Promise.all([
+      stellar.findVault(owner, id),
+      stellar.balance(TESTNET.assets.XLM.contract, id),
+    ]);
+    return vault && { id, vault, xlm };
+  } catch {
+    return null;
+  }
+}
+
 async function readAccount(
   services: Services,
   address: string,
@@ -67,6 +85,7 @@ async function readAccount(
     stellar.quote(ONE).catch(() => null),
   ]);
   if (!vault && preferred) throw new Error("Missing vault");
+  const other = vault && (await readOther(services, address, vaultId));
   const [vaultXlm, activity, orders] = vault
     ? await Promise.all([
         stellar.balance(TESTNET.assets.XLM.contract, vaultId),
@@ -89,6 +108,7 @@ async function readAccount(
     vaultId,
     vault,
     vaultXlm,
+    other,
     activityUnavailable: activity === null || orders === null,
     orders: orders ?? [],
     payeeNames,
@@ -259,11 +279,11 @@ export function useAccount(services: Services) {
       await load(address);
     });
 
-  const submit = async (address: string, action: OwnerAction) => {
+  const submit = async (address: string, action: OwnerAction, selected?: string) => {
     const hash = await sendOnce(services, address, action, setStage);
     setLastHash(hash);
     try {
-      await load(address);
+      await load(address, selected);
     } catch {
       setAccount(null);
       setStatus("disconnected");
@@ -276,6 +296,11 @@ export function useAccount(services: Services) {
     await services.x.signIn(address, (message) => services.wallet.signMessage(message, address));
     if ((await services.x.session())?.wallet !== address) throw new LinkProblem("failed");
   };
+  /** The old vault keeps its XLM and its rules until the owner opens it again. */
+  const replaceVault = (address: string, vault: string) =>
+    attempt(() =>
+      submit(address, { kind: "replaceVault", vault }, replacementVaultAddress(address)),
+    );
   /** The name goes first: alone it allows nothing, and an approval without it would be unusable. */
   const approvePayee = (address: string, vault: string, payee: PayeeName & { allowance: bigint }) =>
     attempt(async () => {
@@ -324,6 +349,7 @@ export function useAccount(services: Services) {
     fund,
     run,
     approvePayee,
+    replaceVault,
     linkX,
     unlinkX,
     logout,

@@ -310,11 +310,21 @@ export const es: Messages = {
     linkedBody: "Solo los posts de esta cuenta pueden usar tu bóveda, dentro de tus reglas.",
     unlink: "Desvincular",
   },
+  otherVault: {
+    hasNew: "También tienes una bóveda nueva, que puede pagar a personas.",
+    openNew: "Abrir la bóveda nueva",
+    hasOld: (xlm) =>
+      `Tu bóveda anterior todavía tiene ${xlm} XLM. Ábrela para retirarlos y apagar a Peep ahí.`,
+    oldOn:
+      "Peep todavía tiene permiso en tu bóveda anterior, que está vacía. Ábrela para apagarlo.",
+    openOld: "Abrir la bóveda anterior",
+  },
   payees: {
     title: "Personas a las que Peep puede pagar",
     body: "Peep solo puede enviar XLM de tu bóveda a las personas que apruebes aquí, cada una hasta un límite.",
     oldVault:
-      "Tu bóveda se creó antes de que existieran los pagos, así que solo puede hacer cambios.",
+      "Esta bóveda se creó antes de que existieran los pagos, así que solo puede hacer cambios. Puedes crear una nueva con la misma billetera. Esta queda como está, con tu XLM, y puedes abrirla cuando quieras.",
+    newVault: "Crear bóveda nueva",
     left: (amount) => `Quedan ${amount} XLM`,
     add: "Aprobar a alguien",
     change: "Cambiar",

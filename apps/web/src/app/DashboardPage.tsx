@@ -7,6 +7,7 @@ import { Overview } from "./Overview.tsx";
 import { liveServices, type Services } from "./services.ts";
 import { Setup, stepsDone } from "./Setup.tsx";
 import { explain, shortAddress, transactionUrl } from "./text.ts";
+import { OtherVault } from "./OtherVault.tsx";
 import { useAccount } from "./useAccount.ts";
 
 export default function DashboardPage({ services: given }: { services?: Services }) {
@@ -61,6 +62,13 @@ export default function DashboardPage({ services: given }: { services?: Services
           )}
         </section>
       )}
+      {account && (
+        <OtherVault
+          account={account}
+          stage={stage}
+          onOpen={(id) => void session.selectVault(account.address, id)}
+        />
+      )}
       {session.status === "restoring" ? (
         <div className="loading-page" role="status">
           <Mascot className="mascot-hop" />
@@ -80,6 +88,7 @@ export default function DashboardPage({ services: given }: { services?: Services
           quote={quote}
           onAction={(action) => session.run(account.address, action)}
           onApprovePayee={(payee) => session.approvePayee(account.address, account.vaultId, payee)}
+          onReplaceVault={() => void session.replaceVault(account.address, account.vaultId)}
           onLinkX={() => void session.linkX(account.address)}
           onUnlinkX={() => void session.unlinkX(account.address)}
           onClearProblem={session.clearProblem}
