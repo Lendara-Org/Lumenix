@@ -9,7 +9,13 @@ import {
   type WalletState,
 } from "@peep/stellar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LinkProblem, linkResult, type OrderSummary } from "./link.ts";
+import {
+  LinkProblem,
+  linkResult,
+  PayeeProblem,
+  type OrderSummary,
+  type PayeeName,
+} from "./link.ts";
 import type { Bot, Services } from "./services.ts";
 import { recover, sendOnce } from "./pending.ts";
 import { ONE } from "./text.ts";
@@ -22,6 +28,7 @@ export interface Account {
   vaultXlm: bigint;
   activity: ActivityEvent[];
   orders: OrderSummary[];
+  payeeNames: PayeeName[];
   activityUnavailable: boolean;
   staleLink: boolean;
   signedIn: boolean;
@@ -68,6 +75,10 @@ async function readAccount(
         session?.wallet === address ? services.x.orders(address, vaultId).catch(() => null) : [],
       ])
     : [0n, [], []];
+  const payeeNames =
+    bot?.payments && session?.wallet === address
+      ? await services.x.payees(address).catch(() => [])
+      : [];
   const readAt = Math.floor(Date.now() / 1000);
   const xHandle = session?.wallet === address ? session.xHandle : null;
   const staleLink =
@@ -80,6 +91,7 @@ async function readAccount(
     vaultXlm,
     activityUnavailable: activity === null || orders === null,
     orders: orders ?? [],
+    payeeNames,
     activity: activity ?? [],
     bot,
     xHandle,
@@ -247,23 +259,33 @@ export function useAccount(services: Services) {
       await load(address);
     });
 
-  const run = (address: string, action: OwnerAction) =>
-    attempt(async () => {
-      const hash = await sendOnce(services, address, action, setStage);
-      setLastHash(hash);
-      try {
-        await load(address);
-      } catch {
-        setAccount(null);
-        setStatus("disconnected");
-        setProblem({ error: new Error("Reload required") });
-      }
-    });
+  const submit = async (address: string, action: OwnerAction) => {
+    const hash = await sendOnce(services, address, action, setStage);
+    setLastHash(hash);
+    try {
+      await load(address);
+    } catch {
+      setAccount(null);
+      setStatus("disconnected");
+      setProblem({ error: new Error("Reload required") });
+    }
+  };
+  const run = (address: string, action: OwnerAction) => attempt(() => submit(address, action));
   const prove = async (address: string) => {
     setStage("signing");
     await services.x.signIn(address, (message) => services.wallet.signMessage(message, address));
     if ((await services.x.session())?.wallet !== address) throw new LinkProblem("failed");
   };
+  /** The name goes first: alone it allows nothing, and an approval without it would be unusable. */
+  const approvePayee = (address: string, vault: string, payee: PayeeName & { allowance: bigint }) =>
+    attempt(async () => {
+      const { handle, address: wallet, allowance } = payee;
+      if (!(await services.stellar.wallet(wallet)).exists) throw new PayeeProblem("missing");
+      if ((await services.x.session())?.wallet !== address) await prove(address);
+      setStage("preparing");
+      await services.x.savePayee({ handle, address: wallet });
+      await submit(address, { kind: "setPayee", vault, payee: wallet, allowance });
+    });
   const linkX = (address: string) =>
     attempt(async () => {
       await prove(address);
@@ -301,6 +323,7 @@ export function useAccount(services: Services) {
     connect,
     fund,
     run,
+    approvePayee,
     linkX,
     unlinkX,
     logout,

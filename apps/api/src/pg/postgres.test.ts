@@ -211,7 +211,12 @@ it("authenticates the monitor and rejects public invocations, live X and non-tes
   expect(apiPath("/api/peep?__path=me%2Forders&vault=V")).toBe("/me/orders?vault=V");
   expect(apiPath("/api/health")).toBe("/health");
   expect((await app.inject("/health")).statusCode).toBe(200);
-  expect((await app.inject("/bot")).json()).toMatchObject({ live: false, canLinkX: false });
+  expect((await app.inject("/bot")).json()).toMatchObject({
+    live: false,
+    canLinkX: false,
+    payments: false,
+  });
+  expect((await app.inject("/me/payees")).statusCode).toBe(404);
   const url = "/jobs/worker",
     headers = { authorization: "Bearer " + secret };
   expect((await app.inject(url)).statusCode).toBe(401);

@@ -28,6 +28,11 @@ Later that day, `pnpm demo:swap` ran two simulated posts, `@Peep_Trade send 1 XL
 through the bot's parser, database and worker, with an allowance of 1.5 XLM. The first
 [paid 1 XLM](https://stellar.expert/explorer/testnet/tx/0ae97a9fcbf4d94d1e31c00a1fafea98bc29f6c2b28118fa2103d0f3362c55b7). The second was rejected before signing, above the allowance.
 
+The dashboard ran in a real browser against that vault. A script signed with the throwaway key in place
+of Varial, and a local API kept the name. It
+[approved the recipient for 3 XLM](https://stellar.expert/explorer/testnet/tx/fd4377e6c9c05715be39723c4a6b5258d676a76bae15b0b5866a460a09e54a54) and
+[removed it](https://stellar.expert/explorer/testnet/tx/7afea40871ffd091bbfb97b6597fc352cedaaa6ec238e0c17a1a4e46ea132e97).
+
 In simulation, the vault also refused a payment before the approval (9017) and one above the
 allowance (9018).
 

@@ -96,6 +96,11 @@ export function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** Vaults cannot be upgraded, so the earlier ones will only ever swap. */
+export function supportsPayments(vault: Vault): boolean {
+  return TESTNET.paymentWasmHashes.some((hash) => hash === vault.wasmHash);
+}
+
 export function trustedVault(vault: Vault, owner: string): boolean {
   const { assets, aquarius, vaultWasmHashes } = TESTNET;
   return (

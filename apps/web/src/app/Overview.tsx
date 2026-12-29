@@ -7,14 +7,15 @@ import { Mascot, type Mood } from "../ui/Mascot.tsx";
 import { botState, type BotState } from "./checks.ts";
 import { Dialog } from "./Dialog.tsx";
 import { ActionButton, AmountForm, RulesForm } from "./forms.tsx";
+import { PayeeForm, Payees, type NewPayee, type Payee } from "./Payees.tsx";
 import { PostComposer } from "./PostComposer.tsx";
-import type { OrderSummary } from "./link.ts";
+import type { OrderSummary, PayeeName } from "./link.ts";
 import type { Services } from "./services.ts";
 import { shortAddress, show, timeLeft, transactionUrl } from "./text.ts";
 import { XAccount } from "./XAccount.tsx";
 import type { Account, Stage } from "./useAccount.ts";
 
-type Panel = "deposit" | "withdraw" | "rules" | "revoke";
+type Panel = "deposit" | "withdraw" | "rules" | "revoke" | "payee" | "removePayee";
 
 interface OverviewProps {
   account: Account;
@@ -24,6 +25,7 @@ interface OverviewProps {
   quote: Services["stellar"]["quote"];
   /** Resolves to true when the network confirmed it. */
   onAction: (action: OwnerAction) => Promise<boolean>;
+  onApprovePayee: (payee: NewPayee) => Promise<boolean>;
   onLinkX: () => void;
   onUnlinkX: () => void;
   onClearProblem: () => void;
@@ -38,9 +40,12 @@ export function Overview(props: OverviewProps) {
     withdraw: t.withdrawTitle,
     rules: t.rules,
     revoke: t.turnOffTitle,
+    payee: messages.payees.approveTitle,
+    removePayee: messages.payees.removeTitle,
   };
 
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [payee, setPayee] = useState<Payee | null>(null);
   const { policy } = vault;
   const state = botState(vault, account.vaultXlm, account.bot?.operator ?? null, account.readAt);
   // The vault keeps what is left; the total is in the event of the last rules.
@@ -179,6 +184,24 @@ export function Overview(props: OverviewProps) {
                 )}
               </div>
             </section>
+
+            <Payees
+              account={account}
+              vault={vault}
+              stage={stage}
+              onAdd={() => {
+                setPayee(null);
+                open("payee");
+              }}
+              onChange={(next) => {
+                setPayee(next);
+                open("payee");
+              }}
+              onRemove={(next) => {
+                setPayee(next);
+                open("removePayee");
+              }}
+            />
           </div>
 
           <div>
@@ -267,6 +290,41 @@ export function Overview(props: OverviewProps) {
                 </div>
               </>
             )}
+            {panel === "payee" && (
+              <PayeeForm
+                owner={account.address}
+                {...(payee && { current: payee })}
+                stage={stage}
+                onSubmit={(next) => {
+                  void props.onApprovePayee(next).then((done) => {
+                    if (done) setPanel(null);
+                  });
+                }}
+              />
+            )}
+            {panel === "removePayee" && payee && (
+              <>
+                <p>
+                  {messages.payees.removeBody} <code>{payee.address}</code>
+                </p>
+                <div className="actions">
+                  <ActionButton
+                    stage={stage}
+                    className="danger"
+                    onClick={() =>
+                      void act({
+                        kind: "setPayee",
+                        vault: account.vaultId,
+                        payee: payee.address,
+                        allowance: 0n,
+                      })
+                    }
+                  >
+                    {messages.payees.remove}
+                  </ActionButton>
+                </div>
+              </>
+            )}
             {problem && (
               <p className="problem" role="alert">
                 {problem}
@@ -319,9 +377,15 @@ const PILLS: Record<ActivityEvent["name"], string> = {
   withdrawn: "pill-sky",
   policy_set: "pill-mint",
   revoked: "pill-coral",
+  payee_set: "pill-mint",
+  paid: "pill-gold",
 };
 
-function describe(event: ActivityEvent, t: Messages["activity"]): string {
+function describe(event: ActivityEvent, t: Messages["activity"], names: PayeeName[]): string {
+  const who = (address: string) => {
+    const name = names.find((known) => known.address === address);
+    return name ? `@${name.handle}` : shortAddress(address);
+  };
   switch (event.name) {
     case "swapped":
       return t.swapped(show(event.amount_in), show(event.amount_out));
@@ -341,6 +405,12 @@ function describe(event: ActivityEvent, t: Messages["activity"]): string {
       return t.rules(show(event.max_per_trade));
     case "revoked":
       return t.revoked;
+    case "payee_set":
+      return event.allowance === 0n
+        ? t.payeeRemoved(who(event.payee))
+        : t.payeeSet(who(event.payee), show(event.allowance));
+    case "paid":
+      return t.paid(show(event.amount), who(event.payee));
   }
 }
 
@@ -378,10 +448,12 @@ function Activity({ account }: { account: Account }) {
                 <div>
                   <strong>
                     {event.name !== "order"
-                      ? describe(event, t)
+                      ? describe(event, t, account.payeeNames)
                       : event.status === "confirmed" && event.amountOut !== null
-                        ? t.swapped(show(event.amountIn), show(event.amountOut))
-                        : `${t.states[event.status]} · ${show(event.amountIn)} XLM`}
+                        ? event.payeeHandle
+                          ? t.paid(show(event.amountIn), `@${event.payeeHandle}`)
+                          : t.swapped(show(event.amountIn), show(event.amountOut))
+                        : `${t.states[event.status]} · ${show(event.amountIn)} XLM${event.payeeHandle ? ` → @${event.payeeHandle}` : ""}`}
                   </strong>
                   <br />
                   {event.txHash ? (

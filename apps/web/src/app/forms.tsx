@@ -242,6 +242,8 @@ export function RulesForm({ operator, price, current, stage, onSubmit }: RulesFo
 }
 
 interface TextFieldProps {
+  inputMode?: "decimal" | "text";
+  readOnly?: boolean;
   label: string;
   hint: string;
   value: string;
@@ -249,13 +251,24 @@ interface TextFieldProps {
   onChange: (value: string) => void;
 }
 
-function TextField({ label, hint, value, error, onChange }: TextFieldProps) {
+export function TextField({
+  label,
+  hint,
+  value,
+  error,
+  inputMode = "decimal",
+  readOnly,
+  onChange,
+}: TextFieldProps) {
   return (
     <label className="field">
       <span>{label}</span>
       <input
-        inputMode="decimal"
+        inputMode={inputMode}
+        readOnly={readOnly}
         autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
         value={value}
         aria-invalid={error !== null}
         onChange={(event) => {

@@ -9,7 +9,7 @@ import {
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import DashboardPage from "./DashboardPage.tsx";
-import type { Session } from "./link.ts";
+import { PayeeProblem, type Session } from "./link.ts";
 import type { Services } from "./services.ts";
 import { WalletProblem } from "./wallet.ts";
 
@@ -31,6 +31,9 @@ function world() {
     canLinkX: true,
     live: false,
     session: null as Session | null,
+    payments: false,
+    names: [] as { handle: string; address: string }[],
+    payeeExists: true,
   };
   const log = (event: object) => {
     const id = String(state.events.length);
@@ -62,6 +65,15 @@ function world() {
       state.vault = { ...vault, policy: { ...vault.policy, enabled: false } };
       log({ name: "revoked" });
     }
+    if (action.kind === "setPayee" && vault) {
+      const { payee, allowance } = action;
+      const others = Object.entries(vault.payees).filter(([address]) => address !== payee);
+      state.vault = {
+        ...vault,
+        payees: Object.fromEntries(allowance ? [...others, [payee, allowance]] : others),
+      };
+      log({ name: "payee_set", payee, allowance });
+    }
     if (action.kind === "deposit") {
       state.balance += action.amount;
       log({ name: "deposited", amount: action.amount });
@@ -78,9 +90,9 @@ function world() {
     exclusive: (_key, task) => task(),
     stellar: {
       reconcile: () => Promise.resolve("cafe".repeat(16)),
-      wallet: () =>
+      wallet: (address) =>
         Promise.resolve({
-          exists: state.funded,
+          exists: address === OWNER ? state.funded : state.payeeExists,
           total: state.funded ? 103n * XLM : 0n,
           spendable: state.funded ? 100n * XLM : 0n,
           aqua: state.aqua,
@@ -109,6 +121,11 @@ function world() {
     },
     x: {
       orders: () => Promise.resolve([]),
+      payees: () => Promise.resolve([...state.names]),
+      savePayee: (name) => {
+        state.names.push({ ...name, handle: name.handle.toLowerCase() });
+        return Promise.resolve();
+      },
       logout: () => Promise.resolve(),
       session: () => Promise.resolve(state.session),
       signIn: async (address, signMessage) => {
@@ -128,6 +145,7 @@ function world() {
         operator: state.operator,
         canLinkX: state.canLinkX,
         live: state.live,
+        payments: state.payments,
       }),
     fund: () => {
       state.funded = true;
@@ -558,6 +576,7 @@ it("offers only the authorized amount in a bounded X session", async () => {
       operator: BOT,
       handle: "Peep_Trade",
       canLinkX: true,
+      payments: false,
       trialUntil: Math.floor(Date.now() / 1000) + 300,
     });
   render(<DashboardPage services={services} />);
@@ -565,4 +584,126 @@ it("offers only the authorized amount in a bounded X session", async () => {
   fireEvent.change(screen.getByLabelText(/You swap/), { target: { value: "1" } });
   expect(screen.queryByRole("link", { name: "Post on X" })).toBeNull();
   expect(screen.getByText("This test accepts one swap of 2 XLM.")).toBeDefined();
+});
+
+const FRIEND = "GCG2R2ETKZQ3GDTE6YUZE2AXZXZDBTO5JB3KKYLIFI5HKRSSCXOGVROG";
+
+function readyToPay() {
+  const network = ready();
+  const { state } = network;
+  state.payments = true;
+  state.session = { wallet: OWNER, xHandle: null };
+  if (state.vault)
+    state.vault = { ...state.vault, wasmHash: TESTNET.paymentWasmHashes[0], payees: {} };
+  return network;
+}
+
+async function fillPayee(handle: string, address: string, limit: string) {
+  await click("Approve someone");
+  for (const [label, value] of [
+    [/X username/, handle],
+    [/Stellar address/, address],
+    [/Limit, in XLM/, limit],
+  ] as const)
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+it("approves a person after confirming the address, changes the limit and removes them", async () => {
+  const { services, state, sign } = readyToPay();
+  render(<DashboardPage services={services} />);
+  await fillPayee("@Ar3lisa", FRIEND, "4");
+  const approve = screen.getByRole("button", { name: "Approve" });
+  expect(approve).toHaveProperty("disabled", true);
+  expect(screen.getByRole("dialog").textContent).toContain(FRIEND);
+  fireEvent.click(screen.getByLabelText(/Ar3lisa gave me this address/));
+  fireEvent.click(approve);
+
+  expect(await screen.findByText("@ar3lisa")).toBeDefined();
+  expect(state.vault?.payees).toEqual({ [FRIEND]: 4n * XLM });
+  expect(state.names).toEqual([{ handle: "ar3lisa", address: FRIEND }]);
+  expect(sign).toHaveBeenCalledOnce();
+  expect(screen.getByText("@peep send 1 XLM to @ar3lisa")).toBeDefined();
+  expect(screen.getByText("Approved @ar3lisa: up to 4 XLM")).toBeDefined();
+
+  await click("Change @ar3lisa");
+  expect(screen.getByLabelText(/Stellar address/)).toHaveProperty("readOnly", true);
+  fireEvent.change(screen.getByLabelText(/Limit, in XLM/), { target: { value: "6" } });
+  fireEvent.click(screen.getByLabelText(/gave me this address/));
+  await click("Approve");
+  await waitFor(() => {
+    expect(state.vault?.payees).toEqual({ [FRIEND]: 6n * XLM });
+  });
+
+  await click("Remove @ar3lisa");
+  await click("Remove");
+  await waitFor(() => {
+    expect(state.vault?.payees).toEqual({});
+  });
+  expect(await screen.findByText("Removed @ar3lisa")).toBeDefined();
+});
+
+it("does not approve a bad address, the owner's own, or one that is not active", async () => {
+  const { services, state, sign } = readyToPay();
+  render(<DashboardPage services={services} />);
+  for (const address of [OWNER, vaultAddress(OWNER), FRIEND.slice(0, -1)]) {
+    await fillPayee("ar3lisa", address, "4");
+    expect(screen.getByRole("alert").textContent).toContain("another Stellar wallet");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await click("Close");
+  }
+  state.payeeExists = false;
+  await fillPayee("ar3lisa", FRIEND, "4");
+  fireEvent.click(screen.getByRole("checkbox"));
+  await click("Approve");
+  expect((await screen.findByRole("alert")).textContent).toContain("not active");
+  expect(state.names).toEqual([]);
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("signs nothing if the name cannot be saved", async () => {
+  const { services, sign } = readyToPay();
+  services.x.savePayee = () => Promise.reject(new PayeeProblem("unsaved"));
+  render(<DashboardPage services={services} />);
+  await fillPayee("ar3lisa", FRIEND, "4");
+  fireEvent.click(screen.getByRole("checkbox"));
+  await click("Approve");
+  expect((await screen.findByRole("alert")).textContent).toContain("Nothing was approved");
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("shows payments in the activity and addresses without a name", async () => {
+  const { services, state, log } = readyToPay();
+  if (state.vault) state.vault = { ...state.vault, payees: { [FRIEND]: 2n * XLM } };
+  log({ name: "paid", payee: FRIEND, amount: 2n * XLM });
+  services.x.orders = () =>
+    Promise.resolve([
+      {
+        id: 1,
+        status: "rejected",
+        postedAt: 1,
+        amountIn: 3n * XLM,
+        amountOut: null,
+        txHash: null,
+        error: null,
+        payeeHandle: "bea",
+      },
+    ]);
+  render(<DashboardPage services={services} />);
+  expect(await screen.findByText("Sent 2 XLM to GCG2…VROG")).toBeDefined();
+  expect(screen.getByText(/2 XLM left/)).toBeDefined();
+  expect(screen.getByText("Rejected · 3 XLM → @bea")).toBeDefined();
+  expect(screen.queryByText(/To pay, post/)).toBeNull();
+});
+
+it("explains that an older vault cannot pay, and hides payments where the API has none", async () => {
+  const { services, state } = readyToPay();
+  if (state.vault) state.vault = { ...state.vault, wasmHash: TESTNET.vaultWasmHashes[1] };
+  const { unmount } = render(<DashboardPage services={services} />);
+  expect(await screen.findByText(/created before payments existed/)).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Approve someone" })).toBeNull();
+  unmount();
+  state.payments = false;
+  render(<DashboardPage services={services} />);
+  await screen.findByRole("heading", { name: "Dashboard" });
+  expect(screen.queryByText("People Peep can pay")).toBeNull();
 });

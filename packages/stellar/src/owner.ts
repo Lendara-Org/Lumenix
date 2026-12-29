@@ -22,7 +22,7 @@ import {
   StellarReader,
 } from "./reader.ts";
 import { TESTNET } from "./testnet.ts";
-import { trustedVault, type Vault } from "./vault.ts";
+import { supportsPayments, trustedVault, type Vault } from "./vault.ts";
 
 const AQUA = new Asset("AQUA", TESTNET.assets.AQUA.issuer);
 
@@ -52,6 +52,8 @@ export type OwnerAction =
   | { kind: "createVault" }
   | { kind: "setRules"; vault: string; rules: Rules }
   | { kind: "revoke"; vault: string }
+  /** Replaces what a recipient may still receive. Zero removes it. */
+  | { kind: "setPayee"; vault: string; payee: string; allowance: bigint }
   | { kind: "deposit"; vault: string; amount: bigint }
   | { kind: "withdraw"; vault: string; token: string; amount: bigint };
 
@@ -72,6 +74,8 @@ const eventSchema = z.discriminatedUnion("name", [
   z.object({ name: z.literal("withdrawn"), amount, token: z.string() }),
   z.object({ name: z.literal("policy_set"), max_per_trade: amount, budget: amount }),
   z.object({ name: z.literal("revoked") }),
+  z.object({ name: z.literal("payee_set"), payee: z.string(), allowance: amount }),
+  z.object({ name: z.literal("paid"), payee: z.string(), amount }),
 ]);
 
 export type ActivityEvent = z.infer<typeof eventSchema> & {
@@ -195,6 +199,11 @@ export class OwnerClient extends StellarReader<Rpc> {
           action.rules.maxPerTrade * action.rules.minRate >= 1n << 127n)
       )
         throw new Error("Unsafe policy");
+      if (
+        action.kind === "setPayee" &&
+        (!supportsPayments(vault) || !isWallet(action.payee) || action.allowance < 0n)
+      )
+        throw new Error("Unsafe recipient");
     }
     if (action.kind === "deposit") {
       const { state, canReceive } = await this.#readWallet(owner);
@@ -294,6 +303,10 @@ export class OwnerClient extends StellarReader<Rpc> {
   }
 }
 
+export function isWallet(address: string): boolean {
+  return StrKey.isValidEd25519PublicKey(address);
+}
+
 /**
  * One vault per wallet, at an address that depends only on the wallet. The
  * owner finds it again from any device and nobody has to store it.
@@ -346,6 +359,12 @@ function operationFor(owner: string, action: OwnerAction): xdr.Operation {
     }
     case "revoke":
       return new Contract(action.vault).call("revoke");
+    case "setPayee":
+      return new Contract(action.vault).call(
+        "set_payee",
+        new Address(action.payee).toScVal(),
+        i128(action.allowance),
+      );
     case "deposit":
       return new Contract(action.vault).call("deposit", i128(action.amount));
     case "withdraw":
@@ -358,10 +377,11 @@ function operationFor(owner: string, action: OwnerAction): xdr.Operation {
 }
 
 function decodeEvent(event: rpc.Api.EventResponse): ActivityEvent | null {
-  const [name, , token] = event.topic.map((topic): unknown => scValToNative(topic));
+  // The third topic is a token or a recipient, depending on the event.
+  const [name, , subject] = event.topic.map((topic): unknown => scValToNative(topic));
   const data = scValToNative(event.value) as object;
   // A later contract version may add events; they are left out, not guessed.
-  const parsed = eventSchema.safeParse({ ...data, name, token });
+  const parsed = eventSchema.safeParse({ ...data, name, token: subject, payee: subject });
   if (!parsed.success) return null;
   return { ...parsed.data, id: event.id, at: event.ledgerClosedAt, txHash: event.txHash };
 }

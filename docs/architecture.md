@@ -40,8 +40,9 @@ flowchart LR
 ## Payments from the vault
 
 The contract does this and [it ran on testnet](testnet-evidence.md). The bot
-understands `send 2 XLM to @name`, tested only with simulated posts. The dashboard cannot approve
-recipients yet, so nobody can use it. Vaults created before 2026-12-29 can only swap, and cannot be upgraded.
+understands `send 2 XLM to @name`, tested only with simulated posts. The dashboard approves the
+recipients, but only with an API that uses SQLite, so not on the public site yet. Vaults created
+before 2026-12-29 can only swap, and cannot be upgraded.
 
 - The owner approves each recipient with `set_payee` and a total allowance. The operator can only
   `pay` approved recipients. An allowance of zero removes one, and a vault holds up to 20.
@@ -58,6 +59,10 @@ recipients yet, so nobody can use it. Vaults created before 2026-12-29 can only 
 - Only the local SQLite database has these tables. The cloud API refuses payments.
 - The vault knows addresses, not X accounts. If the wrong address is approved for a handle, the
   contract cannot notice it, so the owner must check the address before signing.
+- The dashboard saves the name through `POST /me/payees`, with the wallet session, and then asks the
+  owner to sign `set_payee`. If the name cannot be saved, nothing is signed. The recipient is not
+  asked and proves nothing: the owner gets the address from them and confirms it.
+- `GET /bot` says in `payments` whether the API can keep names. If not, the dashboard hides payments.
 
 ## Dashboard
 

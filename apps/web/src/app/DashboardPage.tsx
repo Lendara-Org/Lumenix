@@ -79,6 +79,7 @@ export default function DashboardPage({ services: given }: { services?: Services
           problem={problem}
           quote={quote}
           onAction={(action) => session.run(account.address, action)}
+          onApprovePayee={(payee) => session.approvePayee(account.address, account.vaultId, payee)}
           onLinkX={() => void session.linkX(account.address)}
           onUnlinkX={() => void session.unlinkX(account.address)}
           onClearProblem={session.clearProblem}

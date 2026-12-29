@@ -751,6 +751,20 @@ h1 span {
 .field [aria-invalid="true"] {
   border-color: #b3261e;
 }
+.field [readonly] {
+  background: transparent;
+}
+.confirm {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.confirm input {
+  width: 24px;
+  height: 24px;
+}
 .slider {
   display: grid;
   gap: 12px;
