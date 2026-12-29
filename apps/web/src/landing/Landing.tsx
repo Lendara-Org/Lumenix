@@ -6,6 +6,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Mascot } from "../ui/Mascot.tsx";
 import { Footer, GITHUB_URL, Header } from "../ui/Shell.tsx";
 import { HeroStory } from "./HeroStory.tsx";
+import { PeepSection } from "../peeps/PeepSection.tsx";
 import { Playground } from "./Playground.tsx";
 
 const SAMPLE_TX =
@@ -22,6 +23,7 @@ export function Landing() {
           <nav className="header-nav" aria-label={t.shell.main}>
             <a href="#how-it-works">{t.shell.howItWorks}</a>
             <a href="#limits">{t.shell.limits}</a>
+            <a href="#peeps">{t.shell.yourPeep}</a>
             <a href={GITHUB_URL} target="_blank" rel="noreferrer">
               GitHub
             </a>
@@ -127,6 +129,8 @@ export function Landing() {
             <p>{t.practice.outro}</p>
           </div>
         </section>
+
+        <PeepSection />
 
         <Ownership />
 
