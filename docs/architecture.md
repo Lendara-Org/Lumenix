@@ -42,7 +42,7 @@ flowchart LR
 ## Payments from the vault
 
 The contract does this and [it ran on testnet](testnet-evidence.md). The bot
-understands `send 2 XLM to @name`, tested only with simulated posts. The dashboard approves the
+understands `send 2 XLM to @name`, and has done it from a real X post. The dashboard approves the
 recipients. On the public site that waits for the second cloud migration. Vaults created
 before 2026-12-29 can only swap, and cannot be upgraded, but their owner can create a second one.
 
@@ -70,7 +70,7 @@ before 2026-12-29 can only swap, and cannot be upgraded, but their owner can cre
 ## USDC vault
 
 An owner can also create a vault that holds Circle's test USDC and only pays people. It
-[ran on testnet](testnet-evidence.md) with throwaway wallets, but no real X post has used it yet.
+[paid from a real X post](testnet-evidence.md) on 2026-12-29.
 
 - It is the same contract, unchanged, with USDC as the deposited token and the Aquarius USDC/XLM pool.
   Its address comes from the owner's wallet, like the others.

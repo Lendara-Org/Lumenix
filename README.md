@@ -65,6 +65,11 @@ reached the ledger **24 seconds** after the post.
 The owner first [approved that recipient on chain](https://stellar.expert/explorer/testnet/tx/9dd833ab4204dcab611b8dd2b88bfb49f2f7f80e9feb5af44b613f7e64bf72b0)
 for up to 5 XLM. The vault refuses to pay anyone the owner has not approved.
 
+An hour later, `@Peep_Trade send 2 USDC to @karu_giann` paid 2 of Circle's test USDC from a separate
+vault, **20 seconds** after the post.
+
+[The post](https://x.com/Anouk_Rimola/status/2138051193327042579) · [The bot's reply](https://x.com/Peep_Trade/status/2138051283500097595) · [The transaction](https://stellar.expert/explorer/testnet/tx/f6a264915a4e2fdefbfb2ab476b29ccd7eefbfa6f3fec14327d9edf5ef0f59c2)
+
 > **Stellar Testnet only.** The dashboard is public. The bot is not: each X request costs money, so
 > only the team's three X accounts can use it, and it ran on a team computer for these tests.
 > X is off on the public site. The contracts have not been independently audited.
@@ -81,8 +86,7 @@ Peep gives each owner a personal Soroban vault. The owner deposits XLM and signs
 names one operator, limits each trade, caps total spending and sets a minimum exchange rate and
 expiry. The operator can request one kind of trade, **XLM → AQUA**, through a fixed Aquarius pool. It
 can also send XLM, but only to recipients the owner approved, each up to its own total. A
-separate vault can hold test USDC and only pay people. Its payments ran on testnet, but not yet from a
-real X post.
+separate vault can hold test USDC and only pay people. It has paid from a real X post.
 
 The operator cannot withdraw the deposit, change the rules or approve a recipient. The owner can
 revoke permission and withdraw the remaining balance directly from the vault.
@@ -111,13 +115,13 @@ deposit test XLM.
 The bot reads these commands in English. Practice mode uses the same
 parser with a sample price.
 
-| Command                            | What it requests                                    |
-| ---------------------------------- | --------------------------------------------------- |
-| `@Peep_Trade quote 2 XLM to AQUA`  | Estimate the output without spending XLM.           |
-| `@Peep_Trade swap 2 XLM to AQUA`   | Request a trade within the current policy.          |
-| `@Peep_Trade send 2 XLM to @name`  | Pay a recipient the owner approved.                 |
-| `@Peep_Trade send 2 USDC to @name` | The same, from the USDC vault. Not yet tested on X. |
-| `@Peep_Trade status`               | Ask for the latest order result.                    |
+| Command                            | What it requests                           |
+| ---------------------------------- | ------------------------------------------ |
+| `@Peep_Trade quote 2 XLM to AQUA`  | Estimate the output without spending XLM.  |
+| `@Peep_Trade swap 2 XLM to AQUA`   | Request a trade within the current policy. |
+| `@Peep_Trade send 2 XLM to @name`  | Pay a recipient the owner approved.        |
+| `@Peep_Trade send 2 USDC to @name` | The same, from the USDC vault.             |
+| `@Peep_Trade status`               | Ask for the latest order result.           |
 
 ## Why Stellar?
 

@@ -3,6 +3,24 @@
 Every status below was read from Stellar RPC. Testnet is reset a few times a
 year, so these links will stop working.
 
+## USDC payment from a real X post, 2026-12-29
+
+The same owner paid the same recipient in Circle's test USDC, from a separate vault created in the
+dashboard with the Varial extension. The API ran in the limited mode of `X_TRIAL_UNTIL`.
+
+- Vault: `CBD3SDG5JXBH5UXVMZ2JROFDKVLXTFIH6E2WZLGRSO54BDCOFVOMXOPS`, with 10 USDC and the Wasm hash
+  `afe6ced928a1f623df810261f0973b887be73b089dd32100c5f7351549a7a971`
+- Policy: 3 USDC per order and 10 USDC in total. Recipient approved for up to 7 USDC.
+
+| Time (UTC) | Step                                                              | Evidence                                                                                                                |
+| ---------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 23:15:02   | The linked account posts `@Peep_Trade send 2 USDC to @karu_giann` | [Post](https://x.com/Anouk_Rimola/status/2138051193327042579)                                                           |
+| 23:15:22   | 2 USDC sent to the recipient, ledger 6512492                      | [f6a26491](https://stellar.expert/explorer/testnet/tx/f6a264915a4e2fdefbfb2ab476b29ccd7eefbfa6f3fec14327d9edf5ef0f59c2) |
+| After it   | The bot answers and turns itself off                              | [Reply](https://x.com/Peep_Trade/status/2138051283500097595)                                                            |
+
+The recipient's balance went from 6446.2816425 to 6448.2816425 USDC. Afterwards the vault held 8 USDC,
+with 8 USDC of budget left, an allowance of 5 USDC for the recipient and the nonce at 1.
+
 ## Payment from a real X post, 2026-12-29
 
 A post paid another X user from the owner's vault. The API ran on a team computer in the limited mode
