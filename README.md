@@ -106,8 +106,8 @@ In the [dashboard](https://peep-trade.vercel.app/app), connect Varial on Testnet
 trustline so your wallet can receive the token, create or recover your vault, set the rules and
 deposit test XLM.
 
-The bot reads these commands in English. Practice mode accepts all of
-them except `send`, with a sample price.
+The bot reads these commands in English. Practice mode uses the same
+parser with a sample price.
 
 | Command                           | What it requests                           |
 | --------------------------------- | ------------------------------------------ |
