@@ -3,7 +3,7 @@
     <img src="docs/assets/readme/hero.png" width="900" alt="Peep — Post it. Swap it. Stellar Hacks: Full Orbit.">
   </a>
 
-  <h1>Peep · XLM to AQUA</h1>
+  <h1>Peep · Swap and pay from X</h1>
   <p><strong>Swap or pay from X. Let your Stellar vault enforce the rules.</strong><br>
   <sub>Testnet only · Live wallet dashboard · Real swaps and payments from X posts</sub></p>
   <p>
@@ -17,6 +17,7 @@
     <img alt="Stellar Testnet" src="https://img.shields.io/badge/Stellar-Testnet-87cedc?labelColor=080706">
     <img alt="Soroban Rust" src="https://img.shields.io/badge/Soroban-Rust-f7d254?labelColor=080706">
     <img alt="Aquarius XLM to AQUA" src="https://img.shields.io/badge/Aquarius-XLM_%E2%86%92_AQUA-e49be0?labelColor=080706">
+    <img alt="Circle USDC payments" src="https://img.shields.io/badge/Circle-USDC_payments-a9c8f5?labelColor=080706">
     <img alt="Vercel Node.js" src="https://img.shields.io/badge/Vercel-Node.js-fbefe2?labelColor=080706">
     <img alt="Supabase PostgreSQL" src="https://img.shields.io/badge/Supabase-PostgreSQL-ddf3e4?labelColor=080706">
   </p>
@@ -24,7 +25,8 @@
 
 **How much control would you give a trading bot?** With Peep, you can authorize up to 3 XLM per
 trade and 5 XLM in total. Your Soroban vault checks each request, swaps through Aquarius and
-sends the AQUA straight to your wallet. You can revoke access at any time.
+sends the AQUA straight to your wallet. It can also pay people you approved, in XLM or USDC. You can
+revoke access at any time.
 
 **Try it without a wallet.** [Open Peep](https://peep-trade.vercel.app/), select **Try a sample post**
 and drag the swap size from 2 to 6 XLM. With the limit at 3 XLM, the result changes from
@@ -44,9 +46,10 @@ On December 28, 2026, a post from a linked account moved real Testnet funds. The
 ledger **16 seconds** after the post, and the bot answered in public.
 
 <p align="center">
-  <a href="https://x.com/Anouk_Rimola/status/2137640897680740428">
-    <img src="docs/assets/readme/x-swap.png" width="560" alt="Anouk Rímola posts: @Peep_Trade swap 2 XLM to AQUA. Peep answers: Swapped 2 XLM for 655.1968226 AQUA on Stellar testnet, with the transaction hash.">
-  </a>
+  <a href="https://x.com/Anouk_Rimola/status/2137640897680740428"><img src="docs/assets/readme/x-swap.png" width="400" alt="Anouk Rímola posts: @Peep_Trade swap 2 XLM to AQUA. Peep answers: Swapped 2 XLM for 655.1968226 AQUA on Stellar testnet, with the transaction hash."></a>
+  <a href="https://stellar.expert/explorer/testnet/tx/a39866cc8b3d774a9bf625a4a53d5d27525d11c4a43d75ff30d6dc2e4eac8f13"><img src="docs/assets/readme/tx-swap.png" width="440" alt="Stellar Expert: transaction a39866cc, successful, ledger 6492927. The operator invoked swap on the vault, which returned 6551968226 units of AQUA."></a>
+  <br>
+  <sub>Left, the post and the bot's reply · Right, the transaction on Stellar Expert · Select one to open it</sub>
 </p>
 
 [The post](https://x.com/Anouk_Rimola/status/2137640897680740428) · [The bot's reply](https://x.com/Peep_Trade/status/2137640972297101633) · [The transaction](https://stellar.expert/explorer/testnet/tx/a39866cc8b3d774a9bf625a4a53d5d27525d11c4a43d75ff30d6dc2e4eac8f13)
@@ -54,11 +57,18 @@ ledger **16 seconds** after the post, and the bot answered in public.
 The vault paid 2 XLM and the owner's wallet received 655.1968226 AQUA. The owner used the Varial
 extension to create the vault, set the rules, deposit and link the X account.
 
-## A real payment from X
+## Real payments from X
 
 People asked to pay someone else with a post, so we added it. On December 29, 2026,
 `@Peep_Trade send 2 XLM to @karu_giann` sent 2 XLM from the owner's vault to a teammate's wallet. It
 reached the ledger **24 seconds** after the post.
+
+<p align="center">
+  <a href="https://x.com/Anouk_Rimola/status/2138037673944342888"><img src="docs/assets/readme/x-pay-xlm.png" width="400" alt="Anouk Rímola posts: @Peep_Trade send 2 XLM to @karu_giann. Peep answers: Sent 2 XLM to @karu_giann on Stellar testnet, with the transaction hash."></a>
+  <a href="https://stellar.expert/explorer/testnet/tx/01d021372a98d6a917f71519aa7cb149096d7e2a0e22f384603ec0e302242015"><img src="docs/assets/readme/tx-pay-xlm.png" width="440" alt="Stellar Expert: transaction 01d02137, successful, ledger 6511848. The operator invoked pay on the vault, and 2 XLM were credited to the recipient."></a>
+  <br>
+  <sub>Left, the post and the bot's reply · Right, the transaction on Stellar Expert · Select one to open it</sub>
+</p>
 
 [The post](https://x.com/Anouk_Rimola/status/2138037673944342888) · [The bot's reply](https://x.com/Peep_Trade/status/2138037774187934199) · [The transaction](https://stellar.expert/explorer/testnet/tx/01d021372a98d6a917f71519aa7cb149096d7e2a0e22f384603ec0e302242015)
 
@@ -67,6 +77,13 @@ for up to 5 XLM. The vault refuses to pay anyone the owner has not approved.
 
 An hour later, `@Peep_Trade send 2 USDC to @karu_giann` paid 2 of Circle's test USDC from a separate
 vault, **20 seconds** after the post.
+
+<p align="center">
+  <a href="https://x.com/Anouk_Rimola/status/2138051193327042579"><img src="docs/assets/readme/x-pay-usdc.png" width="400" alt="Anouk Rímola posts: @Peep_Trade send 2 USDC to @karu_giann. Peep answers: Sent 2 USDC to @karu_giann on Stellar testnet, with the transaction hash."></a>
+  <a href="https://stellar.expert/explorer/testnet/tx/f6a264915a4e2fdefbfb2ab476b29ccd7eefbfa6f3fec14327d9edf5ef0f59c2"><img src="docs/assets/readme/tx-pay-usdc.png" width="440" alt="Stellar Expert: transaction f6a26491, successful, ledger 6512492. The operator invoked pay on the USDC vault, and 2 USDC were credited to the recipient."></a>
+  <br>
+  <sub>Left, the post and the bot's reply · Right, the transaction on Stellar Expert · Select one to open it</sub>
+</p>
 
 [The post](https://x.com/Anouk_Rimola/status/2138051193327042579) · [The bot's reply](https://x.com/Peep_Trade/status/2138051283500097595) · [The transaction](https://stellar.expert/explorer/testnet/tx/f6a264915a4e2fdefbfb2ab476b29ccd7eefbfa6f3fec14327d9edf5ef0f59c2)
 
@@ -104,13 +121,14 @@ revoke permission and withdraw the remaining balance directly from the vault.
 
 <p align="center">
   <a href="https://peep-trade.vercel.app/">
-    <img src="docs/assets/readme/how-it-works.png" width="900" alt="Connect Varial and fund the vault, set spending rules, request a swap from a linked account when X is enabled, and receive AQUA in the owner wallet.">
+    <img src="docs/assets/readme/how-it-works.png" width="900" alt="Fund your vault with XLM or USDC, set your rules and approve who can be paid, post a swap or a payment from a linked account, and the vault acts if the rules pass.">
   </a>
 </p>
 
 In the [dashboard](https://peep-trade.vercel.app/app), connect Varial on Testnet, add the AQUA
 trustline so your wallet can receive the token, create or recover your vault, set the rules and
-deposit test XLM.
+deposit test XLM. A guide shows the next step. To pay in USDC, create the second vault from its tab: it has
+its own rules, approved people and link with X.
 
 The bot reads these commands in English. Practice mode uses the same
 parser with a sample price.
@@ -288,8 +306,7 @@ X rotates refresh tokens, so separate instances must never share the same bot se
 
 For a limited run like the recorded ones, set `X_TRIAL_WALLET` to the owner's address and
 `X_TRIAL_UNTIL` to a Unix time at most 10 minutes ahead. It accepts only
-`@Peep_Trade swap 2 XLM to AQUA` or `@Peep_Trade send 2 XLM to @name`, posted after the bot
-starts, and turns itself off after one reply.
+`@Peep_Trade swap 2 XLM to AQUA` or a `send` of 2 XLM or 2 USDC, posted after the bot starts, and turns itself off after one reply.
 
 Register the exact callback for the selected environment.
 
@@ -306,10 +323,10 @@ linking again. [Configuration checks](apps/api/src/config.ts) · [Bot implementa
 | Available now        | Scope                                                                                                                                          |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Public website       | English and Spanish UI, practice mode with a sample price, Testnet vault dashboard and [API health](https://peep-trade.vercel.app/api/health). |
-| Verified on Testnet  | Deposits, policy changes, Aquarius swaps, revocation, refusal after revocation and withdrawals.                                                |
-| Verified with real X | One swap with Varial and one payment, each with its post, transaction and public reply. The bot is limited to the team's accounts.             |
+| Verified on Testnet  | Deposits, policy changes, Aquarius swaps, payments in XLM and USDC, revocation, refusal after revocation and withdrawals.                      |
+| Verified with real X | One swap and two payments, in XLM and USDC, each with its post, transaction and public reply. The bot is limited to the team's accounts.       |
 | Simulated            | The sample price and commands in practice mode, and the posts in the earlier swaps of the [evidence](docs/testnet-evidence.md).                |
-| Not running yet      | X on the public site. That deployment only checks receipts.                                                                                    |
+| Not running yet      | X on the public site. That deployment only checks receipts, and its database can link only XLM vaults.                                         |
 
 ## Roadmap
 
