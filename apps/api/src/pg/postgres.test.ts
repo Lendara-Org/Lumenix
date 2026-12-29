@@ -108,6 +108,8 @@ it("shares challenges and revokes outstanding credentials across instances", asy
   const { token, post } = await link();
   await expect(peer.link(token, "state", wallet, "7", VAULT, 1, "ana")).rejects.toThrow("Stale");
   await expect(orders.create({ ...post, postedAt: NOW })).rejects.toThrow();
+  const payee = { handle: "bea", address: "GBEA" };
+  await expect(orders.create({ ...post, payee })).rejects.toThrow(/not available/);
   const o = await orders.create(post);
   await peer.accounts.unlinkX(wallet);
   expect(await db.auth.findSession(token)).toBeUndefined();

@@ -18,7 +18,10 @@ export type MentionOutcome =
   | { kind: "order"; order: Order }
   | { kind: "quote"; amountIn: bigint; amountOut: bigint }
   | { kind: "status"; order: Order | undefined }
-  | { kind: "refused"; reason: InvalidReason | "NOT_LINKED" | "POSTED_BEFORE_LINKING" };
+  | {
+      kind: "refused";
+      reason: InvalidReason | "NOT_LINKED" | "POSTED_BEFORE_LINKING" | "PAYEE_UNKNOWN";
+    };
 
 /** Turns a mention into an order or an answer. It never moves funds itself. */
 export async function handleMention(
@@ -27,8 +30,10 @@ export async function handleMention(
 ): Promise<MentionOutcome> {
   const command = parseCommand(mention.text, { handle: deps.handle, assets: TESTNET.assets });
   if (command.kind === "invalid") return refused(command.reason);
-  // The only pair the vault and the bot support.
-  if (command.kind !== "status" && (command.from !== "XLM" || command.to !== "AQUA")) {
+  // The vault holds XLM. It can sell it for AQUA or send it.
+  if (command.kind === "send") {
+    if (command.asset !== "XLM") return refused("UNKNOWN_ASSET");
+  } else if (command.kind !== "status" && (command.from !== "XLM" || command.to !== "AQUA")) {
     return refused("UNKNOWN_ASSET");
   }
   if (command.kind === "quote") {
@@ -44,6 +49,11 @@ export async function handleMention(
   if (mention.source === "x" && mention.postedAt <= account.linkedAt)
     return refused("POSTED_BEFORE_LINKING");
 
+  // The post only picks a name. The address is the one saved for this owner.
+  const payee =
+    command.kind === "send" ? await deps.store.findPayee(account.userId, command.to) : undefined;
+  if (command.kind === "send" && !payee) return refused("PAYEE_UNKNOWN");
+
   const order = await deps.store.create({
     source: mention.source,
     sourceId: mention.sourceId,
@@ -52,6 +62,7 @@ export async function handleMention(
     vault: account.vault,
     amountIn: command.amountIn,
     postedAt: mention.postedAt,
+    ...(payee && { payee }),
   });
   return { kind: "order", order };
 }

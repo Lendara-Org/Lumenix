@@ -136,3 +136,22 @@ it("fails closed on a lost page", async () => {
   expect(usage.used("read")).toBe(10);
   expect(trial.active()).toBe(false);
 });
+
+it("sends one exact payment to an approved recipient and stops on any other", async () => {
+  const run = async (text: string) => {
+    const { post, tick, orders, network, api, trial } = fixture();
+    orders.setPayee("GOWNER", { handle: "bea", address: "GBEA" });
+    network.vault.payees = { GBEA: 100_000_000n };
+    post.text = text;
+    for (let i = 0; i < 3; i++) await tick();
+    return { paid: network.paid.length, calls: api.mock.calls, active: trial.active() };
+  };
+  const good = await run("@peep send 2 XLM to @bea");
+  expect(good).toMatchObject({ paid: 1, active: false });
+  expect(good.calls[2]?.[1]?.body).toContain("Sent 2 XLM to @bea");
+  for (const text of ["@peep send 3 XLM to @bea", "@peep send 2 XLM to @carl"]) {
+    const refused = await run(text);
+    expect(refused).toMatchObject({ paid: 0, active: false });
+    expect(refused.calls).toHaveLength(2);
+  }
+});

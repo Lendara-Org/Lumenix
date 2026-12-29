@@ -4,6 +4,7 @@ export {
   type SwapGateway,
   type ExpectedSwap,
   type SwapRequest,
+  type PaymentRequest,
   type TransactionLookup,
 } from "./gateway.ts";
 export {

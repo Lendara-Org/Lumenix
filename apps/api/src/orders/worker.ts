@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { ContractRefusal, type SwapGateway } from "@peep/stellar";
 import { errorForContractCode, OrderRefusal } from "./errors.ts";
-import { checkVault, minimumOutput } from "./plan.ts";
+import { checkPayee, checkVault, minimumOutput } from "./plan.ts";
 import type { OrderQueue } from "../persistence.ts";
 import type { Order } from "./store.ts";
 
@@ -23,7 +23,7 @@ export interface WorkerOptions {
 
 /**
  * Runs orders one at a time. The signed transaction is stored before it is
- * sent, so after a crash its hash tells whether the swap happened. An order is
+ * sent, so after a crash its hash tells whether the funds moved. An order is
  * signed once: its transaction may be sent again, but never replaced.
  */
 export class OrderWorker {
@@ -113,21 +113,26 @@ export class OrderWorker {
     const vault = await this.#gateway.readVault(order.vault);
     const policy = checkVault(vault, order.amountIn, this.#gateway.operator, time, order.owner);
     if (vault.generation !== order.generation) throw new OrderRefusal("NO_PERMISSION");
+    const { amountIn, payee } = order;
+    if (payee !== null) checkPayee(vault, payee, amountIn);
+    // A payment has no price: the recipient gets exactly what leaves the vault.
     const [quotedOut, balance] = await Promise.all([
-      this.#gateway.quote(order.amountIn),
+      payee === null ? this.#gateway.quote(amountIn) : amountIn,
       this.#gateway.balance(vault.tokenIn, order.vault),
     ]);
-    if (balance < order.amountIn) throw new OrderRefusal("INSUFFICIENT_BALANCE");
+    if (balance < amountIn) throw new OrderRefusal("INSUFFICIENT_BALANCE");
 
     const request = {
       vault: order.vault,
-      amountIn: order.amountIn,
-      minOut: minimumOutput(order.amountIn, quotedOut, policy, slippageBps),
+      amountIn,
+      minOut: payee === null ? minimumOutput(amountIn, quotedOut, policy, slippageBps) : amountIn,
       generation: vault.generation,
       nonce: vault.nextNonce,
       expiresAt: Math.min(time + INCLUSION_SECONDS, deadline, Number(policy.validUntil)),
     };
-    const sign = await this.#gateway.prepareSwap(request);
+    const sign = await (payee === null
+      ? this.#gateway.prepareSwap(request)
+      : this.#gateway.preparePayment({ ...request, payee }));
     if (BigInt(now()) > policy.validUntil) throw new OrderRefusal("POLICY_EXPIRED");
     if (now() >= request.expiresAt) throw new OrderRefusal("EXPIRED");
     return { ...request, sign, quotedOut };
@@ -149,6 +154,7 @@ export class OrderWorker {
       amountIn,
       generation,
       nonce,
+      payee: order.payee,
     });
     switch (found.status) {
       case "confirmed": {

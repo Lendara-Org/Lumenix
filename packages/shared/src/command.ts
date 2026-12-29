@@ -2,6 +2,12 @@ import { parseAmount } from "./amount.ts";
 
 export type Command =
   | { kind: "swap" | "quote"; amountIn: bigint; from: string; to: string }
+  | {
+      kind: "send";
+      amountIn: bigint;
+      asset: string;
+      /** Handle in lower case, without the at sign. */ to: string;
+    }
   | { kind: "status" }
   | { kind: "invalid"; reason: InvalidReason };
 
@@ -16,10 +22,11 @@ interface ParserOptions {
 
 const MAX_LENGTH = 280;
 const TRADE = /^(swap|quote) (\S+) (\S+) to (\S+)$/i;
+const SEND = /^send (\S+) (\S+) to @?(\w{1,15})$/i;
 
 /**
  * Reads one command. The whole post must be the mention and the command, so
- * extra words, a second command or another mention are refused, never guessed.
+ * extra words, a second command or a mention out of place are refused, never guessed.
  */
 export function parseCommand(text: string, { handle, assets }: ParserOptions): Command {
   const words = text.trim().split(/\s+/);
@@ -28,6 +35,19 @@ export function parseCommand(text: string, { handle, assets }: ParserOptions): C
 
   const command = words.slice(1).join(" ");
   if (/^status$/i.test(command)) return { kind: "status" };
+
+  const [, sent = "", sentAsset = "", recipient] = SEND.exec(command) ?? [];
+  if (recipient) {
+    const symbol = sentAsset.toUpperCase();
+    const asset = Object.hasOwn(assets, symbol) ? assets[symbol] : undefined;
+    if (!asset) return invalid("UNKNOWN_ASSET");
+    try {
+      const amountIn = parseAmount(sent, asset.decimals);
+      return { kind: "send", amountIn, asset: symbol, to: recipient.toLowerCase() };
+    } catch {
+      return invalid("BAD_AMOUNT");
+    }
+  }
 
   const [, verb, amount = "", fromText = "", toText = ""] = TRADE.exec(command) ?? [];
   if (!verb) return invalid("UNKNOWN_COMMAND");

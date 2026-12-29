@@ -3,6 +3,7 @@ import {
   ContractRefusal,
   TESTNET,
   type SwapGateway,
+  type PaymentRequest,
   type SwapRequest,
   type TransactionLookup,
   type Vault,
@@ -31,6 +32,7 @@ export function fakeVault(change: Partial<Vault> = {}): Vault {
       minRateDen: 1n,
       validUntil: BigInt(NOW + 86_400),
     },
+    payees: {},
     ...change,
   };
 }
@@ -44,6 +46,8 @@ export class FakeNetwork implements SwapGateway {
   oldestTime = NOW - 86_400;
   /** Swaps that moved funds. */
   executed: SwapRequest[] = [];
+  /** Payments that moved funds. */
+  paid: PaymentRequest[] = [];
   /** Every transaction received, repeated or not. */
   received: string[] = [];
   /** Refusal number returned by the simulation. */
@@ -51,7 +55,7 @@ export class FakeNetwork implements SwapGateway {
   /** What happens to a transaction that arrives. */
   mode: "include" | "lose" | "fail" | "include-but-hide-the-answer" = "include";
   offline = false;
-  #prepared = new Map<string, SwapRequest>();
+  #prepared = new Map<string, SwapRequest | PaymentRequest>();
   #results = new Map<string, TransactionLookup>();
 
   readVault(): Promise<Vault> {
@@ -67,6 +71,14 @@ export class FakeNetwork implements SwapGateway {
   }
 
   prepareSwap(request: SwapRequest) {
+    return this.#prepare(request);
+  }
+
+  preparePayment(request: PaymentRequest) {
+    return this.#prepare(request);
+  }
+
+  #prepare(request: SwapRequest | PaymentRequest) {
     return this.#answer(() => {
       if (this.refusal !== null) throw new ContractRefusal(this.refusal);
       return () => {
@@ -102,14 +114,16 @@ export class FakeNetwork implements SwapGateway {
     );
   }
 
-  #include(hash: string, request: SwapRequest): void {
+  #include(hash: string, request: SwapRequest | PaymentRequest): void {
     if (this.mode === "fail" || request.nonce !== this.vault.nextNonce) {
       this.#results.set(hash, { status: "failed", ledger: 9, fee: 5n });
       return;
     }
     this.vault.nextNonce += 1n;
-    this.executed.push(request);
-    const amountOut = request.amountIn * RATE;
+    const isPayment = "payee" in request;
+    if (isPayment) this.paid.push(request);
+    else this.executed.push(request);
+    const amountOut = isPayment ? request.amountIn : request.amountIn * RATE;
     this.#results.set(hash, { status: "confirmed", ledger: 9, fee: 5n, amountOut });
   }
 

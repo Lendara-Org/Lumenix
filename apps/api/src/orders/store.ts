@@ -6,6 +6,11 @@ import { ORDER_ERRORS, type OrderError } from "./errors.ts";
 export type OrderSource = "x" | "demo";
 
 const amount = z.string().transform(BigInt).nullable();
+/** The cloud tables do not have these columns yet. */
+const optionalText = z
+  .string()
+  .nullish()
+  .transform((text) => text ?? null);
 
 export const orderSchema = z
   .object({
@@ -18,6 +23,8 @@ export const orderSchema = z
     generation: z.number().nullable(),
     nonce: amount,
     author_id: z.string().nullable(),
+    payee: optionalText,
+    payee_handle: optionalText,
     link_version: z.number().nullable(),
     amount_in: z.string().transform(BigInt),
     posted_at: z.number(),
@@ -46,6 +53,9 @@ export const orderSchema = z
     generation: row.generation,
     nonce: row.nonce,
     authorId: row.author_id,
+    /** Address that receives a payment, or null for a swap. */
+    payee: row.payee,
+    payeeHandle: row.payee_handle,
     linkVersion: row.link_version,
     amountIn: row.amount_in,
     postedAt: row.posted_at,
@@ -78,6 +88,14 @@ export interface NewOrder {
   vault: string;
   amountIn: bigint;
   postedAt: number;
+  /** Makes it a payment instead of a swap. */
+  payee?: Payee;
+}
+
+export interface Payee {
+  /** In lower case, without the at sign. */
+  handle: string;
+  address: string;
 }
 
 export interface Submission {
@@ -196,14 +214,32 @@ export class OrderStore {
     return row && accountSchema.parse(row);
   }
 
+  /** Names a recipient for one owner. It gives no permission: the vault has its own list. */
+  setPayee(wallet: string, { handle, address }: Payee): void {
+    const { changes } = this.#db
+      .prepare(
+        `INSERT INTO payees (user_id, handle, address) SELECT id, ?, ? FROM users WHERE wallet = ?
+         ON CONFLICT (user_id, handle) DO UPDATE SET address = excluded.address`,
+      )
+      .run(handle.toLowerCase(), address, wallet);
+    if (changes !== 1) throw new Error("Unknown owner");
+  }
+
+  findPayee(userId: number, handle: string): Payee | undefined {
+    const row = this.#db
+      .prepare("SELECT handle, address FROM payees WHERE user_id = ? AND handle = ?")
+      .get(userId, handle.toLowerCase());
+    return row && z.object({ handle: z.string(), address: z.string() }).parse(row);
+  }
+
   /** Records an order once. A repeated post returns the order it already made. */
   create(order: NewOrder): Order {
     const now = this.#now();
     this.#db
       .prepare(
         `INSERT INTO orders
-           (source, source_id, user_id, vault, amount_in, posted_at, created_at, updated_at,owner,author_id,link_version,generation)
-         SELECT ?,?,user_id,contract_id,?,?,?,?,wallet,x_user_id,link_version,policy_generation
+           (source, source_id, user_id, vault, amount_in, posted_at, created_at, updated_at,payee,payee_handle,owner,author_id,link_version,generation)
+         SELECT ?,?,user_id,contract_id,?,?,?,?,?,?,wallet,x_user_id,link_version,policy_generation
          FROM vaults JOIN users ON users.id=user_id
          WHERE user_id=? AND contract_id=? AND x_user_id=? AND policy_generation IS NOT NULL ON CONFLICT (source, source_id) DO NOTHING`,
       )
@@ -214,6 +250,8 @@ export class OrderStore {
         order.postedAt,
         now,
         now,
+        order.payee?.address ?? null,
+        order.payee?.handle ?? null,
         order.userId,
         order.vault,
         order.authorId,
@@ -225,7 +263,8 @@ export class OrderStore {
       (order.vault !== found.vault ||
         order.userId !== found.userId ||
         order.authorId !== found.authorId ||
-        order.amountIn !== found.amountIn)
+        order.amountIn !== found.amountIn ||
+        (order.payee?.address ?? null) !== found.payee)
     )
       throw new Error("Demo ID belongs to another intent");
     return found;

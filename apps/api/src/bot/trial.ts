@@ -28,6 +28,15 @@ interface Runtime {
   pollSeconds: number;
 }
 
+/** One exact amount, whether it is swapped or sent. */
+function isTrialCommand(text: string, handle: string): boolean {
+  const [name = "", ...rest] = text.trim().toLowerCase().split(/\s+/);
+  return (
+    name === `@${handle.toLowerCase()}` &&
+    /^(swap 2 xlm to aqua|send 2 xlm to @?\w{1,15})$/.test(rest.join(" "))
+  );
+}
+
 /** A single opt-in Testnet run. A restart cannot reopen the same spending window. */
 export class Trial {
   readonly #limits: Limits;
@@ -155,7 +164,7 @@ export class Trial {
           p.originalId === p.id &&
           p.postedAt >= earliest &&
           p.postedAt <= now() &&
-          p.text.trim().toLowerCase() === `@${handle.toLowerCase()} swap 2 xlm to aqua` &&
+          isTrialCommand(p.text, handle) &&
           !this.#usage.has(p.originalId),
       );
       if (!post) {

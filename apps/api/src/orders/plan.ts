@@ -24,6 +24,13 @@ export function checkVault(
   return policy;
 }
 
+/** The same early check, for the recipient of a payment. */
+export function checkPayee(vault: Vault, payee: string, amount: bigint): void {
+  const allowance = Object.hasOwn(vault.payees, payee) ? vault.payees[payee] : undefined;
+  if (allowance === undefined) throw new OrderRefusal("PAYEE_NOT_APPROVED");
+  if (amount > allowance) throw new OrderRefusal("OVER_PAYEE_LIMIT");
+}
+
 /** The least the owner may receive: the quote minus slippage, never under the policy. */
 export function minimumOutput(
   amountIn: bigint,
