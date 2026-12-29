@@ -11,6 +11,7 @@ export type OrderQueue = Storage<
   Omit<
     OrderStore,
     | "linkVault"
+    | "setPayee"
     | "xUserOf"
     | "demo"
     | "demoRequest"

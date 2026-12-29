@@ -20,6 +20,11 @@ export function practice(post: string, limitXlm: number, t: Messages["practice"]
   if (command.kind === "invalid") {
     return { verdict: "unclear", title: t.notCommand, detail: t.hints[command.reason](BOT_HANDLE) };
   }
+  // Payments are not offered on the site yet.
+  if (command.kind === "send") {
+    const detail = t.hints.UNKNOWN_COMMAND(BOT_HANDLE);
+    return { verdict: "unclear", title: t.notCommand, detail };
+  }
   if (command.kind === "status") {
     return { verdict: "pass", title: t.answers, detail: t.status };
   }

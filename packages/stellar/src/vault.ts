@@ -21,6 +21,8 @@ const policySchema = z.object({
   valid_until: z.bigint(),
 });
 
+const payeesSchema = z.record(z.string(), z.bigint());
+
 const stateSchema = z.object({ generation: z.number(), next_nonce: z.bigint() });
 
 export interface VaultPolicy {
@@ -43,6 +45,8 @@ export interface Vault {
   generation: number;
   nextNonce: bigint;
   policy: VaultPolicy | null;
+  /** What each approved recipient may still receive, by address. */
+  payees: Readonly<Record<string, bigint>>;
 }
 
 /** Decodes the contract instance, which holds all of the vault's state at one ledger. */
@@ -61,6 +65,8 @@ export function decodeVault(entry: xdr.LedgerEntryData): Vault {
   const config = configSchema.parse(values.get("Config"));
   const state = stateSchema.parse(values.get("State"));
   const policy = policySchema.optional().parse(values.get("Policy"));
+  // Builds without payments, and vaults with no recipient yet, have no entry.
+  const payees = payeesSchema.parse(values.get("Payees") ?? {});
 
   return {
     wasmHash: toHex(executable.wasmHash.value),
@@ -70,6 +76,7 @@ export function decodeVault(entry: xdr.LedgerEntryData): Vault {
     tokenOut: config.token_out,
     generation: state.generation,
     nextNonce: state.next_nonce,
+    payees,
     policy: policy
       ? {
           operator: policy.operator,

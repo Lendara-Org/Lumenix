@@ -146,6 +146,15 @@ const MIGRATIONS = [
    ALTER TABLE x_logins ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0;
    CREATE UNIQUE INDEX one_login_per_wallet ON x_logins(wallet);`,
   `CREATE TABLE x_trials (deadline INTEGER PRIMARY KEY, started_at INTEGER NOT NULL) STRICT;`,
+  `-- Who each owner may pay by name. The vault enforces the address and the allowance.
+  CREATE TABLE payees (
+    user_id INTEGER NOT NULL REFERENCES users (id),
+    handle TEXT NOT NULL,
+    address TEXT NOT NULL,
+    PRIMARY KEY (user_id, handle)
+  ) STRICT;
+  ALTER TABLE orders ADD COLUMN payee TEXT;
+  ALTER TABLE orders ADD COLUMN payee_handle TEXT;`,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

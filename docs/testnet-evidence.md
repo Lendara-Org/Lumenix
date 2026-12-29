@@ -6,7 +6,7 @@ year, so these links will stop working.
 ## Payments from the vault, 2026-12-29
 
 A script signed for the owner, a new account made for this test, and for the bot's account. It
-used no X post and no wallet extension: neither the bot nor the dashboard offers payments yet.
+used no real X post and no wallet extension.
 
 - Wasm hash: `afe6ced928a1f623df810261f0973b887be73b089dd32100c5f7351549a7a971`, uploaded in
   [d59571c3](https://stellar.expert/explorer/testnet/tx/d59571c33cf5becb83d6be5e474675d87bcf940d558409404b3520b68722a07e).
@@ -23,6 +23,10 @@ used no X post and no wallet extension: neither the bot nor the dashboard offers
 
 The same vault then swapped 1 XLM for 327.2593366 AQUA, ledger 6507278,
 [647f8fd4](https://stellar.expert/explorer/testnet/tx/647f8fd473bbcaad7ca5769dbb845498619bd25d78b4175d20270edf577df74b).
+
+Later that day, `pnpm demo:swap` ran two simulated posts, `@Peep_Trade send 1 XLM to @test_payee`,
+through the bot's parser, database and worker, with an allowance of 1.5 XLM. The first
+[paid 1 XLM](https://stellar.expert/explorer/testnet/tx/0ae97a9fcbf4d94d1e31c00a1fafea98bc29f6c2b28118fa2103d0f3362c55b7). The second was rejected before signing, above the allowance.
 
 In simulation, the vault also refused a payment before the approval (9017) and one above the
 allowance (9018).

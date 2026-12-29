@@ -18,7 +18,8 @@ behavior and [docs/integration.md](docs/integration.md) before touching Aquarius
 
 - `pnpm install`: install dependencies and Git hooks.
 - `pnpm dev`: run the web app and the API.
-- `pnpm demo:swap <VAULT_ID> "<post>"`: run a simulated X post against testnet.
+- `pnpm demo:swap <VAULT_ID> "<post>"`: run a simulated X post against testnet. For
+  `send`, add `--payee <G...>` with the address the name stands for.
 - `pnpm check`: everything CI checks except the secret scan, npm audit, builds and commit messages.
 - `pnpm build`: build the web app and the contract Wasm. Run `pnpm setup:stellar` once
   before.

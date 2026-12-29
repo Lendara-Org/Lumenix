@@ -117,7 +117,7 @@ it("says why the vault blocked a swap", async () => {
   await worker.tick();
   await next();
   expect(sent[0]?.text).toBe(
-    "Blocked: 8 XLM. The amount is above the limit per swap. Nothing moved.",
+    "Blocked: 8 XLM. The amount is above the limit per order. Nothing moved.",
   );
   expect(network.received).toEqual([]);
 });
@@ -143,7 +143,7 @@ it("answers quotes, status and mistakes of a linked account", async () => {
   await next();
   expect(sent.map(({ text }) => text)).toEqual([
     expect.stringContaining("2 XLM gets about 900 AQUA"),
-    "You have no swaps yet.",
+    "You have no swaps or payments yet.",
     expect.stringContaining("@peep swap 2 XLM to AQUA"),
     expect.stringContaining("only swap XLM to AQUA"),
     expect.stringContaining("could not read the amount"),
@@ -318,4 +318,24 @@ it("suppresses a queued financial reply after unlink", async () => {
   orders.unlinkX("GOWNER");
   await next();
   expect(sent).toEqual([]);
+});
+
+it("sends XLM to an approved account and mentions it only when it is done", async () => {
+  orders.setPayee("GOWNER", { handle: "bea", address: "GBEA" });
+  network.vault.payees = { GBEA: 30_000_000n };
+  post("100", "@peep send 2 XLM to @bea");
+  post("101", "@peep send 2 XLM to @carl");
+  post("102", "@peep send 3.5 XLM to @bea");
+  await bot.tick();
+  for (let i = 0; i < 4; i++) await worker.tick();
+  await next();
+  await next();
+  await next();
+  expect(network.paid).toHaveLength(1);
+  const texts = Object.fromEntries(sent.map(({ to, text }) => [to, text]));
+  expect(texts).toEqual({
+    100: "Sent 2 XLM to @bea on Stellar testnet.\nTransaction: hash-0",
+    101: "You have not approved that account to receive payments from you. Nothing moved.",
+    102: "Blocked: 3.5 XLM to bea. The amount is above the limit per order. Nothing moved.",
+  });
 });

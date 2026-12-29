@@ -59,12 +59,53 @@ describe("handleMention", () => {
     ["POSTED_BEFORE_LINKING", "swap 2 XLM to AQUA", { postedAt: NOW - 1 }],
     ["UNKNOWN_ASSET", "swap 2 AQUA to XLM", {}],
     ["UNKNOWN_COMMAND", "withdraw 2 XLM", {}],
+    ["PAYEE_UNKNOWN", "send 2 XLM to @bea", {}],
+    ["UNKNOWN_ASSET", "send 2 AQUA to @bea", {}],
+    ["NOT_LINKED", "send 2 XLM to @bea", { authorId: "stranger" }],
+    ["POSTED_BEFORE_LINKING", "send 2 XLM to @bea", { postedAt: NOW - 1 }],
   ])("refuses with %s: %s", async (reason, command, change) => {
     await expect(mention(`@peep ${command}`, change)).resolves.toEqual({
       kind: "refused",
       reason,
     });
     expect(store.nextPending()).toBeUndefined();
+  });
+});
+
+describe("payments", () => {
+  const send = "@peep send 2 XLM to @Bea";
+
+  it("takes the address from the owner's own list, never from another owner's", async () => {
+    store.linkVault("GOTHER", "x-2", "COTHER", 1);
+    store.setPayee("GOTHER", { handle: "bea", address: "GWRONG" });
+    await expect(mention(send)).resolves.toEqual({ kind: "refused", reason: "PAYEE_UNKNOWN" });
+
+    store.setPayee("GOWNER", { handle: "Bea", address: "GBEA" });
+    await expect(mention(send)).resolves.toMatchObject({
+      order: { amountIn: 20_000_000n, payee: "GBEA", payeeHandle: "bea", vault: VAULT },
+    });
+  });
+
+  it("keeps the address an order was made with", async () => {
+    store.setPayee("GOWNER", { handle: "bea", address: "GBEA" });
+    await mention(send);
+    store.setPayee("GOWNER", { handle: "bea", address: "GNEW" });
+    await expect(mention(send)).resolves.toMatchObject({ order: { payee: "GBEA" } });
+    await expect(mention(send, { sourceId: "post-2" })).resolves.toMatchObject({
+      order: { payee: "GNEW" },
+    });
+  });
+
+  it("does not save a name for an unknown owner or reuse a demo id for another address", async () => {
+    expect(() => {
+      store.setPayee("GSTRANGER", { handle: "bea", address: "GBEA" });
+    }).toThrow(/owner/);
+    const demo = { source: "demo" as const, sourceId: "sample" };
+    store.setPayee("GOWNER", { handle: "bea", address: "GBEA" });
+    await mention(send, demo);
+    store.setPayee("GOWNER", { handle: "bea", address: "GNEW" });
+    await expect(mention(send, demo)).rejects.toThrow(/intent/);
+    await expect(mention("@peep swap 2 XLM to AQUA", demo)).rejects.toThrow(/intent/);
   });
 });
 

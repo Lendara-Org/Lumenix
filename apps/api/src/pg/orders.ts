@@ -22,7 +22,12 @@ export class PgOrders implements OrderQueue {
       .sql`SELECT id AS user_id,vault AS contract_id,linked_at::float8 AS linked_at FROM peep.accounts WHERE x_user_id=${id} AND generation IS NOT NULL`;
     return row && accountSchema.parse(row);
   }
+  /** Payments need a new version of the cloud tables, so here nobody can be paid yet. */
+  findPayee(): undefined {
+    return undefined;
+  }
   async create(o: NewOrder) {
+    if (o.payee) throw new Error("Payments are not available in the cloud");
     if (o.source !== "x") throw new Error("Only verified X posts");
     await this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(8214102)`;

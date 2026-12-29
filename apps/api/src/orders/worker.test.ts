@@ -354,3 +354,79 @@ it("does not sign after a bounded session closes during preparation", async () =
   expect(sign).not.toHaveBeenCalled();
   expect(store.get(order.id)?.error).toBe("EXPIRED");
 });
+
+describe("a payment", () => {
+  function addPayment(sourceId = "pay-1", amountIn = 100n) {
+    const userId = store.findAccount("x-1")?.userId ?? 0;
+    return store.create({
+      source: "x",
+      sourceId,
+      authorId: "x-1",
+      userId,
+      vault: VAULT,
+      amountIn,
+      postedAt: NOW,
+      payee: { handle: "bea", address: "GBEA" },
+    });
+  }
+
+  beforeEach(() => {
+    network.vault = fakeVault({ payees: { GBEA: 150n } });
+  });
+
+  it("reaches the recipient once, without asking for a price", async () => {
+    const quote = vi.spyOn(network, "quote");
+    const { id } = addPayment();
+    await tick(3);
+    expect(store.get(id)).toMatchObject({ status: "confirmed", amountOut: 100n, minOut: 100n });
+    expect(network.paid).toEqual([
+      expect.objectContaining({ payee: "GBEA", amountIn: 100n, nonce: 0n, generation: 1 }),
+    ]);
+    expect(network.executed).toEqual([]);
+    expect(quote).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["PAYEE_NOT_APPROVED", 100n, () => (network.vault = fakeVault())],
+    ["OVER_PAYEE_LIMIT", 151n, () => undefined],
+    ["OVER_TRADE_LIMIT", 1_001n, () => undefined],
+    ["INSUFFICIENT_BALANCE", 100n, () => (network.held = 99n)],
+    ["PAYEE_NOT_APPROVED", 100n, () => (network.refusal = 9017)],
+    ["OVER_PAYEE_LIMIT", 100n, () => (network.refusal = 9018)],
+  ])("is rejected with %s", async (error, amount, change) => {
+    change();
+    const { id } = addPayment("pay-1", amount);
+    await tick(2);
+    expect(store.get(id)).toMatchObject({ status: "rejected", error, txHash: null });
+    expect(network.received).toEqual([]);
+  });
+
+  it("pays once when the answer to the submission is lost", async () => {
+    network.mode = "include-but-hide-the-answer";
+    const { id } = addPayment();
+    await tick(1);
+    worker = newWorker();
+    await tick(3);
+    expect(store.get(id)?.status).toBe("confirmed");
+    expect(network.paid).toHaveLength(1);
+  });
+
+  it("is not confirmed when the receipt does not prove it", async () => {
+    const { id } = addPayment();
+    await tick(1);
+    const find = vi
+      .spyOn(network, "findTransaction")
+      .mockResolvedValue({ status: "confirmed", ledger: 9, fee: 5n, amountOut: null });
+    await tick(1);
+    expect(find).toHaveBeenCalledWith("hash-0", expect.objectContaining({ payee: "GBEA" }));
+    expect(store.get(id)?.status).toBe("unknown");
+  });
+
+  it("takes turns with swaps", async () => {
+    addOrder();
+    addPayment();
+    await tick(4);
+    expect(network.executed.map(({ nonce }) => nonce)).toEqual([0n]);
+    expect(network.paid.map(({ nonce }) => nonce)).toEqual([1n]);
+  });
+});
