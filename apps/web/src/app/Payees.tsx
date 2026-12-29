@@ -1,5 +1,5 @@
 import { formatAmount } from "@peep/shared";
-import { isWallet, supportsPayments, type Vault } from "@peep/stellar";
+import { isWallet, supportsPayments, type Vault, type VaultAsset } from "@peep/stellar";
 import { useState, type SyntheticEvent } from "react";
 import { useLanguage } from "../i18n/language.tsx";
 import { ActionButton, readAmount, TextField } from "./forms.tsx";
@@ -10,7 +10,7 @@ export interface Payee {
   /** Null when only the vault knows this address. */
   handle: string | null;
   address: string;
-  /** XLM it may still receive. */
+  /** What it may still receive, in the token of the vault. */
   allowance: bigint;
 }
 
@@ -50,7 +50,7 @@ export function Payees({ account, vault, stage, onAdd, ...on }: PayeesProps) {
   return (
     <section className="card white" aria-labelledby="payees-title">
       <h2 id="payees-title">{t.title}</h2>
-      <p>{canPay ? t.body : t.oldVault}</p>
+      <p>{canPay ? t.body(account.asset) : t.oldVault}</p>
       {payees.length > 0 && (
         <ul className="activity">
           {payees.map((payee) => {
@@ -65,7 +65,7 @@ export function Payees({ account, vault, stage, onAdd, ...on }: PayeesProps) {
                       <span title={payee.address}>{shortAddress(payee.address)}</span> ·{" "}
                     </>
                   )}
-                  {t.left(show(payee.allowance))}
+                  {t.left(show(payee.allowance), account.asset)}
                 </div>
                 <div className="actions">
                   <button
@@ -115,13 +115,14 @@ export function Payees({ account, vault, stage, onAdd, ...on }: PayeesProps) {
 }
 
 interface PayeeFormProps {
+  asset: VaultAsset;
   owner: string;
   current?: Payee;
   stage: Stage | null;
   onSubmit: (payee: NewPayee) => void;
 }
 
-export function PayeeForm({ owner, current, stage, onSubmit }: PayeeFormProps) {
+export function PayeeForm({ asset, owner, current, stage, onSubmit }: PayeeFormProps) {
   const t = useLanguage().t.payees;
   const [handle, setHandle] = useState(current?.handle ?? "");
   const [address, setAddress] = useState(current?.address ?? "");
@@ -168,7 +169,7 @@ export function PayeeForm({ owner, current, stage, onSubmit }: PayeeFormProps) {
         }}
       />
       <TextField
-        label={t.limit}
+        label={t.limit(asset)}
         hint={t.limitHint}
         value={limit}
         error={errors.limit}

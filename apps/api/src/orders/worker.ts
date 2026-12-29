@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { ContractRefusal, type SwapGateway } from "@peep/stellar";
+import { ContractRefusal, vaultAsset, type SwapGateway } from "@peep/stellar";
 import { errorForContractCode, OrderRefusal } from "./errors.ts";
 import { checkPayee, checkVault, minimumOutput } from "./plan.ts";
 import type { OrderQueue } from "../persistence.ts";
@@ -97,7 +97,10 @@ export class OrderWorker {
     } catch (error) {
       if (error instanceof OrderRefusal) await this.#store.reject(order.id, error.code);
       else if (error instanceof ContractRefusal) {
-        await this.#store.reject(order.id, errorForContractCode(error.code));
+        const code = errorForContractCode(error.code);
+        // The same error of the token: here it is the recipient who cannot hold it.
+        const forPayee = code === "NO_TRUSTLINE" && order.payee !== null;
+        await this.#store.reject(order.id, forPayee ? "PAYEE_NO_TRUSTLINE" : code);
       } else throw error;
     }
   }
@@ -113,7 +116,9 @@ export class OrderWorker {
     const vault = await this.#gateway.readVault(order.vault);
     const policy = checkVault(vault, order.amountIn, this.#gateway.operator, time, order.owner);
     if (vault.generation !== order.generation) throw new OrderRefusal("NO_PERMISSION");
-    const { amountIn, payee } = order;
+    const { amountIn, payee, asset } = order;
+    if (vaultAsset(vault) !== asset || (payee === null && asset !== "XLM"))
+      throw new OrderRefusal("VAULT_INVALID");
     if (payee !== null) checkPayee(vault, payee, amountIn);
     // A payment has no price: the recipient gets exactly what leaves the vault.
     const [quotedOut, balance] = await Promise.all([

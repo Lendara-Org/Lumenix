@@ -3,6 +3,24 @@
 Every status below was read from Stellar RPC. Testnet is reset a few times a
 year, so these links will stop working.
 
+## USDC payment from a real X post, 2026-12-29
+
+The same owner paid the same recipient in Circle's test USDC, from a separate vault created in the
+dashboard with the Varial extension. The API ran in the limited mode of `X_TRIAL_UNTIL`.
+
+- Vault: `CBD3SDG5JXBH5UXVMZ2JROFDKVLXTFIH6E2WZLGRSO54BDCOFVOMXOPS`, with 10 USDC and the Wasm hash
+  `afe6ced928a1f623df810261f0973b887be73b089dd32100c5f7351549a7a971`
+- Policy: 3 USDC per order and 10 USDC in total. Recipient approved for up to 7 USDC.
+
+| Time (UTC) | Step                                                              | Evidence                                                                                                                |
+| ---------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 23:15:02   | The linked account posts `@Peep_Trade send 2 USDC to @karu_giann` | [Post](https://x.com/Anouk_Rimola/status/2138051193327042579)                                                           |
+| 23:15:22   | 2 USDC sent to the recipient, ledger 6512492                      | [f6a26491](https://stellar.expert/explorer/testnet/tx/f6a264915a4e2fdefbfb2ab476b29ccd7eefbfa6f3fec14327d9edf5ef0f59c2) |
+| After it   | The bot answers and turns itself off                              | [Reply](https://x.com/Peep_Trade/status/2138051283500097595)                                                            |
+
+The recipient's balance went from 6446.2816425 to 6448.2816425 USDC. Afterwards the vault held 8 USDC,
+with 8 USDC of budget left, an allowance of 5 USDC for the recipient and the nonce at 1.
+
 ## Payment from a real X post, 2026-12-29
 
 A post paid another X user from the owner's vault. The API ran on a team computer in the limited mode
@@ -68,6 +86,32 @@ allowance (9018).
 The first attempt to create a vault stopped at the client's fee limit. The new code had seven days of
 life left, and the first vault would have paid 18.5 XLM to renew it. It was renewed for 120 days in
 [b2002fa6](https://stellar.expert/explorer/testnet/tx/b2002fa64aac99bf97f6b82a898f853b2cd8fd1ada5191f45bcccc855424530b).
+
+## Payments in USDC, 2026-12-29
+
+A script signed for a throwaway owner and for the bot's account. It used no real X post and no wallet
+extension.
+
+- Owner: `GCRH57TK6FAO2TBMAUU4SRPEI2HTCOM2MAO7XI6KVY7IXORFRMQBUBJB`
+- Vault: `CCFXO24NVBOSNLDKRVUDHBIY65Q3EGTGRSXQZBVFKCL6U2Z2LMZ73BKN`
+- Recipient: `GAQXQDN437F6NOZWYYG4RXRTWLUA5V72J76KZQL7AX277COSPF7WAAU3`
+
+| Step                  | Result                                  | Transaction                                                                                                             |
+| --------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Create the USDC vault | Holds USDC, only pays                   | [2fdc0ea4](https://stellar.expert/explorer/testnet/tx/2fdc0ea4cf36ce7c2bf0bbafdf6c7e83f328fbe27cad8ca0564c8fbe9006f506) |
+| Set rules             | 3 USDC per payment, 10 in total         | [a5cbb565](https://stellar.expert/explorer/testnet/tx/a5cbb5654e01f58bdf8cce6753d782005c14d54ceb604ffe34d95af8b792d047) |
+| Deposit               | 5 USDC                                  | [d41214a4](https://stellar.expert/explorer/testnet/tx/d41214a44ee62da3750f749ce9a430477da4b0e3597bd849a3bd0ecf13e13a0e) |
+| Approve the recipient | 4 USDC in total                         | [7e36e91c](https://stellar.expert/explorer/testnet/tx/7e36e91c8eddcb1c615e00a999261b1bc2b48f6a342debf9c5e85a0a0bcae43c) |
+| Operator pays         | 2 USDC to the recipient, ledger 6512144 | [9e581720](https://stellar.expert/explorer/testnet/tx/9e581720d4ac237412b79cd5df83c1bae5b5be210bf22c00c96cfc3058b3bacd) |
+| Withdraw              | 3 USDC to the owner                     | [be2c420c](https://stellar.expert/explorer/testnet/tx/be2c420c4befdd8d6ee85dd159f3bdba3fc0b4d8cbe1b12f7cf1a8cea54156c1) |
+| Revoke                | Peep off                                | [1f292970](https://stellar.expert/explorer/testnet/tx/1f292970a726187ce06184b4da6406b886c03351017b8dd7b8c32b255b27d7e4) |
+
+In simulation, the vault refused a swap with a low minimum (9012), a swap at the rate of its rules
+(2006, from the pool), a payment to someone not approved (9017), one above the maximum per order (9010)
+and one to an approved wallet without a USDC trustline (13, from the token).
+
+The dashboard then did the same steps in a real browser with another throwaway wallet, except the
+payment. A script signed in place of Varial, and the answers of the API were simulated.
 
 ## Swap from a real X post, 2026-12-28
 

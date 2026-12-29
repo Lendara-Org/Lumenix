@@ -2,11 +2,14 @@ import {
   TESTNET,
   UnconfirmedTransaction,
   SubmissionProblem,
+  assetAt,
   replacementVaultAddress,
+  usdcVaultAddress,
   vaultAddress,
   type ActivityEvent,
   type OwnerAction,
   type Vault,
+  type VaultAsset,
   type WalletState,
 } from "@peep/stellar";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -26,7 +29,13 @@ export interface Account {
   wallet: WalletState;
   vaultId: string;
   vault: Vault | null;
-  vaultXlm: bigint;
+  /** What this vault holds, and how much. */
+  asset: VaultAsset;
+  balance: bigint;
+  /** Offered next to an XLM vault. Its vault is null until the owner creates it. */
+  usdc: { vault: Vault | null; balance: bigint } | null;
+  /** The XLM vault to go back to from the USDC one. */
+  xlmVaultId: string;
   /** The other vault of this wallet, if it had one replaced. */
   other: { id: string; vault: Vault; xlm: bigint } | null;
   activity: ActivityEvent[];
@@ -68,6 +77,17 @@ async function readOther({ stellar }: Services, owner: string, current: string) 
   }
 }
 
+async function readUsdc({ stellar }: Services, owner: string): Promise<Account["usdc"]> {
+  const id = usdcVaultAddress(owner);
+  try {
+    const vault = await stellar.findVault(owner, id);
+    const balance = vault ? await stellar.balance(TESTNET.assets.USDC.contract, id) : 0n;
+    return { vault, balance };
+  } catch {
+    return null;
+  }
+}
+
 /** Varial keeps its permission for this site, so signing out has to be remembered here. */
 const SIGNED_OUT = "peep:signed-out";
 
@@ -88,10 +108,22 @@ async function readAccount(
     stellar.quote(ONE).catch(() => null),
   ]);
   if (!vault && preferred) throw new Error("Missing vault");
-  const other = vault && (await readOther(services, address, vaultId));
-  const [vaultXlm, activity, orders] = vault
+  const asset = assetAt(address, vaultId);
+  const replacement = replacementVaultAddress(address);
+  const [other, usdc] =
+    vault && asset === "XLM"
+      ? await Promise.all([
+          readOther(services, address, vaultId),
+          bot?.payments ? readUsdc(services, address) : null,
+        ])
+      : [null, null];
+  const xlmVaultId =
+    asset === "USDC" && (await stellar.findVault(address, replacement).catch(() => null))
+      ? replacement
+      : vaultAddress(address);
+  const [balance, activity, orders] = vault
     ? await Promise.all([
-        stellar.balance(TESTNET.assets.XLM.contract, vaultId),
+        stellar.balance(TESTNET.assets[asset].contract, vaultId),
         // Old events are nice to have; the vault works without them.
         stellar.activity(vaultId).catch(() => null),
         session?.wallet === address ? services.x.orders(address, vaultId).catch(() => null) : [],
@@ -103,14 +135,17 @@ async function readAccount(
       : [];
   const readAt = Math.floor(Date.now() / 1000);
   const xHandle = session?.wallet === address ? session.xHandle : null;
-  const staleLink =
-    !!xHandle && (session?.vault !== vaultId || session.generation !== vault?.generation);
+  const link = asset === "USDC" ? session?.usdc : session;
+  const staleLink = !!xHandle && (link?.vault !== vaultId || link.generation !== vault?.generation);
   return {
     address,
     wallet,
     vaultId,
     vault,
-    vaultXlm,
+    asset,
+    balance,
+    usdc,
+    xlmVaultId,
     other,
     activityUnavailable: activity === null || orders === null,
     orders: orders ?? [],
@@ -305,11 +340,16 @@ export function useAccount(services: Services) {
     attempt(() =>
       submit(address, { kind: "replaceVault", vault }, replacementVaultAddress(address)),
     );
+  const createUsdcVault = (address: string) =>
+    attempt(() => submit(address, { kind: "createUsdcVault" }, usdcVaultAddress(address)));
   /** The name goes first: alone it allows nothing, and an approval without it would be unusable. */
   const approvePayee = (address: string, vault: string, payee: PayeeName & { allowance: bigint }) =>
     attempt(async () => {
       const { handle, address: wallet, allowance } = payee;
-      if (!(await services.stellar.wallet(wallet)).exists) throw new PayeeProblem("missing");
+      const recipient = await services.stellar.wallet(wallet);
+      if (!recipient.exists) throw new PayeeProblem("missing");
+      if (assetAt(address, vault) === "USDC" && recipient.usdc === null)
+        throw new PayeeProblem("noUsdc");
       if ((await services.x.session())?.wallet !== address) await prove(address);
       setStage("preparing");
       await services.x.savePayee({ handle, address: wallet });
@@ -362,6 +402,7 @@ export function useAccount(services: Services) {
     run,
     approvePayee,
     replaceVault,
+    createUsdcVault,
     linkX,
     unlinkX,
     logout,

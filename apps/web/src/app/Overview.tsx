@@ -1,6 +1,12 @@
 import type { Messages } from "../i18n/en.ts";
 import { useLanguage } from "../i18n/language.tsx";
-import { TESTNET, type ActivityEvent, type OwnerAction, type Vault } from "@peep/stellar";
+import {
+  TESTNET,
+  type ActivityEvent,
+  type OwnerAction,
+  type Vault,
+  type VaultAsset,
+} from "@peep/stellar";
 import { useState, type ReactNode } from "react";
 import { Icon } from "../ui/Icon.tsx";
 import { Mascot, type Mood } from "../ui/Mascot.tsx";
@@ -37,10 +43,13 @@ interface OverviewProps {
 export function Overview(props: OverviewProps) {
   const { account, vault, stage, problem, onAction } = props;
   const { t: messages } = useLanguage();
+  const { asset, wallet } = account;
+  const inUsdc = asset === "USDC";
+  const available = inUsdc ? (wallet.usdc ?? 0n) : wallet.aqua === null ? 0n : wallet.spendable;
   const { dashboard: t, forms } = messages;
   const titles: Record<Panel, string> = {
-    deposit: t.depositTitle,
-    withdraw: t.withdrawTitle,
+    deposit: t.depositTitle(asset),
+    withdraw: t.withdrawTitle(asset),
     rules: t.rules,
     revoke: t.turnOffTitle,
     payee: messages.payees.approveTitle,
@@ -50,7 +59,7 @@ export function Overview(props: OverviewProps) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [payee, setPayee] = useState<Payee | null>(null);
   const { policy } = vault;
-  const state = botState(vault, account.vaultXlm, account.bot?.operator ?? null, account.readAt);
+  const state = botState(vault, account.balance, account.bot?.operator ?? null, account.readAt);
   // The vault keeps what is left; the total is in the event of the last rules.
   const lastRules = account.activity.find((event) => event.name === "policy_set");
   const budget = lastRules?.name === "policy_set" ? lastRules.budget : null;
@@ -84,13 +93,15 @@ export function Overview(props: OverviewProps) {
         <div className="cards">
           <div>
             <section className="card lilac" aria-labelledby="vault-title">
-              <h2 id="vault-title">{t.vault}</h2>
-              <p className="balance">{show(account.vaultXlm)} XLM</p>
+              <h2 id="vault-title">{inUsdc ? messages.usdc.title : t.vault}</h2>
+              <p className="balance">
+                {show(account.balance)} {asset}
+              </p>
               <div className="actions">
                 <button
                   type="button"
                   className="button"
-                  disabled={account.wallet.aqua === null || account.wallet.spendable === 0n}
+                  disabled={available === 0n}
                   onClick={() => {
                     open("deposit");
                   }}
@@ -101,7 +112,7 @@ export function Overview(props: OverviewProps) {
                 <button
                   type="button"
                   className="button light"
-                  disabled={account.vaultXlm === 0n}
+                  disabled={account.balance === 0n}
                   onClick={() => {
                     open("withdraw");
                   }}
@@ -111,13 +122,30 @@ export function Overview(props: OverviewProps) {
                 </button>
               </div>
               <p>
-                {t.walletHolds(
-                  show(account.wallet.total),
-                  show(account.wallet.aqua ?? 0n),
-                  show(account.wallet.spendable),
-                )}
+                {inUsdc
+                  ? messages.usdc.walletHolds(show(wallet.usdc ?? 0n), show(wallet.total))
+                  : t.walletHolds(
+                      show(wallet.total),
+                      show(wallet.aqua ?? 0n),
+                      show(wallet.spendable),
+                    )}
               </p>
-              {account.wallet.aqua === null && (
+              {inUsdc && wallet.usdc === null && (
+                <>
+                  <p>{messages.usdc.allowBody}</p>
+                  <ActionButton stage={stage} onClick={() => void act({ kind: "allowUsdc" })}>
+                    {messages.usdc.allow}
+                  </ActionButton>
+                </>
+              )}
+              {inUsdc && wallet.usdc === 0n && (
+                <p>
+                  <a href="https://faucet.circle.com" target="_blank" rel="noreferrer">
+                    {messages.usdc.faucet} <Icon name="out" />
+                  </a>
+                </p>
+              )}
+              {!inUsdc && wallet.aqua === null && (
                 <ActionButton stage={stage} onClick={() => void act({ kind: "allowAqua" })}>
                   {messages.setup.allow}
                 </ActionButton>
@@ -132,7 +160,9 @@ export function Overview(props: OverviewProps) {
                 <dl className="rows">
                   <div>
                     <dt>{t.max}</dt>
-                    <dd>{show(policy.maxPerTrade)} XLM</dd>
+                    <dd>
+                      {show(policy.maxPerTrade)} {asset}
+                    </dd>
                   </div>
                   <div>
                     <dt>{t.budgetLeft}</dt>
@@ -140,7 +170,7 @@ export function Overview(props: OverviewProps) {
                       {budget === null
                         ? show(policy.remainingBudget)
                         : t.of(show(policy.remainingBudget), show(budget))}{" "}
-                      XLM
+                      {asset}
                     </dd>
                     {budget !== null && budget > 0n && (
                       <div className="meter" aria-hidden="true">
@@ -152,10 +182,12 @@ export function Overview(props: OverviewProps) {
                       </div>
                     )}
                   </div>
-                  <div>
-                    <dt>{t.lowestPrice}</dt>
-                    <dd>{show((policy.minRateNum * 10n ** 7n) / policy.minRateDen)} AQUA</dd>
-                  </div>
+                  {!inUsdc && (
+                    <div>
+                      <dt>{t.lowestPrice}</dt>
+                      <dd>{show((policy.minRateNum * 10n ** 7n) / policy.minRateDen)} AQUA</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>{t.ends}</dt>
                     <dd>
@@ -235,7 +267,8 @@ export function Overview(props: OverviewProps) {
             {panel === "deposit" && (
               <AmountForm
                 verb={forms.deposit}
-                max={account.wallet.spendable}
+                asset={asset}
+                max={available}
                 maxLabel={forms.inWallet}
                 stage={stage}
                 onSubmit={(amount) => void act({ kind: "deposit", vault: account.vaultId, amount })}
@@ -244,14 +277,15 @@ export function Overview(props: OverviewProps) {
             {panel === "withdraw" && (
               <AmountForm
                 verb={forms.withdraw}
-                max={account.vaultXlm}
+                asset={asset}
+                max={account.balance}
                 maxLabel={forms.inVault}
                 stage={stage}
                 onSubmit={(amount) =>
                   void act({
                     kind: "withdraw",
                     vault: account.vaultId,
-                    token: TESTNET.assets.XLM.contract,
+                    token: TESTNET.assets[asset].contract,
                     amount,
                   })
                 }
@@ -262,6 +296,7 @@ export function Overview(props: OverviewProps) {
                 <p>{t.replaceRules}</p>
                 <RulesForm
                   key={vault.generation}
+                  asset={asset}
                   operator={account.bot?.operator ?? null}
                   price={account.price}
                   {...(policy && {
@@ -298,6 +333,7 @@ export function Overview(props: OverviewProps) {
             )}
             {panel === "payee" && (
               <PayeeForm
+                asset={asset}
                 owner={account.address}
                 {...(payee && { current: payee })}
                 stage={stage}
@@ -387,7 +423,17 @@ const PILLS: Record<ActivityEvent["name"], string> = {
   paid: "pill-gold",
 };
 
-function describe(event: ActivityEvent, t: Messages["activity"], names: PayeeName[]): string {
+/** By contract, never by the name a token gives itself. */
+const TOKENS = new Map<string, string>(
+  Object.entries(TESTNET.assets).map(([symbol, { contract }]) => [contract, symbol]),
+);
+
+function describe(
+  event: ActivityEvent,
+  t: Messages["activity"],
+  names: PayeeName[],
+  asset: VaultAsset,
+): string {
   const who = (address: string) => {
     const name = names.find((known) => known.address === address);
     return name ? `@${name.handle}` : shortAddress(address);
@@ -396,27 +442,23 @@ function describe(event: ActivityEvent, t: Messages["activity"], names: PayeeNam
     case "swapped":
       return t.swapped(show(event.amount_in), show(event.amount_out));
     case "deposited":
-      return t.deposited(show(event.amount));
-    case "withdrawn":
-      if (
-        event.token !== TESTNET.assets.XLM.contract &&
-        event.token !== TESTNET.assets.AQUA.contract
-      )
-        return t.unknown(String(event.amount), event.token);
-      return t.withdrawn(
-        show(event.amount),
-        event.token === TESTNET.assets.XLM.contract ? "XLM" : "AQUA",
-      );
+      return t.deposited(show(event.amount), asset);
+    case "withdrawn": {
+      const token = TOKENS.get(event.token);
+      return token
+        ? t.withdrawn(show(event.amount), token)
+        : t.unknown(String(event.amount), event.token);
+    }
     case "policy_set":
-      return t.rules(show(event.max_per_trade));
+      return t.rules(show(event.max_per_trade), asset);
     case "revoked":
       return t.revoked;
     case "payee_set":
       return event.allowance === 0n
         ? t.payeeRemoved(who(event.payee))
-        : t.payeeSet(who(event.payee), show(event.allowance));
+        : t.payeeSet(who(event.payee), show(event.allowance), asset);
     case "paid":
-      return t.paid(show(event.amount), who(event.payee));
+      return t.paid(show(event.amount), who(event.payee), asset);
   }
 }
 
@@ -454,12 +496,12 @@ function Activity({ account }: { account: Account }) {
                 <div>
                   <strong>
                     {event.name !== "order"
-                      ? describe(event, t, account.payeeNames)
+                      ? describe(event, t, account.payeeNames, account.asset)
                       : event.status === "confirmed" && event.amountOut !== null
                         ? event.payeeHandle
-                          ? t.paid(show(event.amountIn), `@${event.payeeHandle}`)
+                          ? t.paid(show(event.amountIn), `@${event.payeeHandle}`, account.asset)
                           : t.swapped(show(event.amountIn), show(event.amountOut))
-                        : `${t.states[event.status]} · ${show(event.amountIn)} XLM${event.payeeHandle ? ` → @${event.payeeHandle}` : ""}`}
+                        : `${t.states[event.status]} · ${show(event.amountIn)} ${account.asset}${event.payeeHandle ? ` → @${event.payeeHandle}` : ""}`}
                   </strong>
                   <br />
                   {event.txHash ? (

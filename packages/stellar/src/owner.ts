@@ -22,9 +22,16 @@ import {
   StellarReader,
 } from "./reader.ts";
 import { TESTNET } from "./testnet.ts";
-import { supportsPayments, trustedVault, type Vault } from "./vault.ts";
+import {
+  supportsPayments,
+  trustedVault,
+  vaultAsset,
+  type Vault,
+  type VaultAsset,
+} from "./vault.ts";
 
 const AQUA = new Asset("AQUA", TESTNET.assets.AQUA.issuer);
+const USDC = new Asset("USDC", TESTNET.assets.USDC.issuer);
 
 /** Time to read and sign in the wallet before the transaction expires. */
 const SIGNING_SECONDS = 300;
@@ -37,6 +44,13 @@ const FEE_RESERVE = 10_000_000n;
 /** Changing either one would lose the vaults already created. */
 const VAULT_SALT = "peep-vault-v1";
 const REPLACEMENT_SALT = "peep-vault-v2";
+const USDC_SALT = "peep-vault-usdc-v1";
+
+/**
+ * The contract asks every policy for a minimum rate. No pool pays a million XLM for one USDC, so
+ * with this one the contract itself refuses to swap what a USDC vault holds.
+ */
+export const NO_SWAPS_RATE = 1_000_000n;
 
 /** Ledgers the RPC scans in one request for events. */
 const EVENT_WINDOW = 10_000;
@@ -45,7 +59,7 @@ export interface Rules {
   operator: string;
   maxPerTrade: bigint;
   budget: bigint;
-  /** Whole AQUA the owner accepts, at least, for each XLM. */
+  /** Whole AQUA the owner accepts, at least, for each XLM. `NO_SWAPS_RATE` in a USDC vault. */
   minRate: bigint;
   /** Unix seconds. */
   validUntil: number;
@@ -53,9 +67,12 @@ export interface Rules {
 
 export type OwnerAction =
   | { kind: "allowAqua" }
+  | { kind: "allowUsdc" }
   | { kind: "createVault" }
   /** A second vault for the same wallet, because an earlier build cannot pay. */
   | { kind: "replaceVault"; vault: string }
+  /** A separate vault, because each one holds a single token. */
+  | { kind: "createUsdcVault" }
   | { kind: "setRules"; vault: string; rules: Rules }
   | { kind: "revoke"; vault: string }
   /** Replaces what a recipient may still receive. Zero removes it. */
@@ -71,6 +88,8 @@ export interface WalletState {
   spendable: bigint;
   /** Null when the wallet does not accept AQUA yet. */
   aqua: bigint | null;
+  /** The same for USDC. */
+  usdc: bigint | null;
 }
 
 const amount = z.bigint();
@@ -144,14 +163,18 @@ export class OwnerClient extends StellarReader<Rpc> {
 
   async #readWallet(owner: string) {
     const accountId = Keypair.fromPublicKey(owner).xdrAccountId();
+    const usdcLine = USDC.toTrustLineXdrObject().toXdr("base64");
     let canReceive = false;
     const { entries } = await this.rpc.getLedgerEntries(
       xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId })),
       xdr.LedgerKey.trustline(
         new xdr.LedgerKeyTrustLine({ accountId, asset: AQUA.toTrustLineXdrObject() }),
       ),
+      xdr.LedgerKey.trustline(
+        new xdr.LedgerKeyTrustLine({ accountId, asset: USDC.toTrustLineXdrObject() }),
+      ),
     );
-    const state: WalletState = { exists: false, total: 0n, spendable: 0n, aqua: null };
+    const state: WalletState = { exists: false, total: 0n, spendable: 0n, aqua: null, usdc: null };
     for (const { val } of entries) {
       if (val.type === "account") {
         state.exists = true;
@@ -170,6 +193,10 @@ export class OwnerClient extends StellarReader<Rpc> {
         state.spendable = spendable > 0n ? spendable : 0n;
       } else if (val.type === "trustline") {
         const line = val.trustLine;
+        if (line.asset.toXdr("base64") === usdcLine) {
+          state.usdc = line.balance;
+          continue;
+        }
         state.aqua = line.balance;
         const reserved = line.ext.type === "v1" ? line.ext.v1.liabilities.buying : 0n;
         canReceive =
@@ -186,12 +213,14 @@ export class OwnerClient extends StellarReader<Rpc> {
     const { entries } = await this.rpc.getLedgerEntries(contract.getFootprint());
     const entry = entries[0];
     if (!entry) {
-      if (id !== canonicalVaultAddress(owner) && id !== replacementVaultAddress(owner))
+      const own = [canonicalVaultAddress, replacementVaultAddress, usdcVaultAddress];
+      if (!own.some((addressOf) => addressOf(owner) === id))
         throw new Error("Selected vault unavailable");
       return null;
     }
     const vault = await this.readVault(contract.contractId());
-    if (!trustedVault(vault, owner)) throw new Error("Untrusted vault");
+    if (!trustedVault(vault, owner) || vaultAsset(vault) !== assetAt(owner, id))
+      throw new Error("Untrusted vault");
     return vault;
   }
 
@@ -199,10 +228,13 @@ export class OwnerClient extends StellarReader<Rpc> {
   async prepare(owner: string, action: OwnerAction): Promise<string> {
     if ("vault" in action) {
       const vault = await this.readVault(action.vault);
-      if (!trustedVault(vault, owner)) throw new Error("Untrusted vault");
+      const asset = assetAt(owner, action.vault);
+      if (!trustedVault(vault, owner) || vaultAsset(vault) !== asset)
+        throw new Error("Untrusted vault");
       if (
         action.kind === "setRules" &&
         (action.rules.operator !== TESTNET.operator ||
+          (asset === "USDC" && action.rules.minRate !== NO_SWAPS_RATE) ||
           action.rules.maxPerTrade * action.rules.minRate >= 1n << 127n)
       )
         throw new Error("Unsafe policy");
@@ -216,20 +248,24 @@ export class OwnerClient extends StellarReader<Rpc> {
     }
     if (action.kind === "deposit") {
       const { state, canReceive } = await this.#readWallet(owner);
-      if (!canReceive) throw new ContractRefusal(13);
-      if (action.amount <= 0n || action.amount > state.spendable) throw new ContractRefusal(10);
+      const inUsdc = assetAt(owner, action.vault) === "USDC";
+      const available = inUsdc ? state.usdc : canReceive ? state.spendable : null;
+      if (available === null) throw new ContractRefusal(13);
+      if (action.amount <= 0n || action.amount > available) throw new ContractRefusal(10);
     }
     const source = await this.rpc.getAccount(owner);
     const draft = build(source, operationFor(owner, action), this.#now() + SIGNING_SECONDS);
     // Only contract calls are simulated.
-    if (action.kind === "allowAqua") return draft.toXdr();
+    if (action.kind === "allowAqua" || action.kind === "allowUsdc") return draft.toXdr();
     const simulation = await this.simulate(draft);
     const expected =
       action.kind === "createVault"
         ? canonicalVaultAddress(owner)
         : action.kind === "replaceVault"
           ? replacementVaultAddress(owner)
-          : null;
+          : action.kind === "createUsdcVault"
+            ? usdcVaultAddress(owner)
+            : null;
     if (
       expected !== null &&
       (!simulation.result || scValToNative(simulation.result.retval) !== expected)
@@ -335,6 +371,13 @@ export function canonicalVaultAddress(owner: string): string {
 export function replacementVaultAddress(owner: string): string {
   return addressFor(owner, REPLACEMENT_SALT);
 }
+export function usdcVaultAddress(owner: string): string {
+  return addressFor(owner, USDC_SALT);
+}
+/** The token that a vault at this address must hold. */
+export function assetAt(owner: string, vault: string): VaultAsset {
+  return isWallet(owner) && vault === usdcVaultAddress(owner) ? "USDC" : "XLM";
+}
 function addressFor(owner: string, salt: string): string {
   const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
     new xdr.HashIdPreimageContractId({
@@ -350,22 +393,39 @@ function addressFor(owner: string, salt: string): string {
   return StrKey.encodeContract(hash(preimage.toXdr()));
 }
 
+interface Token {
+  contract: string;
+}
+
+/** The first token is the one the vault will hold. */
+function newVault(owner: string, salt: string, [pool, held, other]: [string, Token, Token]) {
+  return Operation.createCustomContract({
+    address: new Address(owner),
+    wasmHash: fromHex(TESTNET.vaultWasmHashes[0]),
+    salt: hash(utf8(salt)),
+    constructorArgs: [owner, pool, held.contract, other.contract].map((address) =>
+      new Address(address).toScVal(),
+    ),
+  });
+}
+
 function operationFor(owner: string, action: OwnerAction): xdr.Operation {
-  const { assets, aquarius, vaultWasmHashes } = TESTNET;
+  const { assets, aquarius } = TESTNET;
   const i128 = (value: bigint) => nativeToScVal(value, { type: "i128" });
   switch (action.kind) {
     case "allowAqua":
       return Operation.changeTrust({ asset: AQUA });
+    case "allowUsdc":
+      return Operation.changeTrust({ asset: USDC });
+    case "createUsdcVault":
+      return newVault(owner, USDC_SALT, [aquarius.usdcPool, assets.USDC, assets.XLM]);
     case "createVault":
     case "replaceVault":
-      return Operation.createCustomContract({
-        address: new Address(owner),
-        wasmHash: fromHex(vaultWasmHashes[0]),
-        salt: hash(utf8(action.kind === "createVault" ? VAULT_SALT : REPLACEMENT_SALT)),
-        constructorArgs: [owner, aquarius.pool, assets.XLM.contract, assets.AQUA.contract].map(
-          (address) => new Address(address).toScVal(),
-        ),
-      });
+      return newVault(owner, action.kind === "createVault" ? VAULT_SALT : REPLACEMENT_SALT, [
+        aquarius.pool,
+        assets.XLM,
+        assets.AQUA,
+      ]);
     case "setRules": {
       const { operator, maxPerTrade, budget, minRate, validUntil } = action.rules;
       // Both tokens have 7 decimals, so the rate needs no scaling.

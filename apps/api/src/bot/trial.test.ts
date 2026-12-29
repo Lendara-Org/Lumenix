@@ -98,12 +98,25 @@ it("stops at ten results before handling the first post", async () => {
   expect(network.received).toHaveLength(0);
   expect(trial.active()).toBe(false);
 });
-it("charges the identity limit across OAuth and bot transports and refuses a fourth lookup", async () => {
+it("charges the identity limit across OAuth and bot transports and refuses a sixth lookup", async () => {
   const { trial, transport, api } = fixture();
-  for (let i = 0; i < 3; i++) await transport("https://api.x.com/2/users/me");
+  for (let i = 0; i < 5; i++) await transport("https://api.x.com/2/users/me");
   expect(trial.active()).toBe(false);
   await expect(transport("https://api.x.com/2/users/me")).rejects.toThrow();
-  expect(api).toHaveBeenCalledTimes(3);
+  expect(api).toHaveBeenCalledTimes(5);
+});
+it.each([
+  { earlier: 1, replies: 2 },
+  { earlier: 2, replies: 2 },
+])("replies at most twice in a day, with $earlier before", async ({ earlier, replies }) => {
+  const { tick, usage, trial } = fixture();
+  for (let i = 0; i < earlier; i++) usage.reserve("reply", 1, 2);
+  usage.reserve("read", 1, 20);
+  await tick();
+  if (earlier === 2) await expect(tick()).rejects.toThrow(/quota/);
+  else await tick();
+  expect(usage.used("reply")).toBe(replies);
+  expect(trial.active()).toBe(false);
 });
 it("waits for a linked wallet, expires with no background charges and rejects extended runs", async () => {
   const { trial, orders, tick, network, api, db, limits } = fixture();

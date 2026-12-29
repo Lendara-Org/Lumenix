@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import type { SignedTransaction } from "@peep/stellar";
+import { assetAt, type SignedTransaction, type VaultAsset } from "@peep/stellar";
 import { ORDER_ERRORS, type OrderError } from "./errors.ts";
 
 export type OrderSource = "x" | "demo";
@@ -19,6 +19,8 @@ export const orderSchema = z
     source_id: z.string(),
     user_id: z.number(),
     vault: z.string(),
+    /** The cloud tables have no such column, because there only XLM vaults are linked. */
+    asset: z.enum(["XLM", "USDC"]).default("XLM"),
     owner: z.string().nullable(),
     generation: z.number().nullable(),
     nonce: amount,
@@ -49,6 +51,8 @@ export const orderSchema = z
     sourceId: row.source_id,
     userId: row.user_id,
     vault: row.vault,
+    /** The token that leaves the vault. */
+    asset: row.asset,
     owner: row.owner,
     generation: row.generation,
     nonce: row.nonce,
@@ -133,6 +137,7 @@ export class OrderStore {
     stillValid?: () => boolean,
   ): void {
     const now = this.#now();
+    const asset = assetAt(wallet, vault);
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       if (stillValid && !stillValid()) throw new Error("Expired link");
@@ -154,13 +159,21 @@ export class OrderStore {
       // account can never run.
       this.#db
         .prepare(
-          `INSERT INTO vaults (user_id, contract_id, linked_at, policy_generation)
-           SELECT id, ?, ?, ? FROM users WHERE wallet = ?
-           ON CONFLICT (user_id) DO UPDATE
+          `INSERT INTO vaults (user_id, asset, contract_id, linked_at, policy_generation)
+           SELECT id, ?, ?, ?, ? FROM users WHERE wallet = ?
+           ON CONFLICT (user_id, asset) DO UPDATE
              SET contract_id = excluded.contract_id, linked_at = excluded.linked_at, policy_generation=excluded.policy_generation,link_version=link_version+1
              WHERE policy_generation IS NOT excluded.policy_generation OR contract_id <> excluded.contract_id OR ? = 0`,
         )
-        .run(vault, now, generation, wallet, known ? 1 : 0);
+        .run(asset, vault, now, generation, wallet, known ? 1 : 0);
+      // Another X account never inherits the vault that the previous one could use.
+      if (!known)
+        this.#db
+          .prepare(
+            `UPDATE vaults SET link_version=link_version+1,linked_at=?,policy_generation=NULL
+             WHERE asset<>? AND user_id=(SELECT id FROM users WHERE wallet=?)`,
+          )
+          .run(now, asset, wallet);
       this.#db.exec("COMMIT");
     } catch (error) {
       this.#db.exec("ROLLBACK");
@@ -200,19 +213,19 @@ export class OrderStore {
       .prepare(
         `SELECT x_user_id AS id,x_handle AS handle,linked_at AS linkedAt FROM users
     JOIN vaults ON vaults.user_id=users.id WHERE wallet=? AND x_user_id IS NOT NULL AND x_handle IS NOT NULL
-    AND policy_generation IS NOT NULL`,
+    AND policy_generation IS NOT NULL ORDER BY linked_at DESC`,
       )
       .get(wallet);
     return row && z.object({ id: z.string(), handle: z.string(), linkedAt: z.number() }).parse(row);
   }
 
-  findAccount(xUserId: string): LinkedAccount | undefined {
+  findAccount(xUserId: string, asset: VaultAsset = "XLM"): LinkedAccount | undefined {
     const row = this.#db
       .prepare(
         `SELECT user_id, contract_id, linked_at FROM vaults
-         JOIN users ON users.id = vaults.user_id WHERE x_user_id = ? AND policy_generation IS NOT NULL`,
+         JOIN users ON users.id = vaults.user_id WHERE x_user_id = ? AND asset = ? AND policy_generation IS NOT NULL`,
       )
-      .get(xUserId);
+      .get(xUserId, asset);
     return row && accountSchema.parse(row);
   }
 
@@ -253,8 +266,8 @@ export class OrderStore {
     this.#db
       .prepare(
         `INSERT INTO orders
-           (source, source_id, user_id, vault, amount_in, posted_at, created_at, updated_at,payee,payee_handle,owner,author_id,link_version,generation)
-         SELECT ?,?,user_id,contract_id,?,?,?,?,?,?,wallet,x_user_id,link_version,policy_generation
+           (source, source_id, user_id, vault, amount_in, posted_at, created_at, updated_at,payee,payee_handle,owner,author_id,link_version,generation,asset)
+         SELECT ?,?,user_id,contract_id,?,?,?,?,?,?,wallet,x_user_id,link_version,policy_generation,asset
          FROM vaults JOIN users ON users.id=user_id
          WHERE user_id=? AND contract_id=? AND x_user_id=? AND policy_generation IS NOT NULL ON CONFLICT (source, source_id) DO NOTHING`,
       )

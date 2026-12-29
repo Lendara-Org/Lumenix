@@ -8,6 +8,8 @@ const sessionSchema = z.object({
       xHandle: z.string().nullable(),
       vault: z.string().nullable().optional(),
       generation: z.number().nullable().optional(),
+      /** The link of the USDC vault, which is separate. */
+      usdc: z.object({ vault: z.string(), generation: z.number().nullable() }).optional(),
     })
     .nullable(),
 });
@@ -52,9 +54,9 @@ export class LinkProblem extends Error {
 
 /** Nothing was signed or approved. */
 export class PayeeProblem extends Error {
-  readonly kind: "missing" | "unsaved";
+  readonly kind: "missing" | "unsaved" | "noUsdc";
 
-  constructor(kind: "missing" | "unsaved") {
+  constructor(kind: PayeeProblem["kind"]) {
     super(`Recipient problem: ${kind}`);
     this.name = "PayeeProblem";
     this.kind = kind;

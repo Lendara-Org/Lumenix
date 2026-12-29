@@ -1,9 +1,11 @@
 import {
   Account,
   Address,
+  Asset,
   Keypair,
   nativeToScVal,
   rpc,
+  scValToNative,
   SorobanDataBuilder,
   TransactionBuilder,
   xdr,
@@ -16,6 +18,9 @@ import {
   TESTNET,
   UnconfirmedTransaction,
   vaultAddress,
+  assetAt,
+  NO_SWAPS_RATE,
+  usdcVaultAddress,
   type OwnerAction,
 } from "./index.ts";
 import { VAULT_ENTRY } from "./vault.fixture.ts";
@@ -23,6 +28,8 @@ import { VAULT_ENTRY } from "./vault.fixture.ts";
 const OWNER: string = TESTNET.legacy.owner;
 const VAULT = vaultAddress(OWNER);
 const NOW = 1_798_000_000;
+const AQUA_LINE = new Asset("AQUA", TESTNET.assets.AQUA.issuer).toTrustLineXdrObject();
+const USDC_LINE = new Asset("USDC", TESTNET.assets.USDC.issuer).toTrustLineXdrObject();
 
 /** Only what each test uses is faked; anything else fails as undefined. */
 function clientWith(fake: object): OwnerClient {
@@ -50,7 +57,7 @@ describe("OwnerClient", () => {
       }),
       entry({
         type: "trustline",
-        trustLine: { balance: 7n, flags: 1, limit: 500n, ext: { type: "v0" } },
+        trustLine: { asset: AQUA_LINE, balance: 7n, flags: 1, limit: 500n, ext: { type: "v0" } },
       }),
     ];
     const read = (list: object[]) =>
@@ -61,17 +68,19 @@ describe("OwnerClient", () => {
       total: 100_000_000n,
       spendable: 74_000_000n,
       aqua: 7n,
+      usdc: null,
     });
     await expect(
       read([
         entry({ type: "account", account: { balance: 1n, ext: { type: "v0" }, numSubEntries: 0 } }),
       ]),
-    ).resolves.toEqual({ exists: true, total: 1n, spendable: 0n, aqua: null });
+    ).resolves.toEqual({ exists: true, total: 1n, spendable: 0n, aqua: null, usdc: null });
     await expect(read([])).resolves.toEqual({
       exists: false,
       total: 0n,
       spendable: 0n,
       aqua: null,
+      usdc: null,
     });
   });
 
@@ -157,7 +166,13 @@ describe("OwnerClient", () => {
             }),
             entry({
               type: "trustline",
-              trustLine: { ext: { type: "v0" }, flags: 1, balance: 0n, limit: 500n },
+              trustLine: {
+                asset: AQUA_LINE,
+                ext: { type: "v0" },
+                flags: 1,
+                balance: 0n,
+                limit: 500n,
+              },
             }),
           ],
         }),
@@ -331,13 +346,13 @@ it.each([
   [
     entry({
       type: "trustline",
-      trustLine: { ext: { type: "v0" }, balance: 0n, flags: 2, limit: 500n },
+      trustLine: { asset: AQUA_LINE, ext: { type: "v0" }, balance: 0n, flags: 2, limit: 500n },
     }),
   ],
   [
     entry({
       type: "trustline",
-      trustLine: { ext: { type: "v0" }, balance: 500n, flags: 1, limit: 500n },
+      trustLine: { asset: AQUA_LINE, ext: { type: "v0" }, balance: 500n, flags: 1, limit: 500n },
     }),
   ],
 ])("refuses a deposit when the wallet can no longer receive AQUA %#", async (...lines) => {
@@ -420,5 +435,123 @@ describe("recipients", () => {
   it("reports a replacement that was never created as missing, not as an error", async () => {
     const client = clientWith({ getLedgerEntries: () => Promise.resolve({ entries: [] }) });
     await expect(client.findVault(OWNER, replacementVaultAddress(OWNER))).resolves.toBeNull();
+  });
+});
+
+describe("a USDC vault", () => {
+  const { aquarius, assets, operator } = TESTNET;
+  const ID = usdcVaultAddress(OWNER);
+  /** The fixture, as the current build at another address and with another pair. */
+  const vaultAt = (id: string, pool: string, tokenIn: string, tokenOut: string) => {
+    const val = xdr.LedgerEntryData.fromXdr(VAULT_ENTRY, "base64");
+    if (val.type !== "contractData" || val.contractData.val.type !== "scvContractInstance")
+      throw new Error("Bad fixture");
+    Object.assign(val.contractData, { contract: new Address(id).toScAddress() });
+    const { executable, storage } = val.contractData.val.instance;
+    const wasmHash = new xdr.Hash(Buffer.from(TESTNET.paymentWasmHashes[0], "hex"));
+    Object.assign(executable, { wasmHash });
+    const change: Record<string, string> = { pool, token_in: tokenIn, token_out: tokenOut };
+    for (const { val: value } of storage ?? []) {
+      if (value.type !== "scvMap") continue;
+      for (const field of value.map ?? []) {
+        const next = change[String(scValToNative(field.key))];
+        if (next) Object.assign(field, { val: new Address(next).toScVal() });
+      }
+    }
+    return val;
+  };
+  const real = () => vaultAt(ID, aquarius.usdcPool, assets.USDC.contract, assets.XLM.contract);
+  const client = (val = real(), usdc: bigint | null = 50n, created = ID) =>
+    clientWith({
+      getContractData: () => Promise.resolve({ val }),
+      getAccount: () => Promise.resolve(new Account(OWNER, "7")),
+      getLedgerEntries: () =>
+        Promise.resolve({
+          entries: [
+            entry({
+              type: "account",
+              account: { balance: 100_000_000n, ext: { type: "v0" }, numSubEntries: 1 },
+            }),
+            ...(usdc === null
+              ? []
+              : [
+                  entry({
+                    type: "trustline",
+                    trustLine: {
+                      asset: USDC_LINE,
+                      ext: { type: "v0" },
+                      flags: 1,
+                      balance: usdc,
+                      limit: 500n,
+                    },
+                  }),
+                ]),
+          ],
+        }),
+      simulateTransaction: () =>
+        Promise.resolve({
+          _parsed: true,
+          transactionData: new SorobanDataBuilder(),
+          minResourceFee: "100",
+          result: { auth: [], retval: new Address(created).toScVal() },
+        }),
+    });
+  const rules = {
+    operator,
+    maxPerTrade: 3n,
+    budget: 9n,
+    minRate: NO_SWAPS_RATE,
+    validUntil: NOW + 60,
+  };
+
+  it("has its own address", () => {
+    expect(new Set([ID, canonicalVaultAddress(OWNER), replacementVaultAddress(OWNER)]).size).toBe(
+      3,
+    );
+    expect(assetAt(OWNER, ID)).toBe("USDC");
+    expect(assetAt(OWNER, VAULT)).toBe("XLM");
+    expect(assetAt(Keypair.random().publicKey(), ID)).toBe("XLM");
+  });
+
+  it("is created only at that address", async () => {
+    await expect(client().prepare(OWNER, { kind: "createUsdcVault" })).resolves.toBeTypeOf(
+      "string",
+    );
+    await expect(
+      client(real(), 50n, VAULT).prepare(OWNER, { kind: "createUsdcVault" }),
+    ).rejects.toThrow("Unexpected vault");
+  });
+
+  it("is opened only with the expected pool and tokens", async () => {
+    await expect(client().findVault(OWNER, ID)).resolves.toMatchObject({
+      tokenIn: assets.USDC.contract,
+    });
+    for (const wrong of [
+      vaultAt(ID, aquarius.pool, assets.XLM.contract, assets.AQUA.contract),
+      vaultAt(ID, aquarius.pool, assets.USDC.contract, assets.XLM.contract),
+    ])
+      await expect(client(wrong).findVault(OWNER, ID)).rejects.toThrow("Untrusted");
+    // The same contract anywhere else is not the owner's USDC vault.
+    const elsewhere = vaultAt(VAULT, aquarius.usdcPool, assets.USDC.contract, assets.XLM.contract);
+    await expect(client(elsewhere).findVault(OWNER, VAULT)).rejects.toThrow("Untrusted");
+  });
+
+  it("takes deposits from the USDC of the wallet", async () => {
+    const deposit = (amount: bigint, usdc: bigint | null = 50n) =>
+      client(real(), usdc).prepare(OWNER, { kind: "deposit", vault: ID, amount });
+    await expect(deposit(50n)).resolves.toBeTypeOf("string");
+    await expect(deposit(51n)).rejects.toMatchObject({ code: 10 });
+    await expect(deposit(1n, null)).rejects.toMatchObject({ code: 13 });
+  });
+
+  it("refuses rules that would let the operator swap", async () => {
+    const set = (minRate: bigint) =>
+      client().prepare(OWNER, { kind: "setRules", vault: ID, rules: { ...rules, minRate } });
+    await expect(set(NO_SWAPS_RATE)).resolves.toBeTypeOf("string");
+    await expect(set(1n)).rejects.toThrow("Unsafe policy");
+  });
+
+  it("reads both tokens of a wallet and tells them apart", async () => {
+    await expect(client().wallet(OWNER)).resolves.toMatchObject({ aqua: null, usdc: 50n });
   });
 });

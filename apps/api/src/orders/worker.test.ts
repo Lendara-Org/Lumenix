@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TESTNET, usdcVaultAddress } from "@peep/stellar";
+import { Keypair } from "@stellar/stellar-sdk";
 import { openDatabase } from "../database.ts";
 import { FakeNetwork, fakeVault, NOW, VAULT } from "../testing.ts";
 import { OrderStore } from "./store.ts";
@@ -428,5 +430,74 @@ describe("a payment", () => {
     await tick(4);
     expect(network.executed.map(({ nonce }) => nonce)).toEqual([0n]);
     expect(network.paid.map(({ nonce }) => nonce)).toEqual([1n]);
+  });
+});
+
+describe("a payment in USDC", () => {
+  const owner = Keypair.random().publicKey();
+  const vault = usdcVaultAddress(owner);
+  const { aquarius, assets } = TESTNET;
+  const pair = {
+    pool: aquarius.usdcPool,
+    tokenIn: assets.USDC.contract,
+    tokenOut: assets.XLM.contract,
+  };
+  const add = (payee?: { handle: string; address: string }) =>
+    store.create({
+      source: "x",
+      sourceId: "usdc-1",
+      authorId: "x-2",
+      userId: store.findAccount("x-2", "USDC")?.userId ?? 0,
+      vault,
+      amountIn: 100n,
+      postedAt: NOW,
+      ...(payee && { payee }),
+    });
+  const bea = { handle: "bea", address: "GBEA" };
+
+  beforeEach(() => {
+    store.linkVault(owner, "x-2", vault, 1);
+    network.vault = fakeVault({ owner, ...pair, payees: { GBEA: 150n } });
+  });
+
+  it("leaves the USDC vault and checks the balance of that token", async () => {
+    const balance = vi.spyOn(network, "balance");
+    const { id } = add(bea);
+    await tick(2);
+    expect(store.get(id)).toMatchObject({ status: "confirmed", asset: "USDC", amountOut: 100n });
+    expect(network.paid).toEqual([expect.objectContaining({ vault, payee: "GBEA" })]);
+    expect(balance).toHaveBeenCalledWith(assets.USDC.contract, vault);
+  });
+
+  it("never swaps", async () => {
+    const { id } = add();
+    await tick(2);
+    expect(store.get(id)).toMatchObject({ status: "rejected", error: "VAULT_INVALID" });
+    expect(network.received).toEqual([]);
+  });
+
+  it("is refused if the vault holds another token or cannot pay", async () => {
+    const [, old] = TESTNET.vaultWasmHashes;
+    for (const wrong of [
+      fakeVault({ owner, payees: { GBEA: 150n } }),
+      fakeVault({ owner, ...pair, wasmHash: old }),
+      fakeVault({ owner, ...pair, pool: aquarius.pool }),
+    ]) {
+      network.vault = wrong;
+      store = new OrderStore(openDatabase(":memory:"), () => network.time);
+      store.linkVault(owner, "x-2", vault, 1);
+      worker = newWorker();
+      const { id } = add(bea);
+      await tick(2);
+      expect(store.get(id)).toMatchObject({ status: "rejected", error: "VAULT_INVALID" });
+    }
+    expect(network.received).toEqual([]);
+  });
+
+  it("says when the recipient cannot hold the token", async () => {
+    network.refusal = 13;
+    const { id } = add(bea);
+    await tick(2);
+    expect(store.get(id)).toMatchObject({ status: "rejected", error: "PAYEE_NO_TRUSTLINE" });
   });
 });

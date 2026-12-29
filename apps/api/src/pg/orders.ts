@@ -8,6 +8,7 @@ import {
   type NewOrder,
   type Submission,
 } from "../orders/store.ts";
+import type { VaultAsset } from "@peep/stellar";
 import type { OrderError } from "../orders/errors.ts";
 
 // PostgreSQL int8 values are strings. Only counters and bounded ledger timestamps are numbers.
@@ -20,7 +21,9 @@ export class PgOrders implements OrderQueue {
     this.now = now;
     this.payees = new PgPayees(sql);
   }
-  async findAccount(id: string) {
+  async findAccount(id: string, asset: VaultAsset = "XLM") {
+    // These tables keep one vault per wallet, so here only XLM vaults can be linked.
+    if (asset !== "XLM") return undefined;
     const [row] = await this
       .sql`SELECT id AS user_id,vault AS contract_id,linked_at::float8 AS linked_at FROM peep.accounts WHERE x_user_id=${id} AND generation IS NOT NULL`;
     return row && accountSchema.parse(row);

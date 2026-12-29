@@ -12,6 +12,7 @@ export const ORDER_ERRORS = {
   PRICE_BELOW_MINIMUM: "The market pays less than the minimum rate set by the owner.",
   PRICE_MOVED: "The price moved too much while preparing the swap.",
   NO_TRUSTLINE: "The owner's wallet needs a trustline for the bought asset.",
+  PAYEE_NO_TRUSTLINE: "The recipient's wallet does not accept that token yet.",
   REFUSED: "The contract refused the order.",
   EXECUTION_FAILED: "The network ran the order and it failed. No funds moved.",
   NOT_INCLUDED: "The network did not include the order in time. No funds moved.",

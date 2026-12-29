@@ -19,11 +19,17 @@ export const sessionSchema = z
     x_handle: z.string().nullable(),
     contract_id: z.string().nullable(),
     policy_generation: z.number().nullable(),
+    usdc_vault: z.string().nullish(),
+    usdc_generation: z.number().nullish(),
   })
   .transform((row) => ({
     wallet: row.wallet,
     xHandle: row.x_handle,
     ...(row.x_handle && { vault: row.contract_id, generation: row.policy_generation }),
+    ...(row.x_handle &&
+      row.usdc_vault && {
+        usdc: { vault: row.usdc_vault, generation: row.usdc_generation ?? null },
+      }),
   }));
 
 export type Challenge = z.infer<typeof challengeSchema>;
@@ -79,8 +85,11 @@ export class AuthStore {
   findSession(token: string, fresh = false): Session | undefined {
     const row = this.#db
       .prepare(
-        `SELECT sessions.wallet,x_handle,contract_id,policy_generation FROM sessions
-         LEFT JOIN users ON users.wallet = sessions.wallet LEFT JOIN vaults ON vaults.user_id=users.id
+        `SELECT sessions.wallet,x_handle,v.contract_id,v.policy_generation,
+           u.contract_id AS usdc_vault,u.policy_generation AS usdc_generation FROM sessions
+         LEFT JOIN users ON users.wallet = sessions.wallet
+         LEFT JOIN vaults v ON v.user_id=users.id AND v.asset='XLM'
+         LEFT JOIN vaults u ON u.user_id=users.id AND u.asset='USDC'
          WHERE token_hash = ? AND expires_at > ?`,
       )
       .get(hash(token), this.#now() + (fresh ? SESSION_SECONDS - CHALLENGE_SECONDS : 0));

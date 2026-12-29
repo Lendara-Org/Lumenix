@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
-import { OwnerClient, TESTNET, trustedVault } from "@peep/stellar";
+import { assetAt, OwnerClient, TESTNET, trustedVault, vaultAsset } from "@peep/stellar";
 import { requireTestnet } from "./runtime.ts";
 import { Keypair, rpc } from "@stellar/stellar-sdk";
 import { registerAuth } from "./auth/routes.ts";
@@ -116,6 +116,7 @@ export function buildServer(
         if (
           master < Math.max(1, ...thresholds) ||
           !trustedVault(vault, owner) ||
+          vaultAsset(vault) !== assetAt(owner, id) ||
           !vault.policy?.enabled ||
           operator !== TESTNET.operator ||
           vault.policy.validUntil < BigInt(deps.now()) ||

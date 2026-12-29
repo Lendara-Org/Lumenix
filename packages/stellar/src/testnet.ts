@@ -15,6 +15,8 @@ export const TESTNET = {
     router: "CBCFTQSPDBAIZ6R6PJQKSQWKNKWH2QIV3I4J72SHWBIK3ADRRAM5A6GD",
     /** Constant-product XLM/AQUA pool with a 0.3% fee. XLM is index 0 and AQUA is 1. */
     pool: "CCSXYUVLYALKJGIIYMGYLZI447VS6TDWFTVDL43B4IKK2WERHLWUVCRC",
+    /** The USDC/XLM pool of the same kind. USDC is index 0 and XLM is 1. */
+    usdcPool: "CAYBMZYJCOMMOHOGOGBK7ANIKF3JPZAL4D7SWAPVPHC4WBMOUT5DJN5B",
   },
   /** Vault builds the bot may operate; any other contract is refused. */
   vaultWasmHashes: [
@@ -35,6 +37,12 @@ export const TESTNET = {
     AQUA: {
       contract: "CDNVQW44C3HALYNVQ4SOBXY5EWYTGVYXX6JPESOLQDABJI5FC5LTRRUE",
       issuer: "GAHPYWLK6YRN7CVYZOO4H3VDRZ7PVF5UJGLZCSPAEIKJE2XSWF5LAGER",
+      decimals: 7,
+    },
+    /** Circle's test USDC. */
+    USDC: {
+      contract: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
       decimals: 7,
     },
   },
