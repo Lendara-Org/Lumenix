@@ -29,6 +29,10 @@ describe("practice", () => {
     ["@Peep_Trade quote 8 XLM to AQUA", "pass", "Nothing moves"],
     ["@Peep_Trade status", "pass", "last swap"],
     ["@Peep_Trade swap 2 AQUA to XLM", "unclear", "only swaps XLM to AQUA"],
+    ["@Peep_Trade send 2 XLM to @friend", "pass", "sends 2 XLM to @friend, if you approved"],
+    ["@Peep_Trade send 3 XLM to friend", "pass", "3 XLM"],
+    ["@Peep_Trade send 3.1 XLM to @friend", "blocked", "over your 3 XLM limit"],
+    ["@Peep_Trade send 2 AQUA to @friend", "unclear", "or sends XLM"],
     ["@Peep_Trade swap lots XLM to AQUA", "unclear", "plain number"],
     ["swap 2 XLM to AQUA", "unclear", "Start with @Peep_Trade"],
     ["@Peep_Trade withdraw 2 XLM", "unclear", "only the command"],
@@ -72,6 +76,25 @@ describe("Landing", () => {
     expect(screen.getByText("Would swap")).toBeDefined();
     fireEvent.change(screen.getByLabelText("Write your post"), { target: { value: "hello" } });
     expect(screen.getByText("Not a command")).toBeDefined();
+  });
+
+  it("practices a payment and keeps the recipient while the amount changes", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("radio", { name: "Pay someone" }));
+    expect(screen.getByDisplayValue("@Peep_Trade send 2 XLM to @friend")).toBeDefined();
+    expect(screen.getByText("Would pay")).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText("Write your post"), {
+      target: { value: "@Peep_Trade send 2 XLM to @Karu_1" },
+    });
+    const [size] = screen.getAllByRole("slider");
+    if (!size) throw new Error("Missing slider");
+    fireEvent.change(size, { target: { value: "8" } });
+    expect(screen.getByDisplayValue("@Peep_Trade send 8 XLM to @Karu_1")).toBeDefined();
+    expect(screen.getByText(/8 XLM is over your 3 XLM limit\. Nothing moves/)).toBeDefined();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Swap" }));
+    expect(screen.getByDisplayValue("@Peep_Trade swap 8 XLM to AQUA")).toBeDefined();
   });
 
   it("shows what stops when Peep is off", () => {

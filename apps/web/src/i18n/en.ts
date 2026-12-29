@@ -87,14 +87,17 @@ export const en = {
     outro:
       "Your vault also checks your total budget, a minimum price and an end date. The rules live in a contract on Stellar, so the bot can’t skip them.",
     write: "Write your post",
-    size: "Swap size",
-    limit: "Your max per swap",
+    size: "Amount",
+    limit: "Your max per order",
     mark: "Your limit",
     notCommand: "Not a command",
     answers: "Answers",
     wouldSwap: "Would swap",
+    wouldPay: "Would pay",
+    sent: (amount: string, name: string) =>
+      `Peep sends ${amount} to @${name}, if you approved that person first.`,
     blocked: "Blocked",
-    status: "Peep replies with your last swap.",
+    status: "Peep replies with your last swap or payment.",
     quote: (sold: string, bought: string) => `${sold} would get about ${bought}. Nothing moves.`,
     over: (sold: string, limit: string) =>
       `${sold} is over your ${limit} XLM limit. Nothing moves.`,
@@ -102,8 +105,9 @@ export const en = {
       `You sell ${sold} and get about ${bought} in your wallet.`,
     hints: {
       NOT_ADDRESSED: (handle: string) => `Start with @${handle}, or the bot will not read it.`,
-      UNKNOWN_COMMAND: (handle: string) => `Write only the command: @${handle} swap 2 XLM to AQUA`,
-      UNKNOWN_ASSET: () => "Peep only swaps XLM to AQUA for now.",
+      UNKNOWN_COMMAND: (handle: string) =>
+        `Write only the command: @${handle} swap 2 XLM to AQUA, or send 2 XLM to @friend`,
+      UNKNOWN_ASSET: () => "For now, Peep only swaps XLM to AQUA or sends XLM.",
       BAD_AMOUNT: () => "Use a plain number, such as 2 or 2.5.",
     } satisfies Record<InvalidReason, (handle: string) => string>,
   },

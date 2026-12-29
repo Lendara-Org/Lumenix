@@ -20,32 +20,32 @@ export function practice(post: string, limitXlm: number, t: Messages["practice"]
   if (command.kind === "invalid") {
     return { verdict: "unclear", title: t.notCommand, detail: t.hints[command.reason](BOT_HANDLE) };
   }
-  // Payments are not offered on the site yet.
-  if (command.kind === "send") {
-    const detail = t.hints.UNKNOWN_COMMAND(BOT_HANDLE);
-    return { verdict: "unclear", title: t.notCommand, detail };
-  }
   if (command.kind === "status") {
     return { verdict: "pass", title: t.answers, detail: t.status };
   }
-  if (command.from !== "XLM") {
+  if ((command.kind === "send" ? command.asset : command.from) !== "XLM") {
     return { verdict: "unclear", title: t.notCommand, detail: t.hints.UNKNOWN_ASSET() };
   }
 
   const sold = `${formatAmount(command.amountIn, DECIMALS)} XLM`;
+  const limit = BigInt(limitXlm) * 10n ** BigInt(DECIMALS);
+  if (command.kind !== "quote" && command.amountIn > limit) {
+    return {
+      verdict: "blocked",
+      title: t.blocked,
+      detail: t.over(sold, String(limitXlm)),
+    };
+  }
+  if (command.kind === "send") {
+    return { verdict: "pass", title: t.wouldPay, detail: t.sent(sold, command.to) };
+  }
+
   const bought = `${String((command.amountIn * SAMPLE_AQUA_PER_XLM) / 10n ** 8n)} AQUA`;
   if (command.kind === "quote") {
     return {
       verdict: "pass",
       title: t.answers,
       detail: t.quote(sold, bought),
-    };
-  }
-  if (command.amountIn > BigInt(limitXlm) * 10n ** BigInt(DECIMALS)) {
-    return {
-      verdict: "blocked",
-      title: t.blocked,
-      detail: t.over(sold, String(limitXlm)),
     };
   }
   return {

@@ -10,19 +10,43 @@ const PILLS: Record<PracticeResult["verdict"], string> = {
   unclear: "pill-sky",
 };
 
+/** Payments in practice go to this name. Nobody is looked up. */
+const SAMPLE_PAYEE = "friend";
+const write = (amount: number | string, payee?: string) =>
+  `@${BOT_HANDLE} ${payee ? "send" : "swap"} ${String(amount)} XLM to ${payee ? `@${payee}` : "AQUA"}`;
+
 export function Playground() {
-  const t = useLanguage().t.practice;
+  const { practice: t, composer } = useLanguage().t;
 
   const [limit, setLimit] = useState(3);
-  const [post, setPost] = useState(`@${BOT_HANDLE} swap 2 XLM to AQUA`);
+  const [post, setPost] = useState(write(2));
   const result = practice(post, limit, t);
   const amount = Number(/\d+(\.\d+)?/.exec(post)?.[0] ?? 1);
+  // Whoever the visitor wrote stays while they try other amounts.
+  const paying = /^\s*@\w+\s+send\b/i.test(post);
+  const payee = /\bto\s+@?(\w{1,15})\s*$/i.exec(post)?.[1] ?? SAMPLE_PAYEE;
   const position = (value: number) =>
     `${String(((Math.min(Math.max(value, 1), MAX) - 1) / (MAX - 1)) * 100)}%`;
 
   return (
     <div className="playground">
       <div className="playground-controls">
+        <fieldset className="choices">
+          <legend className="visually-hidden">{composer.kind}</legend>
+          {[false, true].map((option) => (
+            <label key={String(option)}>
+              <input
+                type="radio"
+                name="practice-kind"
+                checked={paying === option}
+                onChange={() => {
+                  setPost(write(amount, option ? SAMPLE_PAYEE : undefined));
+                }}
+              />
+              {option ? composer.pay : composer.swap}
+            </label>
+          ))}
+        </fieldset>
         <label className="field">
           <span>{t.write}</span>
           <input
@@ -48,7 +72,7 @@ export function Playground() {
             value={amount}
             style={{ "--fill": position(amount) } as CSSProperties}
             onChange={(event) => {
-              setPost(`@${BOT_HANDLE} swap ${event.target.value} XLM to AQUA`);
+              setPost(write(event.target.value, paying ? payee : undefined));
             }}
           />
           <span className="slider-mark" aria-hidden="true">

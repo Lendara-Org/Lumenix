@@ -702,6 +702,7 @@ h1 span {
   align-items: start;
   gap: 28px;
 }
+.playground-controls .choices,
 .playground-controls .field {
   grid-column: 1 / -1;
 }
