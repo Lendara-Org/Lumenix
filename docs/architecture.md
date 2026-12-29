@@ -86,6 +86,8 @@ An owner can also create a vault that holds Circle's test USDC and only pays peo
 ## Dashboard
 
 - It talks to Stellar RPC directly. The API supplies bot configuration, wallet sessions, linked X identity and private order history.
+- Until a post can work, it shows the next missing step, one at a time: deposit, rules, a person to pay
+  (USDC only) and the link with X. Two tabs switch between the XLM and USDC vaults.
 - Each action is built and simulated in the browser, signed in the wallet and shown as done only when
   the network confirms it. The page never sees a secret key.
 - Peep derives the canonical vault from the wallet. The known Lumenix owner has a historical

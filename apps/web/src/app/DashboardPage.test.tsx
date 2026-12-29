@@ -878,17 +878,18 @@ describe("the USDC vault", () => {
     render(<DashboardPage services={services} />);
     await screen.findByText("Your vault");
     // An API without payments could never use it.
-    expect(screen.queryByRole("button", { name: "Create my USDC vault" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Your vaults" })).toBeNull();
     cleanup();
 
     state.payments = true;
     render(<DashboardPage services={services} />);
-    await click("Create my USDC vault");
+    fireEvent.click(await screen.findByRole("button", { name: /Create USDC vault/ }));
     expect(await screen.findByText("Your USDC vault")).toBeDefined();
     expect(screen.getByText("0 USDC")).toBeDefined();
-    await click("Open the XLM vault");
+    fireEvent.click(screen.getByRole("button", { name: /^XLM/ }));
     expect(await screen.findByText("Your vault")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Open the USDC vault" })).toBeDefined();
+    expect(screen.getByRole("button", { name: /^XLM/ }).getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("button", { name: /^USDC Only pay/ })).toBeDefined();
   });
 
   it("sets rules without a price, so that the vault can never swap", async () => {
@@ -937,9 +938,9 @@ describe("the USDC vault", () => {
   });
 
   it("asks for the trustline before a deposit", async () => {
-    const { services } = open({ usdc: null });
+    const { services } = open({ usdc: null, usdcBalance: 0n });
     const prepare = vi.spyOn(services.stellar, "prepare");
-    await click("Allow USDC");
+    await click("Accept USDC in my wallet");
     expect(prepare).toHaveBeenCalledWith(OWNER, { kind: "allowUsdc" });
     expect(screen.getByRole("button", { name: "Deposit" })).toHaveProperty("disabled", true);
   });
@@ -969,6 +970,46 @@ describe("the USDC vault", () => {
     expect(await screen.findByText("@peep send 2 USDC to @bea")).toBeDefined();
     expect(screen.queryByRole("radio", { name: "Swap" })).toBeNull();
     expect(screen.getByText("Your vault would accept this payment.")).toBeDefined();
+  });
+
+  it("guides a new owner one step at a time, in order", async () => {
+    const none = usdcVault({ policy: null });
+    const link = { wallet: OWNER, xHandle: "ana_dev", vault: vaultAddress(OWNER), generation: 1 };
+    const linked = { ...link, usdc: { vault: USDC_ID, generation: 1 } };
+    const payees = { [PERSON]: 5n * XLM };
+    for (const [change, title, action] of [
+      [
+        { usdc: null, usdcBalance: 0n, usdcVault: none },
+        "Deposit USDC",
+        "Accept USDC in my wallet",
+      ],
+      [{ usdcBalance: 0n, usdcVault: none }, "Deposit USDC", "Deposit now"],
+      [{ usdcVault: none }, "Set your rules", "Set my rules"],
+      [{}, "Approve someone", "Choose a person"],
+      [{ usdcVault: usdcVault({ payees }), session: link }, "Link your X", "Link X now"],
+    ] as const) {
+      open(change);
+      const guide = await screen.findByRole("region", { name: `Next: ${title}` });
+      expect(within(guide).getByRole("button").textContent).toBe(action);
+      cleanup();
+    }
+    open({ usdcVault: usdcVault({ payees }), session: linked });
+    expect(await screen.findByText("Linked to @ana_dev")).toBeDefined();
+    expect(screen.queryByText(/^Next:/)).toBeNull();
+  });
+
+  it("opens the rules from the guide and shows a failed link where the owner looks", async () => {
+    open({ usdcVault: usdcVault({ policy: null }) });
+    fireEvent.click(
+      within(await screen.findByRole("region", { name: /^Next/ })).getByRole("button"),
+    );
+    expect(screen.getByRole("dialog").textContent).toContain("Your rules");
+    cleanup();
+    const failing = open({ usdcVault: usdcVault({ payees: { [PERSON]: 5n * XLM } }) });
+    failing.services.x.start = () => Promise.reject(new Error("409"));
+    await click("Link X now");
+    const alert = await screen.findByRole("alert");
+    expect(document.activeElement).toBe(alert);
   });
 
   it("asks for the rules before linking X", async () => {

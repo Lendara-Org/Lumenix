@@ -27,7 +27,7 @@ export const en = {
   hero: {
     lead: "A trading bot you control from X",
     title: ["Post it.", "Swap it."],
-    body: "Swap on X. Your rules, your money.",
+    body: "Swap or pay from X. Your rules, your money.",
     setup: "Set up my Peep",
     computer: "Set up on your computer, then post from your phone.",
     practice: "Try a sample post",
@@ -61,7 +61,7 @@ export const en = {
     intro: "Set it up once. After that, you only post.",
     rules: {
       title: "Set your rules",
-      body: "Deposit into your own vault and choose how much the bot may swap.",
+      body: "Deposit into your own vault, and choose how much the bot may use and who it may pay.",
       chips: ["Max 3 XLM", "Budget 5 XLM", "Ends in 7 days"],
     },
     post: {
@@ -72,13 +72,14 @@ export const en = {
     check: {
       title: "Your vault checks",
       body: "If your post breaks a rule, nothing moves.",
-      ticks: ["Amount", "Budget", "Price"],
+      ticks: ["Amount", "Budget", "Price", "Approved person"],
     },
     receive: {
-      title: "Get your tokens",
-      body: "They go straight to your wallet. Peep replies with the result.",
+      title: "Done in seconds",
+      body: "Swapped tokens go to your wallet, and a payment goes to the person you approved. Peep replies with the result.",
       sold: "Sold 2 XLM",
       got: "Got 905 AQUA",
+      paid: "Paid",
     },
   },
   practice: {
@@ -114,18 +115,19 @@ export const en = {
     title: "Your money stays yours",
     intro: "Peep never holds it. Turn the bot off below and see what changes.",
     vault: "Your vault",
-    vaultBody: "Holds the XLM you deposit",
+    vaultBody: "Holds what you deposit",
     exchangeOn: "Swaps XLM for AQUA",
     exchangeOff: "No swaps while Peep is off",
     wallet: "Your wallet",
     walletOn: "Receives every AQUA",
     walletOff: "Take your XLM back any time",
     turnOff: "Turn off Peep any time",
-    on: "Peep can swap, inside your rules.",
+    on: "Peep can swap or pay, inside your rules.",
     off: "Peep is off. Your money has not moved.",
     toggle: "Peep in this example",
     onlyYou: "Only you can withdraw",
-    onlyYouBody: "Every deposit, withdrawal and rule needs your signature, never the bot’s.",
+    onlyYouBody:
+      "Every deposit, withdrawal, rule and approved person needs your signature, never the bot’s.",
     botBlocked: "Bot blocked",
   },
   questions: {
@@ -133,11 +135,15 @@ export const en = {
     list: [
       {
         q: "Can the bot take my money?",
-        a: "No. It can’t withdraw or choose where tokens go. It can only ask your vault to swap, and the vault refuses anything outside your rules.",
+        a: "It can’t withdraw. It can only ask your vault to swap for you or to pay someone you approved, and the vault refuses anything outside your rules.",
       },
       {
-        q: "What are XLM and AQUA?",
-        a: "Two tokens on Stellar, a network for moving money. XLM is the network’s own token, and AQUA belongs to Aquarius, the exchange where Peep swaps.",
+        q: "Can I pay someone?",
+        a: "Yes, in XLM or USDC. First you approve that person and a limit in your dashboard. Then a post is enough: send 2 USDC to @friend.",
+      },
+      {
+        q: "What are XLM, AQUA and USDC?",
+        a: "Three tokens on Stellar, a network for moving money. XLM is the network’s own token, AQUA belongs to Aquarius, the exchange where Peep swaps, and USDC is Circle’s digital dollar.",
       },
       {
         q: "Is this real money?",
@@ -330,17 +336,33 @@ export const en = {
       "Peep still has permission in your previous vault, which is empty. Open it to turn Peep off.",
     openOld: "Open the previous vault",
   },
+  vaultTabs: {
+    label: "Your vaults",
+    xlm: "Swap to AQUA or pay people",
+    usdc: "Only pay people",
+    create: "+ Create USDC vault",
+  },
+  nextStep: {
+    title: (step: string) => `Next: ${step}`,
+    deposit: (asset: string) => `Deposit ${asset}`,
+    depositBody: "It goes to your own vault. You can withdraw it at any time.",
+    depositNow: "Deposit now",
+    allowBody: (asset: string) => `First, your wallet has to accept ${asset}.`,
+    allow: (asset: string) => `Accept ${asset} in my wallet`,
+    rules: "Set your rules",
+    rulesBody: "Choose how much Peep can use. Without rules, it can’t do anything.",
+    rulesNow: "Set my rules",
+    approve: "Approve someone",
+    approveBody: "Peep can pay only the people you approve.",
+    approveNow: "Choose a person",
+    link: "Link your X",
+    linkBody: "So that only your posts can use this vault. Each vault has its own link.",
+    linkNow: "Link X now",
+  },
   usdc: {
-    offer: "You can also pay people in USDC. It goes in a separate vault, with its own rules.",
-    create: "Create my USDC vault",
-    have: (amount: string) => `Your USDC vault holds ${amount} USDC.`,
-    open: "Open the USDC vault",
-    back: "This vault only pays people in USDC. Swaps are in your XLM vault.",
-    openXlm: "Open the XLM vault",
     title: "Your USDC vault",
     walletHolds: (usdc: string, xlm: string) =>
       `Your wallet holds ${usdc} USDC to deposit, and ${xlm} XLM for fees.`,
-    allowBody: "Your wallet does not accept Circle’s test USDC yet.",
     allow: "Allow USDC",
     faucet: "Get free test USDC from Circle",
     permission:

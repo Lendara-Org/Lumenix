@@ -10,7 +10,7 @@ import { explain, shortAddress, transactionUrl } from "./text.ts";
 import { AccountBar } from "./AccountBar.tsx";
 import { usdcVaultAddress } from "@peep/stellar";
 import { OtherVault } from "./OtherVault.tsx";
-import { UsdcVault } from "./UsdcVault.tsx";
+import { VaultTabs } from "./VaultTabs.tsx";
 import { useAccount } from "./useAccount.ts";
 
 export default function DashboardPage({ services: given }: { services?: Services }) {
@@ -36,8 +36,8 @@ export default function DashboardPage({ services: given }: { services?: Services
       onOpen={(id) => void session.selectVault(account.address, id)}
     />
   );
-  const usdcVault = account && (
-    <UsdcVault
+  const tabs = account && (
+    <VaultTabs
       account={account}
       stage={stage}
       onCreate={() => void session.createUsdcVault(account.address)}
@@ -78,12 +78,8 @@ export default function DashboardPage({ services: given }: { services?: Services
           account={account}
           vault={account.vault}
           bar={bar}
-          otherVault={
-            <>
-              {otherVault}
-              {usdcVault}
-            </>
-          }
+          tabs={tabs}
+          otherVault={otherVault}
           stage={stage}
           problem={problem}
           quote={quote}

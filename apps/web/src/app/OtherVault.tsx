@@ -22,7 +22,7 @@ export function OtherVault({ account: { address, other }, stage, onOpen }: Other
       <span>{isNew ? t.hasNew : other.xlm > 0n ? t.hasOld(show(other.xlm)) : t.oldOn}</span>
       <button
         type="button"
-        className="link-button"
+        className="button outline"
         disabled={stage !== null}
         onClick={() => {
           onOpen(other.id);

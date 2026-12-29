@@ -34,7 +34,7 @@
 <path d="M758 268H713Q697 268 697 252V220Q697 209 682 209H645V195" stroke="#080706" stroke-width="2.8" fill="none" marker-end="url(#tip)" stroke-dasharray="8 7"/>
 <rect x="36" y="416" width="651" height="107" rx="22" fill="#f3f475"/>
 <text x="361.5" y="455" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="26" font-weight="800" text-anchor="middle" fill="#080706" letter-spacing="-0.6">Personal Soroban vault</text>
-<text x="361.5" y="486" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">Enforces the policy and sends AQUA to the owner</text>
+<text x="361.5" y="486" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">Enforces the policy, swaps, and pays approved people</text>
 <rect x="764" y="416" width="280" height="107" rx="22" fill="#fff"/>
 <text x="904.0" y="455" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="26" font-weight="800" text-anchor="middle" fill="#080706" letter-spacing="-0.6">Aquarius</text>
 <text x="904.0" y="486" font-family="Figtree, Arial, Helvetica, sans-serif" font-size="20" font-weight="500" text-anchor="middle" fill="#080706" letter-spacing="0">XLM / AQUA pool</text>

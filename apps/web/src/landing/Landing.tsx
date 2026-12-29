@@ -89,6 +89,9 @@ export function Landing() {
                   <span className="caret">@{BOT_HANDLE} swap 2 XLM to AQUA</span>
                   <span className="mini-button">{steps.post.button}</span>
                 </div>
+                <div className="mini-post">
+                  <span>@{BOT_HANDLE} send 2 USDC to @friend</span>
+                </div>
               </li>
               <li className="step rise">
                 <StepTitle number={3} title={steps.check.title}>
@@ -115,6 +118,12 @@ export function Landing() {
                     {steps.receive.sold} <Icon name="arrow" /> {steps.receive.got}
                   </span>
                   <span className="pill pill-gold">{t.story.swapped}</span>
+                </div>
+                <div className="mini-post reply">
+                  <span>
+                    2 USDC <Icon name="arrow" /> @friend
+                  </span>
+                  <span className="pill pill-gold">{steps.receive.paid}</span>
                 </div>
               </li>
             </ol>

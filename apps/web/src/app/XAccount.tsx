@@ -9,11 +9,13 @@ interface XAccountProps {
   stage: Stage | null;
   onLink: () => void;
   onUnlink: () => void;
+  onRules: () => void;
 }
 
 /** Tells Peep whose posts may ask this vault for a swap. */
-export function XAccount({ account, stage, onLink, onUnlink }: XAccountProps) {
-  const t = useLanguage().t.x;
+export function XAccount({ account, stage, onLink, onUnlink, onRules }: XAccountProps) {
+  const { t: messages } = useLanguage();
+  const t = messages.x;
   const { xHandle, bot } = account;
   // The API refuses to link a vault whose rules are not active.
   const canLink = bot?.canLinkX && !needsRules(account.vault, bot.operator);
@@ -53,6 +55,13 @@ export function XAccount({ account, stage, onLink, onUnlink }: XAccountProps) {
       ) : bot?.canLinkX ? (
         <>
           <p>{canLink ? t.body : t.rulesFirst}</p>
+          {!canLink && (
+            <div className="actions">
+              <button type="button" className="button outline" onClick={onRules}>
+                {messages.nextStep.rulesNow}
+              </button>
+            </div>
+          )}
           {canLink && (
             <>
               <div className="actions">

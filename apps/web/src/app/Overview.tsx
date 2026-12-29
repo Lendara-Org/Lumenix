@@ -18,6 +18,7 @@ import { PostComposer } from "./PostComposer.tsx";
 import type { OrderSummary, PayeeName } from "./link.ts";
 import type { Services } from "./services.ts";
 import { shortAddress, show, timeLeft, transactionUrl } from "./text.ts";
+import { NextStep } from "./NextStep.tsx";
 import { XAccount } from "./XAccount.tsx";
 import type { Account, Stage } from "./useAccount.ts";
 
@@ -29,6 +30,7 @@ interface OverviewProps {
   stage: Stage | null;
   problem: string | null;
   bar?: ReactNode;
+  tabs?: ReactNode;
   otherVault?: ReactNode;
   quote: Services["stellar"]["quote"];
   /** Resolves to true when the network confirmed it. */
@@ -38,6 +40,10 @@ interface OverviewProps {
   onLinkX: () => void;
   onUnlinkX: () => void;
   onClearProblem: () => void;
+}
+
+function reveal(element: HTMLElement | null) {
+  element?.focus();
 }
 
 export function Overview(props: OverviewProps) {
@@ -84,11 +90,31 @@ export function Overview(props: OverviewProps) {
           <BotStatus state={state} />
         </div>
 
+        {props.tabs}
         {problem && !panel && (
-          <p className="problem" role="alert">
+          // Whoever pressed a button further down must see why nothing happened.
+          <p key={problem} ref={reveal} tabIndex={-1} className="problem" role="alert">
             {problem}
           </p>
         )}
+        <NextStep
+          account={account}
+          vault={vault}
+          state={state}
+          stage={stage}
+          onAllow={() => void act({ kind: inUsdc ? "allowUsdc" : "allowAqua" })}
+          onDeposit={() => {
+            open("deposit");
+          }}
+          onRules={() => {
+            open("rules");
+          }}
+          onApprove={() => {
+            setPayee(null);
+            open("payee");
+          }}
+          onLinkX={props.onLinkX}
+        />
 
         <div className="cards">
           <div>
@@ -130,22 +156,19 @@ export function Overview(props: OverviewProps) {
                       show(wallet.spendable),
                     )}
               </p>
-              {inUsdc && wallet.usdc === null && (
-                <>
-                  <p>{messages.usdc.allowBody}</p>
-                  <ActionButton stage={stage} onClick={() => void act({ kind: "allowUsdc" })}>
-                    {messages.usdc.allow}
-                  </ActionButton>
-                </>
+              {inUsdc && wallet.usdc === null && account.balance > 0n && (
+                <ActionButton stage={stage} onClick={() => void act({ kind: "allowUsdc" })}>
+                  {messages.usdc.allow}
+                </ActionButton>
               )}
-              {inUsdc && wallet.usdc === 0n && (
+              {inUsdc && wallet.usdc === 0n && account.balance > 0n && (
                 <p>
                   <a href="https://faucet.circle.com" target="_blank" rel="noreferrer">
                     {messages.usdc.faucet} <Icon name="out" />
                   </a>
                 </p>
               )}
-              {!inUsdc && wallet.aqua === null && (
+              {!inUsdc && wallet.aqua === null && account.balance > 0n && (
                 <ActionButton stage={stage} onClick={() => void act({ kind: "allowAqua" })}>
                   {messages.setup.allow}
                 </ActionButton>
@@ -155,7 +178,7 @@ export function Overview(props: OverviewProps) {
             </section>
 
             <section className="card sky" aria-labelledby="rules-title">
-              <h2 id="rules-title">{policy?.enabled ? t.rules : t.lastRules}</h2>
+              <h2 id="rules-title">{!policy || policy.enabled ? t.rules : t.lastRules}</h2>
               {policy && (
                 <dl className="rows">
                   <div>
@@ -248,6 +271,9 @@ export function Overview(props: OverviewProps) {
               stage={stage}
               onLink={props.onLinkX}
               onUnlink={props.onUnlinkX}
+              onRules={() => {
+                open("rules");
+              }}
             />
             <PostComposer account={account} vault={vault} state={state} quote={props.quote} />
             {account.activityUnavailable && <p role="status">{messages.activity.unavailable}</p>}
