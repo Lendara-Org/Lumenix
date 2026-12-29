@@ -308,10 +308,21 @@ export const en = {
     linkedBody: "Only posts from this account can use your vault, inside your rules.",
     unlink: "Unlink",
   },
+  otherVault: {
+    hasNew: "You also have a new vault, which can pay people.",
+    openNew: "Open the new vault",
+    hasOld: (xlm: string) =>
+      `Your previous vault still holds ${xlm} XLM. Open it to withdraw, and to turn off Peep there.`,
+    oldOn:
+      "Peep still has permission in your previous vault, which is empty. Open it to turn Peep off.",
+    openOld: "Open the previous vault",
+  },
   payees: {
     title: "People Peep can pay",
     body: "Peep can send XLM from your vault only to the people you approve here, each up to a limit.",
-    oldVault: "Your vault was created before payments existed, so it can only swap.",
+    oldVault:
+      "This vault was created before payments existed, so it can only swap. You can create a new one with the same wallet. This one stays as it is, with your XLM, and you can open it any time.",
+    newVault: "Create a new vault",
     left: (amount: string) => `${amount} XLM left`,
     add: "Approve someone",
     change: "Change",

@@ -35,12 +35,14 @@ interface PayeesProps {
   account: Account;
   vault: Vault;
   stage: Stage | null;
+  onReplaceVault: () => void;
   onAdd: () => void;
   onChange: (payee: Payee) => void;
   onRemove: (payee: Payee) => void;
 }
 
-export function Payees({ account, vault, stage, onAdd, onChange, onRemove }: PayeesProps) {
+export function Payees({ account, vault, stage, onAdd, ...on }: PayeesProps) {
+  const { onChange, onRemove, onReplaceVault } = on;
   const t = useLanguage().t.payees;
   if (!account.bot?.payments) return null;
   const canPay = supportsPayments(vault);
@@ -94,6 +96,13 @@ export function Payees({ account, vault, stage, onAdd, onChange, onRemove }: Pay
             );
           })}
         </ul>
+      )}
+      {!canPay && !account.other && (
+        <div className="actions">
+          <ActionButton stage={stage} onClick={onReplaceVault}>
+            {t.newVault}
+          </ActionButton>
+        </div>
       )}
       {canPay && (
         <div className="actions">

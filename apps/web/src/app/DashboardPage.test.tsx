@@ -4,6 +4,7 @@ import {
   type ActivityEvent,
   type OwnerAction,
   type Vault,
+  replacementVaultAddress,
   vaultAddress,
 } from "@peep/stellar";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -24,6 +25,8 @@ function world() {
     funded: false,
     aqua: null as bigint | null,
     vault: null as Vault | null,
+    /** The vault that replaced the first one. */
+    replacement: null as Vault | null,
     balance: 0n,
     events: [] as ActivityEvent[],
     operator: BOT as string | null,
@@ -44,6 +47,16 @@ function world() {
     if (action.kind === "allowAqua") state.aqua = 0n;
     if (action.kind === "createVault") {
       state.vault = { generation: 0, nextNonce: 0n, policy: null } as Vault;
+    }
+    if (action.kind === "replaceVault") {
+      const wasmHash = TESTNET.paymentWasmHashes[0];
+      state.replacement = {
+        generation: 0,
+        nextNonce: 0n,
+        policy: null,
+        payees: {},
+        wasmHash,
+      } as unknown as Vault;
     }
     if (action.kind === "setRules" && vault) {
       const { operator, maxPerTrade, budget, minRate, validUntil } = action.rules;
@@ -97,8 +110,10 @@ function world() {
           spendable: state.funded ? 100n * XLM : 0n,
           aqua: state.aqua,
         }),
-      findVault: () => Promise.resolve(state.vault),
-      balance: () => Promise.resolve(state.balance),
+      findVault: (owner, id) =>
+        Promise.resolve(id === replacementVaultAddress(owner) ? state.replacement : state.vault),
+      balance: (_token, id) =>
+        Promise.resolve(id === replacementVaultAddress(OWNER) ? 0n : state.balance),
       quote: (amount) => Promise.resolve(amount * 450n),
       activity: () => Promise.resolve([...state.events]),
       prepare: (_owner, action) => {
@@ -706,4 +721,45 @@ it("explains that an older vault cannot pay, and hides payments where the API ha
   render(<DashboardPage services={services} />);
   await screen.findByRole("heading", { name: "Dashboard" });
   expect(screen.queryByText("People Peep can pay")).toBeNull();
+});
+
+it("creates a new vault for the same wallet and keeps the previous one within reach", async () => {
+  const { services, state, sign } = readyToPay();
+  if (state.vault) state.vault = { ...state.vault, wasmHash: TESTNET.vaultWasmHashes[1] };
+  const fresh = replacementVaultAddress(OWNER);
+  const { unmount } = render(<DashboardPage services={services} />);
+  await click("Create a new vault");
+
+  await screen.findByRole("heading", { name: "Get started" });
+  expect(state.pending).toEqual({ kind: "replaceVault", vault: vaultAddress(OWNER) });
+  expect(sign).toHaveBeenCalledOnce();
+  expect(localStorage.getItem("peep:vault:" + OWNER)).toBe(fresh);
+  expect(screen.getByText(/previous vault still holds 8 XLM/)).toBeDefined();
+
+  await click("Open the previous vault");
+  expect(await screen.findByText("8 XLM")).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Create a new vault" })).toBeNull();
+  await click("Open the new vault");
+  await screen.findByRole("heading", { name: "Get started" });
+  unmount();
+
+  // Another device knows neither choice, and still finds both.
+  localStorage.clear();
+  render(<DashboardPage services={services} />);
+  await screen.findByRole("button", { name: "Open the new vault" });
+});
+
+it("mentions an empty previous vault only while Peep has permission there", async () => {
+  const { services, state } = readyToPay();
+  state.replacement = state.vault;
+  state.balance = 0n;
+  localStorage.setItem("peep:vault:" + OWNER, replacementVaultAddress(OWNER));
+  const { unmount } = render(<DashboardPage services={services} />);
+  await screen.findByText(/previous vault, which is empty/);
+  unmount();
+  if (state.vault?.policy)
+    state.vault = { ...state.vault, policy: { ...state.vault.policy, enabled: false } };
+  render(<DashboardPage services={services} />);
+  await screen.findByRole("heading", { name: "Dashboard" });
+  expect(screen.queryByText(/previous vault/)).toBeNull();
 });
