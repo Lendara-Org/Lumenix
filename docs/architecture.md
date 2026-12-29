@@ -50,7 +50,7 @@ before 2026-12-29 can only swap, and cannot be upgraded, but their owner can cre
   `pay` approved recipients. An allowance of zero removes one, and a vault holds up to 20.
 - A payment obeys the same limits as a swap: the policy's expiry, its maximum per order and its
   budget, which both share. Each also uses up one nonce.
-- A payment sends the deposited token, XLM. The allowance only goes down until the owner sets it again.
+- A payment sends the token that the vault holds. The allowance only goes down until the owner sets it again.
 - Approvals survive a revocation or a new policy. Without an active policy, none of them can be used.
 - The bot keeps, for each owner, the address that each approved X name stands for. A post only picks a
   name from that list and never supplies an address. An order keeps the address it was made with.
@@ -66,6 +66,22 @@ before 2026-12-29 can only swap, and cannot be upgraded, but their owner can cre
   owner to sign `set_payee`. If the name cannot be saved, nothing is signed. The recipient is not
   asked and proves nothing: the owner gets the address from them and confirms it.
 - `GET /bot` says in `payments` whether the API can keep names. If not, the dashboard hides payments.
+
+## USDC vault
+
+An owner can also create a vault that holds Circle's test USDC and only pays people. It
+[ran on testnet](testnet-evidence.md) with throwaway wallets, but no real X post has used it yet.
+
+- It is the same contract, unchanged, with USDC as the deposited token and the Aquarius USDC/XLM pool.
+  Its address comes from the owner's wallet, like the others.
+- It never swaps. The dashboard signs its rules with a minimum rate that no pool can give, so the
+  contract refuses a swap even if the operator asks for one. The worker refuses it earlier.
+- Each vault has its own rules, budget and allowances. The names of the recipients are shared.
+- Each vault needs its own link with X. `send 2 USDC to @name` uses the USDC vault, and everything else
+  uses the XLM one. Unlinking X closes both.
+- A recipient needs a USDC trustline. The dashboard checks it before the owner signs, and the contract
+  fails with code 13 if it is missing.
+- The cloud database links only XLM vaults, so the bot can use a USDC vault only with the local API.
 
 ## Dashboard
 

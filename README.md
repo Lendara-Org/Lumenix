@@ -80,7 +80,9 @@ someone takes over its account?
 Peep gives each owner a personal Soroban vault. The owner deposits XLM and signs a policy that
 names one operator, limits each trade, caps total spending and sets a minimum exchange rate and
 expiry. The operator can request one kind of trade, **XLM → AQUA**, through a fixed Aquarius pool. It
-can also send XLM, but only to recipients the owner approved, each up to its own total.
+can also send XLM, but only to recipients the owner approved, each up to its own total. A
+separate vault can hold test USDC and only pay people. Its payments ran on testnet, but not yet from a
+real X post.
 
 The operator cannot withdraw the deposit, change the rules or approve a recipient. The owner can
 revoke permission and withdraw the remaining balance directly from the vault.
@@ -109,12 +111,13 @@ deposit test XLM.
 The bot reads these commands in English. Practice mode uses the same
 parser with a sample price.
 
-| Command                           | What it requests                           |
-| --------------------------------- | ------------------------------------------ |
-| `@Peep_Trade quote 2 XLM to AQUA` | Estimate the output without spending XLM.  |
-| `@Peep_Trade swap 2 XLM to AQUA`  | Request a trade within the current policy. |
-| `@Peep_Trade send 2 XLM to @name` | Pay a recipient the owner approved.        |
-| `@Peep_Trade status`              | Ask for the latest order result.           |
+| Command                            | What it requests                                    |
+| ---------------------------------- | --------------------------------------------------- |
+| `@Peep_Trade quote 2 XLM to AQUA`  | Estimate the output without spending XLM.           |
+| `@Peep_Trade swap 2 XLM to AQUA`   | Request a trade within the current policy.          |
+| `@Peep_Trade send 2 XLM to @name`  | Pay a recipient the owner approved.                 |
+| `@Peep_Trade send 2 USDC to @name` | The same, from the USDC vault. Not yet tested on X. |
+| `@Peep_Trade status`               | Ask for the latest order result.                    |
 
 ## Why Stellar?
 

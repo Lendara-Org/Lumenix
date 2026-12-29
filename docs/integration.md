@@ -21,7 +21,14 @@ Testnet is reset a few times a year, which removes accounts and pools.
 - AQUA: `CDNVQW44C3HALYNVQ4SOBXY5EWYTGVYXX6JPESOLQDABJI5FC5LTRRUE`, issued by
   `GAHPYWLK6YRN7CVYZOO4H3VDRZ7PVF5UJGLZCSPAEIKJE2XSWF5LAGER`
 
-The pool comes from the Aquarius API and itself reports these two tokens. A unit test derives both
+The USDC vault uses another pool of the same kind, and does not swap in it:
+
+- USDC/XLM pool, constant product, 0.3% fee:
+  `CAYBMZYJCOMMOHOGOGBK7ANIKF3JPZAL4D7SWAPVPHC4WBMOUT5DJN5B`
+- USDC: `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`, issued by Circle's
+  `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`. Free from https://faucet.circle.com.
+
+The XLM/AQUA pool comes from the Aquarius API and itself reports these two tokens. A unit test derives both
 token contract IDs from their assets.
 
 ## Swap functions
