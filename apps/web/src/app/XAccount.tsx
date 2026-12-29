@@ -1,5 +1,6 @@
 import { useLanguage } from "../i18n/language.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { needsRules } from "./checks.ts";
 import { ActionButton } from "./forms.tsx";
 import type { Account, Stage } from "./useAccount.ts";
 
@@ -14,6 +15,8 @@ interface XAccountProps {
 export function XAccount({ account, stage, onLink, onUnlink }: XAccountProps) {
   const t = useLanguage().t.x;
   const { xHandle, bot } = account;
+  // The API refuses to link a vault whose rules are not active.
+  const canLink = bot?.canLinkX && !needsRules(account.vault, bot.operator);
   return (
     <section className="card white" aria-labelledby="x-title">
       <div className="card-head">
@@ -28,9 +31,11 @@ export function XAccount({ account, stage, onLink, onUnlink }: XAccountProps) {
             <Icon name={account.staleLink ? "cross" : "check"} />
             {account.staleLink ? t.relink(xHandle) : t.linked(xHandle)}
           </p>
-          <p>{account.staleLink ? t.stale : t.linkedBody}</p>
+          <p>
+            {!account.staleLink ? t.linkedBody : bot?.canLinkX && !canLink ? t.rulesFirst : t.stale}
+          </p>
           <div className="actions">
-            {account.staleLink && bot?.canLinkX && (
+            {account.staleLink && canLink && (
               <ActionButton stage={stage} onClick={onLink}>
                 {t.link}
               </ActionButton>
@@ -47,13 +52,17 @@ export function XAccount({ account, stage, onLink, onUnlink }: XAccountProps) {
         </>
       ) : bot?.canLinkX ? (
         <>
-          <p>{t.body}</p>
-          <div className="actions">
-            <ActionButton stage={stage} onClick={onLink}>
-              {t.link}
-            </ActionButton>
-          </div>
-          <small>{t.note}</small>
+          <p>{canLink ? t.body : t.rulesFirst}</p>
+          {canLink && (
+            <>
+              <div className="actions">
+                <ActionButton stage={stage} onClick={onLink}>
+                  {t.link}
+                </ActionButton>
+              </div>
+              <small>{t.note}</small>
+            </>
+          )}
         </>
       ) : (
         <>

@@ -44,3 +44,13 @@ export function refusal(
   if (quote * minRateDen < amount * minRateNum) return t.refusals.price;
   return null;
 }
+
+/** True without active rules for this operator, whatever is left of the budget. */
+export function needsRules(vault: Vault | null, operator: string | null | undefined): boolean {
+  const policy = vault?.policy;
+  return (
+    !policy?.enabled ||
+    policy.operator !== operator ||
+    policy.validUntil * 1000n < BigInt(Date.now())
+  );
+}

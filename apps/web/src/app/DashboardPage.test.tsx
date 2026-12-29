@@ -971,6 +971,19 @@ describe("the USDC vault", () => {
     expect(screen.getByText("Your vault would accept this payment.")).toBeDefined();
   });
 
+  it("asks for the rules before linking X", async () => {
+    const session = { wallet: OWNER, xHandle: null as string | null };
+    const usdc = usdcVault({ policy: null });
+    open({ session, usdcVault: usdc });
+    expect(await screen.findByText(/Set your rules first/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Link my X" })).toBeNull();
+    cleanup();
+    open({ session: { ...session, xHandle: "ana_dev" }, usdcVault: usdc });
+    expect(await screen.findByText(/Set your rules first/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Link my X" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Unlink" })).toBeDefined();
+  });
+
   it("needs its own link with X", async () => {
     const link = { wallet: OWNER, xHandle: "ana_dev", vault: vaultAddress(OWNER), generation: 1 };
     open({ session: link });

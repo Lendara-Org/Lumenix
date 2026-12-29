@@ -312,6 +312,8 @@ export const es: Messages = {
     postOnX: "Publicar en X",
   },
   x: {
+    rulesFirst:
+      "Primero pon tus reglas y después vincula X. Cada vez que las cambies, tendrás que volver a vincular.",
     stale:
       "La vinculación no cubre esta bóveda y sus reglas actuales. Vuelve a vincular X antes de publicar.",
     unknown: "Vínculo sin verificar",

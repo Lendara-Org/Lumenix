@@ -306,6 +306,7 @@ export const en = {
     postOnX: "Post on X",
   },
   x: {
+    rulesFirst: "Set your rules first, and then link X. New rules always need a new link.",
     stale:
       "The link no longer covers this vault and its current rules. Link X again before posting.",
     unknown: "Link not verified",
