@@ -250,7 +250,7 @@ it("says before posting what the vault would answer", async () => {
 
   const amount = screen.getByLabelText(/You swap/);
   fireEvent.change(amount, { target: { value: "8" } });
-  expect(await screen.findByText("Over your 3 XLM limit per swap.")).toBeDefined();
+  expect(await screen.findByText("Over your 3 XLM limit per swap or payment.")).toBeDefined();
   fireEvent.change(amount, { target: { value: "x" } });
   expect(screen.getByText("Write an amount, such as 2 or 2.5.")).toBeDefined();
   fireEvent.change(amount, { target: { value: "2.5" } });
@@ -598,7 +598,7 @@ it("offers only the authorized amount in a bounded X session", async () => {
   expect(await screen.findByRole("link", { name: "Post on X" })).toBeDefined();
   fireEvent.change(screen.getByLabelText(/You swap/), { target: { value: "1" } });
   expect(screen.queryByRole("link", { name: "Post on X" })).toBeNull();
-  expect(screen.getByText("This test accepts one swap of 2 XLM.")).toBeDefined();
+  expect(screen.getByText("This test accepts one post, for 2 XLM.")).toBeDefined();
 });
 
 const FRIEND = "GCG2R2ETKZQ3GDTE6YUZE2AXZXZDBTO5JB3KKYLIFI5HKRSSCXOGVROG";
@@ -637,7 +637,11 @@ it("approves a person after confirming the address, changes the limit and remove
   expect(state.vault?.payees).toEqual({ [FRIEND]: 4n * XLM });
   expect(state.names).toEqual([{ handle: "ar3lisa", address: FRIEND }]);
   expect(sign).toHaveBeenCalledOnce();
-  expect(screen.getByText("@peep send 1 XLM to @ar3lisa")).toBeDefined();
+  fireEvent.click(screen.getByLabelText("Pay someone"));
+  expect(screen.getByText("@peep send 2 XLM to @ar3lisa")).toBeDefined();
+  expect(screen.getByText("Your vault would accept this payment.")).toBeDefined();
+  fireEvent.change(screen.getByLabelText(/You send/), { target: { value: "5" } });
+  expect(screen.getByText(/Over your 3 XLM limit/)).toBeDefined();
   expect(screen.getByText("Approved @ar3lisa: up to 4 XLM")).toBeDefined();
 
   await click("Change @ar3lisa");
@@ -707,7 +711,8 @@ it("shows payments in the activity and addresses without a name", async () => {
   expect(await screen.findByText("Sent 2 XLM to GCG2…VROG")).toBeDefined();
   expect(screen.getByText(/2 XLM left/)).toBeDefined();
   expect(screen.getByText("Rejected · 3 XLM → @bea")).toBeDefined();
-  expect(screen.queryByText(/To pay, post/)).toBeNull();
+  // Nobody without a name can be paid from a post.
+  expect(screen.queryByLabelText("Pay someone")).toBeNull();
 });
 
 it("explains that an older vault cannot pay, and hides payments where the API has none", async () => {
@@ -762,4 +767,15 @@ it("mentions an empty previous vault only while Peep has permission there", asyn
   render(<DashboardPage services={services} />);
   await screen.findByRole("heading", { name: "Dashboard" });
   expect(screen.queryByText(/previous vault/)).toBeNull();
+});
+
+it("says that it refreshed", async () => {
+  const { services, state } = readyToPay();
+  render(<DashboardPage services={services} />);
+  await screen.findByText(/^Updated at/);
+  state.balance = 9n * XLM;
+  await click("Refresh");
+  expect(screen.getByText("Refreshing…")).toBeDefined();
+  await screen.findByText(/^Updated at/);
+  expect(screen.getByText("9 XLM")).toBeDefined();
 });

@@ -24,23 +24,17 @@ export function XAccount({ account, stage, onLink, onUnlink }: XAccountProps) {
       </div>
       {xHandle ? (
         <>
-          <p className="verdict yes">
-            <Icon name="check" /> {t.linked(xHandle)}
+          <p className={`verdict ${account.staleLink ? "no" : "yes"}`} role="status">
+            <Icon name={account.staleLink ? "cross" : "check"} />
+            {account.staleLink ? t.relink(xHandle) : t.linked(xHandle)}
           </p>
-          {account.staleLink ? (
-            <>
-              <p role="status">{t.stale}</p>
-              {bot?.canLinkX && (
-                <ActionButton stage={stage} onClick={onLink}>
-                  {t.link}
-                </ActionButton>
-              )}
-            </>
-          ) : (
-            <p>{t.linkedBody}</p>
-          )}
-          <p>
-            {" "}
+          <p>{account.staleLink ? t.stale : t.linkedBody}</p>
+          <div className="actions">
+            {account.staleLink && bot?.canLinkX && (
+              <ActionButton stage={stage} onClick={onLink}>
+                {t.link}
+              </ActionButton>
+            )}
             <button
               type="button"
               className="link-button"
@@ -49,7 +43,7 @@ export function XAccount({ account, stage, onLink, onUnlink }: XAccountProps) {
             >
               {t.unlink}
             </button>
-          </p>
+          </div>
         </>
       ) : bot?.canLinkX ? (
         <>
