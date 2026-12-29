@@ -33,11 +33,14 @@ flowchart LR
 - The vault measures its own balances instead of trusting what the pool returns.
 - All state is archived and restored together with the contract, so none of it can silently reset.
 - The owner can withdraw any token at any time, even with the policy expired or revoked.
+- Using a vault renews the life of its state and of the shared contract code when less than 30 days
+  are left. That can exceed the client's fee limit, so after uploading a build, and before its code
+  gets that low, the team must renew the code itself.
 
 ## Payments from the vault
 
-The contract source has these rules and tests for them. The vaults on testnet use an earlier build
-without payments, and the bot and the dashboard do not offer them yet.
+The contract does this and [it ran on testnet](testnet-evidence.md). The bot and the dashboard do not
+offer payments yet. Vaults created before 2026-12-29 can only swap, and cannot be upgraded.
 
 - The owner approves each recipient with `set_payee` and a total allowance. The operator can only
   `pay` approved recipients. An allowance of zero removes one, and a vault holds up to 20.

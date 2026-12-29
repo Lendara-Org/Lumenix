@@ -3,6 +3,34 @@
 Every status below was read from Stellar RPC. Testnet is reset a few times a
 year, so these links will stop working.
 
+## Payments from the vault, 2026-12-29
+
+A script signed for the owner, a new account made for this test, and for the bot's account. It
+used no X post and no wallet extension: neither the bot nor the dashboard offers payments yet.
+
+- Wasm hash: `afe6ced928a1f623df810261f0973b887be73b089dd32100c5f7351549a7a971`, uploaded in
+  [d59571c3](https://stellar.expert/explorer/testnet/tx/d59571c33cf5becb83d6be5e474675d87bcf940d558409404b3520b68722a07e).
+- Owner: `GB5QFMWOQILZB7FNOCVOSYNX2NYX7ZJPHOS4JTLYPMNV6L37IYSOOGDM`
+- Vault: `CAAVQYXMOWYQPNDOXC3LHPONUV224FWNNW5PEQK25YCMTOI2F4MBBEBY`, with 10 XLM deposited
+- Recipient: `GCG2R2ETKZQ3GDTE6YUZE2AXZXZDBTO5JB3KKYLIFI5HKRSSCXOGVROG`
+
+| Step                              | Result                             | Status  | Ledger  | Transaction                                                                                                             |
+| --------------------------------- | ---------------------------------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Owner approves the recipient      | 4 XLM in total                     | SUCCESS | 6507267 | [33648405](https://stellar.expert/explorer/testnet/tx/33648405ccb796ed7c0918405b76d2a36acff71af5dc8f29ea50d9e5bd66c7bf) |
+| Operator pays 2 XLM               | 2 XLM to the recipient             | SUCCESS | 6507268 | [6b50097d](https://stellar.expert/explorer/testnet/tx/6b50097de8d46e38ca5bfa169c2033e794205edd8a14512c70f6050299c41612) |
+| Owner removes the recipient       | Allowance 0                        | SUCCESS | 6507269 | [fe7c1d85](https://stellar.expert/explorer/testnet/tx/fe7c1d852017c6c00fa5a7842c03ee7cae5da51703c87fba7177d5f298adcc2e) |
+| Payment signed before the removal | Refused: `PayeeNotApproved` (9017) | FAILED  | 6507270 | [536f3eb9](https://stellar.expert/explorer/testnet/tx/536f3eb942733d7f7b650919ec27d9055e8ff4493b702bc64101965e8ad9cf36) |
+
+The same vault then swapped 1 XLM for 327.2593366 AQUA, ledger 6507278,
+[647f8fd4](https://stellar.expert/explorer/testnet/tx/647f8fd473bbcaad7ca5769dbb845498619bd25d78b4175d20270edf577df74b).
+
+In simulation, the vault also refused a payment before the approval (9017) and one above the
+allowance (9018).
+
+The first attempt to create a vault stopped at the client's fee limit. The new code had seven days of
+life left, and the first vault would have paid 18.5 XLM to renew it. It was renewed for 120 days in
+[b2002fa6](https://stellar.expert/explorer/testnet/tx/b2002fa64aac99bf97f6b82a898f853b2cd8fd1ada5191f45bcccc855424530b).
+
 ## Swap from a real X post, 2026-12-28
 
 The first complete run with the real X and the real Varial extension. The API ran on a team computer
