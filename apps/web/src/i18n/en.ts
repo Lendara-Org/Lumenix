@@ -1,3 +1,4 @@
+import { BOT_HANDLE } from "../bot.ts";
 import type { InvalidReason } from "@peep/shared";
 import type { BotState } from "../app/checks.ts";
 import type { LinkProblemKind } from "../app/link.ts";
@@ -406,7 +407,8 @@ export const en = {
     download: "Download card",
     failed: "We couldn't make the image. Try again",
     again: "Do it again",
-    post: (name: string, url: string) => `I got ${name} 🐣 Which Peep are you? ${url}`,
+    post: (name: string, url: string) =>
+      `I got ${name} 🐣 Which Peep are you? @${BOT_HANDLE} ${url}`,
     passport: "Peep passport",
     superpower: "Superpower",
     blindSpot: "Blind spot",

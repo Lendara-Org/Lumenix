@@ -1,3 +1,4 @@
+import { BOT_HANDLE } from "../bot.ts";
 import type { Messages } from "./en.ts";
 
 const count = (one: string, many: string) => (n: number) => `${String(n)} ${n === 1 ? one : many}`;
@@ -411,7 +412,7 @@ export const es: Messages = {
     download: "Descargar tarjeta",
     failed: "No pudimos crear la imagen. Inténtalo de nuevo",
     again: "Volver a hacerlo",
-    post: (name, url) => `Me tocó ${name} 🐣 ¿Qué Peep eres? ${url}`,
+    post: (name, url) => `Me tocó ${name} 🐣 ¿Qué Peep eres? @${BOT_HANDLE} ${url}`,
     passport: "Pasaporte Peep",
     superpower: "Superpoder",
     blindSpot: "Punto ciego",

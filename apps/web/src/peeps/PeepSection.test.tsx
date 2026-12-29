@@ -65,6 +65,8 @@ describe("PeepSection", () => {
     const post = new URL(href);
     expect(post.origin + post.pathname).toBe("https://x.com/intent/post");
     expect(post.searchParams.get("text")).toContain("https://peep-trade.vercel.app/p/buddy");
+    // The mention must not open the post, or the bot would take it for a command.
+    expect(post.searchParams.get("text")).toMatch(/^I got .+ @Peep_Trade /);
   });
 
   it("jumps to the section when a shared link opens it", () => {
