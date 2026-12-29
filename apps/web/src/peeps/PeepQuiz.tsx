@@ -3,6 +3,7 @@ import { useLanguage } from "../i18n/language.tsx";
 import { PeepCard } from "./PeepCard.tsx";
 import { PEEP_IDS, PEEPS, sharePage, SITE, winner, type PeepId } from "./peeps.ts";
 import { shareImage } from "./shareImage.ts";
+import { useShareVideo } from "./useShareVideo.ts";
 
 const shuffled = () =>
   PEEP_IDS.map((id) => ({ id, at: Math.random() }))
@@ -100,7 +101,16 @@ function Result({ id, onAgain }: { id: PeepId; onAgain: () => void }) {
   };
 
   // The link carries the picture: X shows the card from the Peep's page.
-  const text = t.post(name, `https://${SITE}/p/${sharePage(id, language)}`);
+  const page = sharePage(id, language);
+  const text = t.post(name, `https://${SITE}/p/${page}`);
+  const { video, forget } = useShareVideo(page);
+
+  const share = (file: File) => {
+    navigator.share({ files: [file], text }).catch((error: unknown) => {
+      // Closing the menu is a choice. Any other failure falls back to the link.
+      if (!(error instanceof Error && error.name === "AbortError")) forget();
+    });
+  };
   return (
     <>
       <h2 id="peep-quiz-title">{t.result(name)}</h2>
@@ -108,14 +118,26 @@ function Result({ id, onAgain }: { id: PeepId; onAgain: () => void }) {
       <div className="peep-result">
         <PeepCard id={id} />
       </div>
-      <a
-        className="button"
-        href={`https://x.com/intent/post?text=${encodeURIComponent(text)}`}
-        target="_blank"
-        rel="noreferrer"
-      >
-        {t.share}
-      </a>
+      {video ? (
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            share(video);
+          }}
+        >
+          {t.share}
+        </button>
+      ) : (
+        <a
+          className="button"
+          href={`https://x.com/intent/post?text=${encodeURIComponent(text)}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t.share}
+        </a>
+      )}
       <button
         type="button"
         className="button outline"

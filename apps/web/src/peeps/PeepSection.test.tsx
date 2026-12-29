@@ -8,6 +8,7 @@ import { shareImage } from "./shareImage.ts";
 vi.mock("./shareImage.ts", () => ({ shareImage: vi.fn() }));
 
 beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
@@ -15,6 +16,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -67,6 +69,21 @@ describe("PeepSection", () => {
     expect(post.searchParams.get("text")).toContain("https://peep-trade.vercel.app/p/buddy");
     // The mention must not open the post, or the bot would take it for a command.
     expect(post.searchParams.get("text")).toMatch(/^I got .+ @Peep_Trade /);
+  });
+
+  it("hands the moving card and the text to the phone's share menu", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    vi.stubGlobal("navigator", { language: "en", canShare: () => true, share });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("video")));
+    render(<PeepSection />);
+    await answerAll();
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    press("Share on X");
+    expect(share).toHaveBeenCalledWith({
+      files: [expect.objectContaining({ name: "peep-buddy.mp4", type: "video/mp4" })],
+      text: expect.stringContaining("/p/buddy") as string,
+    });
   });
 
   it("jumps to the section when a shared link opens it", () => {
