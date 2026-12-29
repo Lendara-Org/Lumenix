@@ -22,7 +22,7 @@ export const es: Messages = {
   hero: {
     lead: "Un bot de trading que controlas desde X",
     title: ["Publícalo.", "Cámbialo."],
-    body: "Cambia desde X. Tus reglas, tu dinero.",
+    body: "Cambia o paga desde X. Tus reglas, tu dinero.",
     setup: "Configurar mi Peep",
     computer: "Configúralo en tu computadora y después publica desde el celular.",
     practice: "Prueba un post",
@@ -57,7 +57,7 @@ export const es: Messages = {
     intro: "Lo configuras una vez. Después, solo publicas.",
     rules: {
       title: "Pon tus reglas",
-      body: "Deposita en tu propia bóveda y elige cuánto puede cambiar el bot.",
+      body: "Deposita en tu propia bóveda, y elige cuánto puede usar el bot y a quién puede pagar.",
       chips: ["Máx. 3 XLM", "Total 5 XLM", "Termina en 7 días"],
     },
     post: {
@@ -68,13 +68,14 @@ export const es: Messages = {
     check: {
       title: "Tu bóveda revisa",
       body: "Si tu post rompe una regla, nada se mueve.",
-      ticks: ["Monto", "Total", "Precio"],
+      ticks: ["Monto", "Total", "Precio", "Persona aprobada"],
     },
     receive: {
-      title: "Recibe tus tokens",
-      body: "Van directo a tu billetera. Peep responde con el resultado.",
+      title: "Listo en segundos",
+      body: "Lo que cambias va a tu billetera, y un pago va a la persona que aprobaste. Peep responde con el resultado.",
       sold: "Vendiste 2 XLM",
       got: "Recibiste 905 AQUA",
+      paid: "Pagado",
     },
   },
   practice: {
@@ -108,18 +109,19 @@ export const es: Messages = {
     title: "Tu dinero sigue siendo tuyo",
     intro: "Peep nunca lo guarda. Apaga el bot aquí abajo y mira qué cambia.",
     vault: "Tu bóveda",
-    vaultBody: "Guarda el XLM que depositas",
+    vaultBody: "Guarda lo que depositas",
     exchangeOn: "Cambia XLM por AQUA",
     exchangeOff: "En pausa mientras Peep está apagado",
     wallet: "Tu billetera",
     walletOn: "Recibe todo el AQUA",
     walletOff: "Recupera tu XLM cuando quieras",
     turnOff: "Apaga a Peep cuando quieras",
-    on: "Peep puede cambiar tokens, dentro de tus reglas.",
+    on: "Peep puede cambiar o pagar, dentro de tus reglas.",
     off: "Peep está apagado. Tu dinero no se ha movido.",
     toggle: "Peep en este ejemplo",
     onlyYou: "Solo tú puedes retirar",
-    onlyYouBody: "Cada depósito, retiro y regla necesita tu firma, nunca la del bot.",
+    onlyYouBody:
+      "Cada depósito, retiro, regla y persona aprobada necesita tu firma, nunca la del bot.",
     botBlocked: "Bot bloqueado",
   },
   questions: {
@@ -127,11 +129,15 @@ export const es: Messages = {
     list: [
       {
         q: "¿El bot puede llevarse mi dinero?",
-        a: "No. No puede retirar ni elegir a dónde van los tokens. Solo puede pedirle un cambio a tu bóveda, y ella rechaza todo lo que esté fuera de tus reglas.",
+        a: "No puede retirarlo. Solo puede pedirle a tu bóveda que cambie para ti o que pague a alguien que aprobaste, y ella rechaza todo lo que esté fuera de tus reglas.",
       },
       {
-        q: "¿Qué son XLM y AQUA?",
-        a: "Dos tokens de Stellar, una red para mover dinero. XLM es el token de la propia red, y AQUA es el de Aquarius, el exchange donde Peep hace los cambios.",
+        q: "¿Puedo pagarle a alguien?",
+        a: "Sí, en XLM o USDC. Primero apruebas a esa persona y un límite en tu panel. Después basta con un post: send 2 USDC to @friend.",
+      },
+      {
+        q: "¿Qué son XLM, AQUA y USDC?",
+        a: "Tres tokens de Stellar, una red para mover dinero. XLM es el token de la propia red, AQUA es el de Aquarius, el exchange donde Peep hace los cambios, y USDC es el dólar digital de Circle.",
       },
       {
         q: "¿Es dinero real?",

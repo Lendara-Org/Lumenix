@@ -779,6 +779,14 @@ h1 span {
 .account-bar span {
   color: #5a5562;
 }
+/* Their decorations reach past the edge, and phones would scroll sideways. */
+.hero,
+.peeps {
+  overflow-x: clip;
+}
+.mini-post + .mini-post {
+  margin-top: -14px;
+}
 .vault-tabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
