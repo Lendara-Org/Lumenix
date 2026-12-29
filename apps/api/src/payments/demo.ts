@@ -7,7 +7,9 @@ import { registerPayments } from "./routes.ts";
 import { Simulator, demoIds } from "./simulator.ts";
 
 process.umask(0o077);
-const port = process.argv.includes("--check") ? 5191 : 5190;
+const escrow = process.argv.includes("--escrow");
+const check = process.argv.includes("--check");
+const port = (escrow ? 5192 : 5190) + (check ? 1 : 0);
 const site = "http://127.0.0.1:" + String(port);
 const now = () => Math.floor(Date.now() / 1000);
 const config = loadConfig({
@@ -16,9 +18,12 @@ const config = loadConfig({
   X_ALLOWED_HANDLES: [...demoIds.keys()].join(","),
   DATABASE_PATH: "data/payments-demo-" + String(port) + ".db",
 });
-const db = openDatabase(port === 5191 ? ":memory:" : config.DATABASE_PATH);
+const db = openDatabase(escrow || check ? ":memory:" : config.DATABASE_PATH);
 const sim = new Simulator(db, now);
-const root = resolve(import.meta.dirname, "../../../web/payments-preview/dist");
+const root = resolve(
+  import.meta.dirname,
+  escrow ? "../../../web/escrow-preview/dist" : "../../../web/payments-preview/dist",
+);
 const index = readFileSync(join(root, "index.html"));
 const app = buildServer(
   config,
@@ -57,7 +62,13 @@ registerPayments(app, {
   directory: sim,
   demo: sim,
 });
-app.get("/", (_, reply) => reply.redirect("/payments"));
+const home = escrow ? "/escrow" : "/payments";
+if (escrow) {
+  const { registerEscrow } = await import("./escrow.ts");
+  registerEscrow(app, { db, now, site, sim });
+  app.get("/escrow", (_, reply) => reply.type("text/html").send(index));
+}
+app.get("/", (_, reply) => reply.redirect(home));
 app.get("/payments", (_, reply) => reply.type("text/html").send(index));
 app.get("/favicon.svg", (_, reply) =>
   reply.type("image/svg+xml").send(readFileSync(join(root, "favicon.svg"))),
@@ -80,4 +91,4 @@ app.addHook("onClose", (_, done) => {
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void app.close());
 await app.listen({ host: "127.0.0.1", port });
-process.stdout.write("Peep · " + site + "/payments\n");
+process.stdout.write("Peep · " + site + home + "\n");

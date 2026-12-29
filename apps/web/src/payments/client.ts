@@ -118,11 +118,11 @@ async function login(wallet: Signer, role: Role) {
   }
 }
 
-async function connect(role: Role) {
+async function connect(role: Role, bootstrapLuna = true) {
   if (demo) {
     const { demoWallet } = await import("./demoWallet.ts");
     // Bootstrap the registered recipient with her own demo key, never a backend seed.
-    if (!active && role !== "Luna") await login(await demoWallet("Luna"), "Luna");
+    if (bootstrapLuna && !active && role !== "Luna") await login(await demoWallet("Luna"), "Luna");
     await login(await demoWallet(role), role);
   } else {
     const address = await varial.connect();
