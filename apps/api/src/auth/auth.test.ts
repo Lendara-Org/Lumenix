@@ -305,6 +305,7 @@ it("returns only the proven wallet's order history with integer strings, even af
         amountOut: null,
         txHash: null,
         error: null,
+        payeeHandle: null,
       },
     ],
   });
@@ -451,4 +452,35 @@ it("gates real OAuth by trial wallet, bot identity and deadline", async () => {
   expect(await data()).toMatchObject({ canLinkX: false, live: false });
   expect((await post("/auth/x/start", {}, await signIn(wallet))).statusCode).toBe(503);
   expect(xApi).toHaveBeenCalledTimes(3);
+});
+
+it("keeps the names of recipients private to the wallet that proved itself", async () => {
+  const [owner, payee] = [Keypair.random(), Keypair.random().publicKey()];
+  const save = (body: object, cookie: string, origin?: string) =>
+    post("/me/payees", body, cookie, origin);
+  const list = async (cookie: string) =>
+    await app.inject({ url: "/me/payees", headers: { cookie } });
+  const name = { handle: "Bea", address: payee };
+  expect((await app.inject("/bot")).json()).toMatchObject({ payments: true });
+  expect((await save(name, "")).statusCode).toBe(401);
+  expect((await list("")).statusCode).toBe(401);
+
+  const cookie = await signIn(owner);
+  expect((await save(name, cookie, "https://evil.example")).statusCode).toBe(403);
+  for (const bad of [
+    { ...name, handle: "@bea" },
+    { ...name, handle: "" },
+    { ...name, address: vaultAddress(payee) },
+    { ...name, address: payee.slice(1) },
+    { ...name, wallet: payee },
+  ])
+    expect((await save(bad, cookie)).statusCode).toBe(400);
+  expect((await list(cookie)).json()).toMatchObject({ payees: [] });
+
+  expect((await save(name, cookie)).statusCode).toBe(200);
+  expect((await list(cookie)).json()).toEqual({
+    wallet: owner.publicKey(),
+    payees: [{ handle: "bea", address: payee }],
+  });
+  expect((await list(await signIn(Keypair.random()))).json()).toMatchObject({ payees: [] });
 });

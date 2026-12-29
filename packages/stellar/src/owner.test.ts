@@ -358,3 +358,40 @@ it.each([
     client.prepare(OWNER, { kind: "deposit", vault: VAULT, amount: 1n }),
   ).rejects.toMatchObject({ code: 13 });
 });
+
+describe("recipients", () => {
+  const payee = Keypair.random().publicKey();
+  // The fixture is an earlier build, which cannot pay.
+  const vaultWith = (wasmHash: string) => {
+    const val = xdr.LedgerEntryData.fromXdr(VAULT_ENTRY, "base64");
+    if (val.type !== "contractData" || val.contractData.val.type !== "scvContractInstance")
+      throw new Error("Bad fixture");
+    const { executable } = val.contractData.val.instance;
+    if (executable.type !== "contractExecutableWasm") throw new Error("Bad fixture");
+    Object.assign(executable, { wasmHash: new xdr.Hash(Buffer.from(wasmHash, "hex")) });
+    return val;
+  };
+  const approve = (wasmHash: string, to = payee, allowance = 5n) => {
+    const client = clientWith({
+      getContractData: () => Promise.resolve({ val: vaultWith(wasmHash) }),
+      getAccount: () => Promise.resolve(new Account(OWNER, "7")),
+      simulateTransaction: () =>
+        Promise.resolve({
+          _parsed: true,
+          transactionData: new SorobanDataBuilder(),
+          minResourceFee: "100",
+          result: { auth: [], retval: xdr.ScVal.scvVoid() },
+        }),
+    });
+    return client.prepare(OWNER, { kind: "setPayee", vault: VAULT, payee: to, allowance });
+  };
+
+  it("prepares an approval only for a vault that can pay and a real wallet", async () => {
+    const [current] = TESTNET.paymentWasmHashes;
+    const transaction = TransactionBuilder.fromXdr(await approve(current), TESTNET.passphrase);
+    expect(transaction.signatures).toHaveLength(0);
+    await expect(approve(TESTNET.vaultWasmHashes[1])).rejects.toThrow("Unsafe recipient");
+    await expect(approve(current, VAULT)).rejects.toThrow("Unsafe recipient");
+    await expect(approve(current, payee, -1n)).rejects.toThrow("Unsafe recipient");
+  });
+});

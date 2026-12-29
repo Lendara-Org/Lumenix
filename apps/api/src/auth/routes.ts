@@ -11,6 +11,10 @@ const COOKIE = "peep_session";
 const challengeBody = z.object({
   address: z.string().refine((address) => StrKey.isValidEd25519PublicKey(address)),
 });
+const payeeBody = z.strictObject({
+  handle: z.string().regex(/^\w{1,15}$/),
+  address: z.string().refine((address) => StrKey.isValidEd25519PublicKey(address)),
+});
 const verifyBody = z.object({ nonce: z.string().max(100), signature: z.base64().max(100) });
 const callbackQuery = z.object({
   state: z.string().max(500),
@@ -103,6 +107,25 @@ export function registerAuth(
     if (!query.success) return fail(reply, 400, "BAD_REQUEST");
     const { vault } = query.data;
     return { wallet: session.wallet, vault, orders: await accounts.history(session.wallet, vault) };
+  });
+
+  // Names for the bot. They authorize nothing: the vault has its own list of addresses.
+  app.get("/me/payees", async (request, reply) => {
+    void reply.header("Cache-Control", "private, no-store");
+    if (!accounts.payees) return fail(reply, 404, "NOT_AVAILABLE");
+    const session = await auth.findSession(sessionToken(request));
+    if (!session) return fail(reply, 401, "NO_SESSION");
+    return { wallet: session.wallet, payees: await accounts.payees(session.wallet) };
+  });
+
+  app.post("/me/payees", { preHandler: sameSite }, async (request, reply) => {
+    if (!accounts.setPayee) return fail(reply, 404, "NOT_AVAILABLE");
+    const session = await auth.findSession(sessionToken(request));
+    if (!session) return fail(reply, 401, "NO_SESSION");
+    const body = payeeBody.safeParse(request.body);
+    if (!body.success) return fail(reply, 400, "BAD_REQUEST");
+    await accounts.setPayee(session.wallet, body.data);
+    return { ok: true };
   });
 
   app.get("/me", async (request, reply) => {

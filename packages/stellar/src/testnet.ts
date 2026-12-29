@@ -25,6 +25,8 @@ export const TESTNET = {
     // Same source as the previous one, built before the package was renamed from Lumenix to Peep.
     "ce3db3339c39fdc7a914cc9b6dff8d36251ea6d1b24a303832c66d2c47d3ebef",
   ],
+  /** The vault builds above that can also pay recipients. */
+  paymentWasmHashes: ["afe6ced928a1f623df810261f0973b887be73b089dd32100c5f7351549a7a971"],
   assets: {
     XLM: {
       contract: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",

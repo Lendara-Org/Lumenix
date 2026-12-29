@@ -96,16 +96,23 @@ describe("payments", () => {
     });
   });
 
-  it("does not save a name for an unknown owner or reuse a demo id for another address", async () => {
-    expect(() => {
-      store.setPayee("GSTRANGER", { handle: "bea", address: "GBEA" });
-    }).toThrow(/owner/);
+  it("does not reuse a demo id for another address", async () => {
     const demo = { source: "demo" as const, sourceId: "sample" };
     store.setPayee("GOWNER", { handle: "bea", address: "GBEA" });
     await mention(send, demo);
     store.setPayee("GOWNER", { handle: "bea", address: "GNEW" });
     await expect(mention(send, demo)).rejects.toThrow(/intent/);
     await expect(mention("@peep swap 2 XLM to AQUA", demo)).rejects.toThrow(/intent/);
+  });
+});
+
+it("keeps the names an owner saved before linking an X account", async () => {
+  store.setPayee("GNEW", { handle: "Bea", address: "GBEA" });
+  expect(store.payees("GNEW")).toEqual([{ handle: "bea", address: "GBEA" }]);
+  expect(store.payees("GOWNER")).toEqual([]);
+  store.linkVault("GNEW", "x-9", "CNEW", 1);
+  await expect(mention("@peep send 1 XLM to bea", { authorId: "x-9" })).resolves.toMatchObject({
+    order: { payee: "GBEA", vault: "CNEW" },
   });
 });
 

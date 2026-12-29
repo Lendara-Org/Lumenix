@@ -92,6 +92,8 @@ export interface NewOrder {
   payee?: Payee;
 }
 
+const payeeSchema = z.object({ handle: z.string(), address: z.string() });
+
 export interface Payee {
   /** In lower case, without the at sign. */
   handle: string;
@@ -216,20 +218,33 @@ export class OrderStore {
 
   /** Names a recipient for one owner. It gives no permission: the vault has its own list. */
   setPayee(wallet: string, { handle, address }: Payee): void {
-    const { changes } = this.#db
+    // The owner may prepare the list before linking an X account.
+    this.#db
+      .prepare("INSERT INTO users (wallet, created_at) VALUES (?, ?) ON CONFLICT DO NOTHING")
+      .run(wallet, this.#now());
+    this.#db
       .prepare(
         `INSERT INTO payees (user_id, handle, address) SELECT id, ?, ? FROM users WHERE wallet = ?
          ON CONFLICT (user_id, handle) DO UPDATE SET address = excluded.address`,
       )
       .run(handle.toLowerCase(), address, wallet);
-    if (changes !== 1) throw new Error("Unknown owner");
+  }
+
+  payees(wallet: string): Payee[] {
+    return this.#db
+      .prepare(
+        `SELECT handle, address FROM payees JOIN users ON users.id = user_id
+         WHERE wallet = ? ORDER BY handle`,
+      )
+      .all(wallet)
+      .map((row) => payeeSchema.parse(row));
   }
 
   findPayee(userId: number, handle: string): Payee | undefined {
     const row = this.#db
       .prepare("SELECT handle, address FROM payees WHERE user_id = ? AND handle = ?")
       .get(userId, handle.toLowerCase());
-    return row && z.object({ handle: z.string(), address: z.string() }).parse(row);
+    return row && payeeSchema.parse(row);
   }
 
   /** Records an order once. A repeated post returns the order it already made. */
@@ -296,7 +311,7 @@ export class OrderStore {
     return this.#db
       .prepare(
         `SELECT id,status,posted_at AS postedAt,amount_in AS amountIn,
-     amount_out AS amountOut,tx_hash AS txHash,error FROM orders
+     amount_out AS amountOut,tx_hash AS txHash,error,payee_handle AS payeeHandle FROM orders
      WHERE owner=? AND vault=? AND source='x' ORDER BY id DESC LIMIT 50`,
       )
       .all(wallet, vault);

@@ -24,6 +24,7 @@ it("names the bot's account without revealing its key", async () => {
     operator: keypair.publicKey(),
     canLinkX: false,
     live: false,
+    payments: true,
   });
   expect((await buildServer(loadConfig({}), deps).inject("/bot")).json()).toMatchObject({
     operator: null,

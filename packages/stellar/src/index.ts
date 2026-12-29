@@ -13,6 +13,7 @@ export {
   UnconfirmedTransaction,
   vaultAddress,
   canonicalVaultAddress,
+  isWallet,
   type ActivityEvent,
   type OwnerAction,
   type Rules,
@@ -20,7 +21,7 @@ export {
 } from "./owner.ts";
 export { transactionId, ContractRefusal } from "./reader.ts";
 export { TESTNET } from "./testnet.ts";
-export { trustedVault, type Vault, type VaultPolicy } from "./vault.ts";
+export { trustedVault, supportsPayments, type Vault, type VaultPolicy } from "./vault.ts";
 export {
   buildPayment,
   verifyPayment,

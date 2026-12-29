@@ -61,7 +61,9 @@ export function buildServer(
   const operator = config.OPERATOR_SECRET_KEY
     ? Keypair.fromSecret(config.OPERATOR_SECRET_KEY).publicKey()
     : (deps.operator ?? null);
+  let payments = false;
   app.get("/bot", () => ({
+    payments,
     handle: config.X_BOT_HANDLE,
     operator,
     canLinkX: x !== null && (!trial || trial.canLink()),
@@ -94,8 +96,10 @@ export function buildServer(
       },
     };
   };
+  const backend = deps.backend ?? local();
+  payments = backend.accounts.setPayee !== undefined;
   registerAuth(app, {
-    ...(deps.backend ?? local()),
+    ...backend,
     canLink,
     generation:
       deps.generation ??

@@ -12,6 +12,7 @@ export type OrderQueue = Storage<
     OrderStore,
     | "linkVault"
     | "setPayee"
+    | "payees"
     | "xUserOf"
     | "demo"
     | "demoRequest"
@@ -23,7 +24,9 @@ export type OrderQueue = Storage<
 >;
 export interface AuthBackend {
   auth: Storage<Omit<AuthStore, "finishXLogin">>;
-  accounts: Storage<Pick<OrderStore, "unlinkX" | "history">>;
+  accounts: Storage<Pick<OrderStore, "unlinkX" | "history">> &
+    /** Missing where payments are not available. */
+    Partial<Storage<Pick<OrderStore, "payees" | "setPayee">>>;
   link: (
     token: string,
     state: string,
