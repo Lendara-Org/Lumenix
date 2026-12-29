@@ -43,6 +43,7 @@ export function registerAuth(
     reserveIdentity,
     auth,
     accounts,
+    payments,
     x,
     appUrl,
     allowedHandles,
@@ -112,16 +113,16 @@ export function registerAuth(
   // Names for the bot. They authorize nothing: the vault has its own list of addresses.
   app.get("/me/payees", async (request, reply) => {
     void reply.header("Cache-Control", "private, no-store");
-    if (!accounts.payees) return fail(reply, 404, "NOT_AVAILABLE");
     const session = await auth.findSession(sessionToken(request));
     if (!session) return fail(reply, 401, "NO_SESSION");
+    if (!(await payments())) return fail(reply, 404, "NOT_AVAILABLE");
     return { wallet: session.wallet, payees: await accounts.payees(session.wallet) };
   });
 
   app.post("/me/payees", { preHandler: sameSite }, async (request, reply) => {
-    if (!accounts.setPayee) return fail(reply, 404, "NOT_AVAILABLE");
     const session = await auth.findSession(sessionToken(request));
     if (!session) return fail(reply, 401, "NO_SESSION");
+    if (!(await payments())) return fail(reply, 404, "NOT_AVAILABLE");
     const body = payeeBody.safeParse(request.body);
     if (!body.success) return fail(reply, 400, "BAD_REQUEST");
     await accounts.setPayee(session.wallet, body.data);

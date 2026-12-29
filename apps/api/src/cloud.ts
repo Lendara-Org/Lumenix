@@ -6,6 +6,7 @@ import { buildServer } from "./server.ts";
 import { backend } from "./pg/auth.ts";
 import { connect } from "./pg/connect.ts";
 import { registerJobs } from "./pg/jobs.ts";
+import { schemaVersion } from "./pg/migrate.ts";
 
 export function createCloud(sql: Sql, env: NodeJS.ProcessEnv) {
   const c = loadConfig(env);
@@ -18,9 +19,8 @@ export function createCloud(sql: Sql, env: NodeJS.ProcessEnv) {
       backend: backend(sql, now),
       operator: TESTNET.operator,
       workerMode: () => (c.X_BOT_LIVE ? "execute" : "monitor"),
-      healthy: async () =>
-        (await sql`SELECT version FROM peep.migrations ORDER BY version DESC LIMIT 1`)[0]
-          ?.version === 1,
+      // Version 1 works too, without payments, so a deploy never has to wait for the migration.
+      healthy: async () => [1, 2].includes((await schemaVersion(sql)) ?? 0),
       rateLimit: async () => {
         const minute = Math.floor(now() / 60);
         const [row] =

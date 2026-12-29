@@ -13,9 +13,11 @@ import {
 import { XAccountTaken } from "../orders/store.ts";
 import type { AuthBackend } from "../persistence.ts";
 import { PgMentions } from "./mentions.ts";
+import { PgPayees } from "./payees.ts";
 
 export function backend(sql: Sql, now: () => number): AuthBackend {
   const usage = new PgMentions(sql, now);
+  const payees = new PgPayees(sql);
   return {
     async reserveIdentity() {
       await usage.reserve("identity", 1, 32);
@@ -92,7 +94,10 @@ export function backend(sql: Sql, now: () => number): AuthBackend {
         throw error;
       }
     },
+    payments: () => payees.ready(),
     accounts: {
+      payees: (wallet) => payees.list(wallet),
+      setPayee: (wallet, payee) => payees.save(wallet, payee),
       async unlinkX(wallet) {
         await sql.begin(async (tx) => {
           await tx`SELECT pg_advisory_xact_lock(8214102)`;
@@ -103,7 +108,7 @@ export function backend(sql: Sql, now: () => number): AuthBackend {
       async history(wallet, vault) {
         return await sql<
           Record<string, string | number | null>[]
-        >`SELECT id,status,posted_at::float8 AS "postedAt",amount_in AS "amountIn",amount_out AS "amountOut",tx_hash AS "txHash",error FROM peep.orders WHERE owner=${wallet} AND vault=${vault} ORDER BY id DESC LIMIT 50`;
+        >`SELECT id,status,posted_at::float8 AS "postedAt",amount_in AS "amountIn",amount_out AS "amountOut",tx_hash AS "txHash",error,to_jsonb(orders)->>'payee_handle' AS "payeeHandle" FROM peep.orders WHERE owner=${wallet} AND vault=${vault} ORDER BY id DESC LIMIT 50`;
       },
     },
   };

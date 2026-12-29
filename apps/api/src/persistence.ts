@@ -24,9 +24,9 @@ export type OrderQueue = Storage<
 >;
 export interface AuthBackend {
   auth: Storage<Omit<AuthStore, "finishXLogin">>;
-  accounts: Storage<Pick<OrderStore, "unlinkX" | "history">> &
-    /** Missing where payments are not available. */
-    Partial<Storage<Pick<OrderStore, "payees" | "setPayee">>>;
+  accounts: Storage<Pick<OrderStore, "unlinkX" | "history" | "payees" | "setPayee">>;
+  /** False while the database cannot keep the names of recipients. */
+  payments: () => boolean | Promise<boolean>;
   link: (
     token: string,
     state: string,

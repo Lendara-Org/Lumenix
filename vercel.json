@@ -12,6 +12,7 @@
     { "source": "/api/jobs/worker", "destination": "/api/peep?__path=jobs/worker" },
     { "source": "/api/me", "destination": "/api/peep?__path=me" },
     { "source": "/api/me/orders", "destination": "/api/peep?__path=me/orders" },
+    { "source": "/api/me/payees", "destination": "/api/peep?__path=me/payees" },
     { "source": "/api/auth/challenge", "destination": "/api/peep?__path=auth/challenge" },
     { "source": "/api/auth/verify", "destination": "/api/peep?__path=auth/verify" },
     { "source": "/api/auth/logout", "destination": "/api/peep?__path=auth/logout" },

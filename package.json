@@ -16,6 +16,7 @@
     "verify:testnet": "node apps/api/testnet.ts",
     "demo:payments": "node apps/web/build-payments.js && node apps/api/src/payments/demo.ts",
     "demo:swap": "pnpm --silent --filter @peep/api demo:swap",
+    "migrate:cloud": "pnpm --silent --filter @peep/api migrate:cloud",
     "build": "pnpm build:web && pnpm build:contract",
     "build:cloud": "pnpm build:web && pnpm --filter @peep/api build:cloud",
     "build:web": "pnpm --filter @peep/web build",

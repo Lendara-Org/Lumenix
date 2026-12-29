@@ -57,21 +57,6 @@ export function buildServer(
         )
       : null;
 
-  // Public data: the dashboard names this account in the owner's rules.
-  const operator = config.OPERATOR_SECRET_KEY
-    ? Keypair.fromSecret(config.OPERATOR_SECRET_KEY).publicKey()
-    : (deps.operator ?? null);
-  let payments = false;
-  app.get("/bot", () => ({
-    payments,
-    handle: config.X_BOT_HANDLE,
-    operator,
-    canLinkX: x !== null && (!trial || trial.canLink()),
-    live: trial ? trial.live() : config.X_BOT_LIVE && deps.workerMode?.() === "execute",
-    ...(trial?.live() && { trialUntil: config.X_TRIAL_UNTIL }),
-  }));
-
-  app.get("/worker", () => ({ mode: deps.workerMode?.() ?? "disabled" }));
   const canLink = (wallet: string) => !trial || trial.canLink(wallet);
   const local = (): AuthBackend => {
     if (!deps.db) throw new Error("Missing storage");
@@ -81,6 +66,7 @@ export function buildServer(
     return {
       auth,
       accounts,
+      payments: () => true,
       reserveIdentity: () => {
         if (!trial) usage.reserve("identity", 1, 32);
       },
@@ -97,7 +83,23 @@ export function buildServer(
     };
   };
   const backend = deps.backend ?? local();
-  payments = backend.accounts.setPayee !== undefined;
+  // Public data: the dashboard names this account in the owner's rules.
+  const operator = config.OPERATOR_SECRET_KEY
+    ? Keypair.fromSecret(config.OPERATOR_SECRET_KEY).publicKey()
+    : (deps.operator ?? null);
+  app.get("/bot", async () => ({
+    // The dashboard works without payments, so a database problem only hides them.
+    payments: await Promise.resolve()
+      .then(() => backend.payments())
+      .catch(() => false),
+    handle: config.X_BOT_HANDLE,
+    operator,
+    canLinkX: x !== null && (!trial || trial.canLink()),
+    live: trial ? trial.live() : config.X_BOT_LIVE && deps.workerMode?.() === "execute",
+    ...(trial?.live() && { trialUntil: config.X_TRIAL_UNTIL }),
+  }));
+
+  app.get("/worker", () => ({ mode: deps.workerMode?.() ?? "disabled" }));
   registerAuth(app, {
     ...backend,
     canLink,
