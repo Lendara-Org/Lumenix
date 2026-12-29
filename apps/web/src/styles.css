@@ -762,6 +762,19 @@ h1 span {
   align-items: center;
   gap: 0 18px;
 }
+@media (width <= 480px) {
+  .account-bar p {
+    gap: 0 14px;
+    font-size: 14px;
+  }
+  .activity li:has(.link-button) {
+    flex-wrap: wrap;
+    gap: 0 14px;
+  }
+}
+.account-bar span:empty {
+  display: none;
+}
 .account-bar span {
   color: #5a5562;
 }
