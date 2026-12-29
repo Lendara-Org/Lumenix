@@ -676,3 +676,264 @@ fn revocation_near_ttl_renews_the_instance_without_resetting_spent_budget_or_non
     assert_eq!(policy.remaining_budget, remaining);
     assert!(!policy.enabled);
 }
+
+// Payments to approved recipients
+
+const ALLOWANCE: i128 = 15 * UNIT;
+
+#[derive(Clone)]
+struct Payment {
+    payee: Address,
+    amount: i128,
+    generation: u32,
+    nonce: u64,
+    deadline: u64,
+}
+
+impl Setup {
+    /// A vault with a policy and one approved recipient.
+    fn with_payee() -> (Self, Address) {
+        let s = Self::new();
+        let payee = Address::generate(&s.env);
+        s.client().set_payee(&payee, &ALLOWANCE);
+        (s, payee)
+    }
+
+    fn payment(&self, payee: &Address) -> Payment {
+        let state = self.client().state();
+        Payment {
+            payee: payee.clone(),
+            amount: UNIT,
+            generation: state.generation,
+            nonce: state.next_nonce,
+            deadline: NOW + 60,
+        }
+    }
+
+    fn pay(&self, p: &Payment) -> Result<(), Failure> {
+        flatten(
+            self.client()
+                .try_pay(&p.payee, &p.amount, &p.generation, &p.nonce, &p.deadline),
+        )
+    }
+
+    fn assert_payment_refused(&self, p: &Payment, expected: Failure) {
+        let before = (
+            self.snapshot(),
+            self.client().payees(),
+            self.balance(&self.token_in, &p.payee),
+        );
+        assert_eq!(self.pay(p), Err(expected));
+        let after = (
+            self.snapshot(),
+            self.client().payees(),
+            self.balance(&self.token_in, &p.payee),
+        );
+        assert_eq!(after, before);
+    }
+
+    fn sign_payment(&self, who: &Address, p: &Payment) {
+        let args = (&p.payee, p.amount, p.generation, p.nonce, p.deadline).into_val(&self.env);
+        self.only_auth(who, "pay", args);
+    }
+}
+
+#[test]
+fn payment_reaches_the_payee_and_spends_every_limit_once() {
+    let (s, payee) = Setup::with_payee();
+    let p = s.payment(&payee);
+    s.sign_payment(&s.operator, &p);
+
+    assert_eq!(s.pay(&p), Ok(()));
+    let events = s.env.events().all().filter_by_contract(&s.vault);
+    assert_eq!(events.events().len(), 1);
+
+    assert_eq!(s.balance(&s.token_in, &payee), UNIT);
+    assert_eq!(s.balance(&s.token_in, &s.vault), DEPOSIT - UNIT);
+    assert_eq!(s.client().payees().get(payee), Some(ALLOWANCE - UNIT));
+    assert_eq!(s.client().policy().unwrap().remaining_budget, BUDGET - UNIT);
+    assert_eq!(s.client().state().next_nonce, 1);
+}
+
+#[test]
+fn payment_refuses_recipients_the_owner_did_not_approve() {
+    let (s, payee) = Setup::with_payee();
+    let stranger = Address::generate(&s.env);
+    for other in [&stranger, &s.operator, &s.owner] {
+        s.assert_payment_refused(&s.payment(other), Failure::Vault(Error::PayeeNotApproved));
+    }
+    s.client().set_payee(&payee, &0);
+    s.assert_payment_refused(&s.payment(&payee), Failure::Vault(Error::PayeeNotApproved));
+}
+
+#[test]
+fn payment_refuses_orders_outside_the_policy() {
+    let (s, payee) = Setup::with_payee();
+    let ok = s.payment(&payee);
+    let with = |change: fn(&mut Payment)| {
+        let mut p = ok.clone();
+        change(&mut p);
+        p
+    };
+    for (p, error) in [
+        (with(|p| p.amount = 0), Error::InvalidAmount),
+        (with(|p| p.amount = -1), Error::InvalidAmount),
+        (with(|p| p.amount = MAX + 1), Error::OverTradeLimit),
+        (with(|p| p.generation -= 1), Error::WrongGeneration),
+        (with(|p| p.generation += 1), Error::WrongGeneration),
+        (with(|p| p.nonce += 1), Error::WrongNonce),
+        (with(|p| p.deadline = NOW - 1), Error::OrderExpired),
+    ] {
+        s.assert_payment_refused(&p, Failure::Vault(error));
+    }
+}
+
+#[test]
+fn payment_accepts_the_exact_allowance_and_nothing_more() {
+    let (s, payee) = Setup::with_payee();
+    s.pay(&Payment {
+        amount: MAX,
+        ..s.payment(&payee)
+    })
+    .unwrap();
+    let left = ALLOWANCE - MAX;
+    let over = Payment {
+        amount: left + 1,
+        ..s.payment(&payee)
+    };
+    s.assert_payment_refused(&over, Failure::Vault(Error::OverPayeeLimit));
+    s.pay(&Payment {
+        amount: left,
+        ..s.payment(&payee)
+    })
+    .unwrap();
+    s.assert_payment_refused(&s.payment(&payee), Failure::Vault(Error::OverPayeeLimit));
+}
+
+#[test]
+fn payments_and_swaps_share_the_budget_and_the_nonce() {
+    let (s, payee) = Setup::with_payee();
+    s.client().set_payee(&payee, &(BUDGET * 2));
+    let swap = s.order();
+    let first = s.payment(&payee);
+    s.pay(&Payment {
+        amount: MAX,
+        ..first.clone()
+    })
+    .unwrap();
+    s.assert_payment_refused(&first, Failure::Vault(Error::WrongNonce));
+    s.assert_refused(&swap, Failure::Vault(Error::WrongNonce));
+
+    s.swap(&Order {
+        amount_in: MAX,
+        min_out: MAX * MIN_RATE,
+        ..s.order()
+    })
+    .unwrap();
+    let over = Payment {
+        amount: BUDGET - 2 * MAX + 1,
+        ..s.payment(&payee)
+    };
+    s.assert_payment_refused(&over, Failure::Vault(Error::OverBudget));
+}
+
+#[test]
+fn payment_stops_with_the_policy() {
+    let (s, payee) = Setup::with_payee();
+    s.client().revoke();
+    s.assert_payment_refused(&s.payment(&payee), Failure::Vault(Error::PolicyDisabled));
+
+    // Approvals survive a new policy, which has its own expiry.
+    s.set_policy();
+    s.env.ledger().set_timestamp(EXPIRY + 1);
+    let late = Payment {
+        deadline: EXPIRY + 60,
+        ..s.payment(&payee)
+    };
+    s.assert_payment_refused(&late, Failure::Vault(Error::PolicyExpired));
+
+    let bare = Setup::unconfigured();
+    let payee = Address::generate(&bare.env);
+    bare.client().set_payee(&payee, &ALLOWANCE);
+    bare.assert_payment_refused(&bare.payment(&payee), Failure::Vault(Error::PolicyDisabled));
+}
+
+#[test]
+fn payment_refuses_more_than_the_vault_holds() {
+    let (s, payee) = Setup::with_payee();
+    s.client().withdraw(&s.token_in, &(DEPOSIT - UNIT + 1));
+    s.assert_payment_refused(
+        &s.payment(&payee),
+        Failure::Vault(Error::InsufficientBalance),
+    );
+}
+
+#[test]
+fn payment_needs_the_operator_signature_for_the_exact_order() {
+    let (s, payee) = Setup::with_payee();
+    let other = Address::generate(&s.env);
+    s.client().set_payee(&other, &ALLOWANCE);
+    let p = s.payment(&payee);
+    for signer in [&s.owner, &payee] {
+        s.sign_payment(signer, &p);
+        s.assert_payment_refused(&p, Failure::Outside);
+    }
+    s.sign_payment(&s.operator, &p);
+    for changed in [
+        Payment {
+            payee: other,
+            ..p.clone()
+        },
+        Payment {
+            amount: UNIT + 1,
+            ..p
+        },
+    ] {
+        s.assert_payment_refused(&changed, Failure::Outside);
+    }
+}
+
+#[test]
+fn only_the_owner_approves_payees() {
+    let s = Setup::new();
+    let payee = Address::generate(&s.env);
+    for signer in [&s.operator, &payee] {
+        s.only_auth(signer, "set_payee", (&payee, UNIT).into_val(&s.env));
+        assert_eq!(
+            flatten(s.client().try_set_payee(&payee, &UNIT)),
+            Err(Failure::Outside)
+        );
+    }
+    assert!(s.client().payees().is_empty());
+    s.only_auth(&s.owner, "set_payee", (&payee, UNIT).into_val(&s.env));
+    s.client().set_payee(&payee, &UNIT);
+    assert_eq!(s.client().payees().get(payee), Some(UNIT));
+}
+
+#[test]
+fn approvals_refuse_bad_values_and_too_many_payees() {
+    let s = Setup::new();
+    let payee = Address::generate(&s.env);
+    assert_eq!(
+        flatten(s.client().try_set_payee(&payee, &-1)),
+        Err(Failure::Vault(Error::InvalidAmount))
+    );
+    assert_eq!(
+        flatten(s.client().try_set_payee(&s.vault, &UNIT)),
+        Err(Failure::Vault(Error::InvalidPayee))
+    );
+    s.client().set_payee(&payee, &UNIT);
+    for _ in 1..crate::MAX_PAYEES {
+        s.client().set_payee(&Address::generate(&s.env), &UNIT);
+    }
+    let extra = Address::generate(&s.env);
+    assert_eq!(
+        flatten(s.client().try_set_payee(&extra, &UNIT)),
+        Err(Failure::Vault(Error::TooManyPayees))
+    );
+    // A full list still lets the owner change or replace a recipient.
+    s.client().set_payee(&payee, &(2 * UNIT));
+    s.client().set_payee(&payee, &0);
+    s.client().set_payee(&extra, &UNIT);
+    assert_eq!(s.client().payees().len(), crate::MAX_PAYEES);
+}

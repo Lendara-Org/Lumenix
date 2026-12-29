@@ -25,4 +25,10 @@ pub enum Error {
     UnexpectedSpend = 9014,
     OutputTooLow = 9015,
     Overflow = 9016,
+    /// The owner has not approved this recipient.
+    PayeeNotApproved = 9017,
+    /// The payment is above what the owner still allows for this recipient.
+    OverPayeeLimit = 9018,
+    TooManyPayees = 9019,
+    InvalidPayee = 9020,
 }

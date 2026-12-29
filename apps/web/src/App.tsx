@@ -7,6 +7,11 @@ import { Mascot } from "./ui/Mascot.tsx";
 // The Stellar SDK is large, so only people who open the dashboard download it.
 const Dashboard = lazy(() => import("./app/DashboardPage.tsx"));
 
+const Payments =
+  import.meta.env.VITE_PAYMENTS === "demo" || import.meta.env.VITE_PAYMENTS === "testnet"
+    ? lazy(() => import("./payments/PaymentPage.tsx"))
+    : null;
+
 export function App() {
   return (
     <LanguageProvider>
@@ -17,7 +22,9 @@ export function App() {
 
 function Page() {
   const { t } = useLanguage();
-  if (usePath() !== "/app") return <Landing />;
+  const path = usePath();
+  const PageBody = Payments && path === "/payments" ? Payments : Dashboard;
+  if (PageBody === Dashboard && path !== "/app") return <Landing />;
   return (
     <Suspense
       fallback={
@@ -27,7 +34,7 @@ function Page() {
         </div>
       }
     >
-      <Dashboard />
+      <PageBody />
     </Suspense>
   );
 }

@@ -49,3 +49,26 @@ pub struct Swapped {
     pub amount_out: i128,
     pub remaining_budget: i128,
 }
+
+/// An allowance of zero means that the recipient was removed.
+#[contractevent]
+pub struct PayeeSet {
+    #[topic]
+    pub owner: Address,
+    #[topic]
+    pub payee: Address,
+    pub allowance: i128,
+}
+
+#[contractevent]
+pub struct Paid {
+    #[topic]
+    pub owner: Address,
+    #[topic]
+    pub payee: Address,
+    pub generation: u32,
+    pub nonce: u64,
+    pub amount: i128,
+    pub remaining_allowance: i128,
+    pub remaining_budget: i128,
+}

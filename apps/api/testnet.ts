@@ -48,7 +48,7 @@ gateway.prepareSwap = blocked;
 for (const [i, { owner, hash, out }] of samples.entries()) {
   const id = vaultAddress(owner);
   const vault = await client.findVault(owner);
-  assert.equal(vault?.wasmHash, TESTNET.vaultWasmHashes[i]);
+  assert.equal(vault?.wasmHash, TESTNET.vaultWasmHashes[i + 1]);
   assert((await client.wallet(owner)).exists);
   const events = await client.activity(id);
   assert(events.some((e) => e.txHash === hash && e.name === "swapped" && e.amount_out === out));

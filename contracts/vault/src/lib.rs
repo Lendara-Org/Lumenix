@@ -1,7 +1,8 @@
 #![no_std]
 //! Personal trading vault. The owner deposits one token and lets an operator
-//! swap it on one Aquarius pool, inside limits this contract enforces. The
-//! bought tokens always go to the owner. Nothing here has been audited.
+//! swap it on one Aquarius pool or pay recipients the owner approved, inside
+//! limits this contract enforces. The bought tokens always go to the owner.
+//! Nothing here has been audited.
 
 mod error;
 mod events;
@@ -9,7 +10,7 @@ mod types;
 
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
-    contract, contractclient, contractimpl, token, vec, Address, Env, IntoVal, Symbol, Vec,
+    contract, contractclient, contractimpl, token, vec, Address, Env, IntoVal, Map, Symbol, Vec,
 };
 
 pub use error::Error;
@@ -20,6 +21,8 @@ use types::DataKey;
 const DAY_IN_LEDGERS: u32 = 17_280;
 const TTL_THRESHOLD: u32 = 30 * DAY_IN_LEDGERS;
 const TTL_EXTEND_TO: u32 = 60 * DAY_IN_LEDGERS;
+/// Payees share the instance entry, which is read on every call.
+const MAX_PAYEES: u32 = 20;
 
 /// The part of the deployed Aquarius pool interface that the vault uses.
 #[contractclient(name = "PoolClient")]
@@ -197,33 +200,7 @@ impl Vault {
         deadline: u64,
     ) -> Result<i128, Error> {
         let config = load_config(&env)?;
-        let mut state = load_state(&env)?;
-        let mut policy = load_policy(&env).ok_or(Error::PolicyDisabled)?;
-        policy.operator.require_auth();
-
-        if !policy.enabled {
-            return Err(Error::PolicyDisabled);
-        }
-        if generation != state.generation {
-            return Err(Error::WrongGeneration);
-        }
-        if nonce != state.next_nonce {
-            return Err(Error::WrongNonce);
-        }
-        let now = env.ledger().timestamp();
-        if now > policy.valid_until {
-            return Err(Error::PolicyExpired);
-        }
-        if now > deadline {
-            return Err(Error::OrderExpired);
-        }
-        require_positive(amount_in)?;
-        if amount_in > policy.max_per_trade {
-            return Err(Error::OverTradeLimit);
-        }
-        if amount_in > policy.remaining_budget {
-            return Err(Error::OverBudget);
-        }
+        let (mut state, mut policy) = check_order(&env, amount_in, generation, nonce, deadline)?;
         if min_out < minimum_output(amount_in, &policy)? {
             return Err(Error::MinimumTooLow);
         }
@@ -237,12 +214,7 @@ impl Vault {
             return Err(Error::InsufficientBalance);
         }
 
-        // Spend the nonce and the budget before calling any other contract.
-        policy.remaining_budget = checked_sub(policy.remaining_budget, amount_in)?;
-        state.next_nonce = nonce.checked_add(1).ok_or(Error::Overflow)?;
-        save_policy(&env, &policy);
-        save_state(&env, &state);
-
+        spend(&env, &mut state, &mut policy, amount_in)?;
         swap_on_pool(&env, &config, amount_in, min_out)?;
 
         // Trust the balances, not the value the pool returned.
@@ -267,6 +239,83 @@ impl Vault {
         Ok(amount_out)
     }
 
+    /// Approves a recipient for payments, or replaces what it may still
+    /// receive in total. An allowance of zero removes it.
+    pub fn set_payee(env: Env, payee: Address, allowance: i128) -> Result<(), Error> {
+        let config = load_config(&env)?;
+        config.owner.require_auth();
+        if payee == env.current_contract_address() {
+            return Err(Error::InvalidPayee);
+        }
+        if allowance < 0 {
+            return Err(Error::InvalidAmount);
+        }
+
+        let mut payees = load_payees(&env);
+        if allowance == 0 {
+            payees.remove(payee.clone());
+        } else {
+            payees.set(payee.clone(), allowance);
+            if payees.len() > MAX_PAYEES {
+                return Err(Error::TooManyPayees);
+            }
+        }
+        save_payees(&env, &payees);
+        extend_ttl(&env);
+        events::PayeeSet {
+            owner: config.owner,
+            payee,
+            allowance,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Sends `amount` of the deposited token to a recipient the owner approved.
+    /// Only the operator can call it, within the policy and the allowance.
+    pub fn pay(
+        env: Env,
+        payee: Address,
+        amount: i128,
+        generation: u32,
+        nonce: u64,
+        deadline: u64,
+    ) -> Result<(), Error> {
+        let config = load_config(&env)?;
+        let (mut state, mut policy) = check_order(&env, amount, generation, nonce, deadline)?;
+        let mut payees = load_payees(&env);
+        let allowance = payees.get(payee.clone()).ok_or(Error::PayeeNotApproved)?;
+        if amount > allowance {
+            return Err(Error::OverPayeeLimit);
+        }
+
+        let this = env.current_contract_address();
+        let token = token::Client::new(&env, &config.token_in);
+        if token.balance(&this) < amount {
+            return Err(Error::InsufficientBalance);
+        }
+
+        // A recipient that used up its allowance stays listed with zero.
+        let remaining_allowance = checked_sub(allowance, amount)?;
+        payees.set(payee.clone(), remaining_allowance);
+        save_payees(&env, &payees);
+        spend(&env, &mut state, &mut policy, amount)?;
+
+        token.transfer(&this, &payee, &amount);
+
+        events::Paid {
+            owner: config.owner,
+            payee,
+            generation,
+            nonce,
+            amount,
+            remaining_allowance,
+            remaining_budget: policy.remaining_budget,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
     pub fn config(env: Env) -> Result<Config, Error> {
         load_config(&env)
     }
@@ -279,6 +328,58 @@ impl Vault {
     pub fn policy(env: Env) -> Option<Policy> {
         load_policy(&env)
     }
+
+    /// Approved recipients, with what each may still receive.
+    pub fn payees(env: Env) -> Map<Address, i128> {
+        load_payees(&env)
+    }
+}
+
+/// What every order of the operator must meet, whether it swaps or pays.
+fn check_order(
+    env: &Env,
+    amount: i128,
+    generation: u32,
+    nonce: u64,
+    deadline: u64,
+) -> Result<(State, Policy), Error> {
+    let state = load_state(env)?;
+    let policy = load_policy(env).ok_or(Error::PolicyDisabled)?;
+    policy.operator.require_auth();
+
+    if !policy.enabled {
+        return Err(Error::PolicyDisabled);
+    }
+    if generation != state.generation {
+        return Err(Error::WrongGeneration);
+    }
+    if nonce != state.next_nonce {
+        return Err(Error::WrongNonce);
+    }
+    let now = env.ledger().timestamp();
+    if now > policy.valid_until {
+        return Err(Error::PolicyExpired);
+    }
+    if now > deadline {
+        return Err(Error::OrderExpired);
+    }
+    require_positive(amount)?;
+    if amount > policy.max_per_trade {
+        return Err(Error::OverTradeLimit);
+    }
+    if amount > policy.remaining_budget {
+        return Err(Error::OverBudget);
+    }
+    Ok((state, policy))
+}
+
+/// Uses up the nonce and the budget. Call it before any transfer or swap.
+fn spend(env: &Env, state: &mut State, policy: &mut Policy, amount: i128) -> Result<(), Error> {
+    policy.remaining_budget = checked_sub(policy.remaining_budget, amount)?;
+    state.next_nonce = state.next_nonce.checked_add(1).ok_or(Error::Overflow)?;
+    save_policy(env, policy);
+    save_state(env, state);
+    Ok(())
 }
 
 /// Calls the pool with permission for one exact transfer and nothing else.
@@ -357,6 +458,17 @@ fn load_policy(env: &Env) -> Option<Policy> {
 
 fn save_policy(env: &Env, policy: &Policy) {
     env.storage().instance().set(&DataKey::Policy, policy);
+}
+
+fn load_payees(env: &Env) -> Map<Address, i128> {
+    env.storage()
+        .instance()
+        .get(&DataKey::Payees)
+        .unwrap_or_else(|| Map::new(env))
+}
+
+fn save_payees(env: &Env, payees: &Map<Address, i128>) {
+    env.storage().instance().set(&DataKey::Payees, payees);
 }
 
 fn save_state(env: &Env, state: &State) {

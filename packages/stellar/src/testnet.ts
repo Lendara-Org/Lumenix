@@ -18,9 +18,11 @@ export const TESTNET = {
   },
   /** Vault builds the bot may operate; any other contract is refused. */
   vaultWasmHashes: [
-    // Current build; new vaults use this one.
+    // Current build, with payments; new vaults use this one.
+    "afe6ced928a1f623df810261f0973b887be73b089dd32100c5f7351549a7a971",
+    // Swaps only.
     "9b2909652653f47f9d284735252766f236e693b1d9ee406670a99a9aacdf2692",
-    // Same source, built before the package was renamed from Lumenix to Peep.
+    // Same source as the previous one, built before the package was renamed from Lumenix to Peep.
     "ce3db3339c39fdc7a914cc9b6dff8d36251ea6d1b24a303832c66d2c47d3ebef",
   ],
   assets: {
