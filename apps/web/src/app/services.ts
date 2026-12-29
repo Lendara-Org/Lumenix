@@ -10,6 +10,8 @@ const botSchema = z.object({
   canLinkX: z.boolean(),
   /** The bot is reading X right now. */
   live: z.boolean(),
+  /** This API can keep the names of the people the owner pays. */
+  payments: z.boolean().default(false),
   trialUntil: z.number().int().positive().optional(),
 });
 

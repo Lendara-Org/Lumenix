@@ -2,7 +2,7 @@ import { formatAmount } from "@peep/shared";
 import { ContractRefusal, SubmissionProblem, UnconfirmedTransaction } from "@peep/stellar";
 import type { Messages } from "../i18n/en.ts";
 import { FaucetProblem } from "./services.ts";
-import { LinkProblem } from "./link.ts";
+import { LinkProblem, PayeeProblem } from "./link.ts";
 import { WalletProblem } from "./wallet.ts";
 
 /** XLM and AQUA both have 7. */
@@ -38,6 +38,7 @@ export function explain(error: unknown, { errors }: Messages): string {
   if (error instanceof SubmissionProblem) return errors.submission[error.kind];
   if (error instanceof UnconfirmedTransaction) return errors.unconfirmed;
   if (error instanceof LinkProblem) return errors.link[error.kind];
+  if (error instanceof PayeeProblem) return errors.payee[error.kind];
   if (error instanceof FaucetProblem) return errors.faucet;
   if (error instanceof ContractRefusal) {
     switch (error.code) {
@@ -49,6 +50,8 @@ export function explain(error: unknown, { errors }: Messages): string {
         return errors.policy;
       case 9004:
         return errors.amount;
+      case 9019:
+        return errors.tooManyPayees;
       default:
         return errors.refused(String(error.code));
     }

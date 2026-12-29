@@ -179,7 +179,7 @@ export const es: Messages = {
     operator: "Operador en Testnet",
     expiry: "Vence el",
     permission:
-      "El operador puede usar todo el presupuesto al precio mínimo, incluso sin un post. Al guardar tendrás que volver a vincular X.",
+      "El operador puede usar todo el presupuesto al precio mínimo, o pagar a las personas que apruebes hasta su límite, incluso sin un post. Al guardar tendrás que volver a vincular X.",
     keep: "Mantener vencimiento",
     stages: {
       preparing: "Preparando…",
@@ -197,9 +197,9 @@ export const es: Messages = {
     noBot:
       "El bot de Peep no está funcionando, así que no hay una cuenta a la que dar permiso. Inicia la API con su clave y recarga la página.",
     max: "Máximo por cambio, en XLM",
-    maxHint: "El cambio más grande permitido",
+    maxHint: "El cambio o pago más grande permitido",
     budget: "Presupuesto total, en XLM",
-    budgetHint: "Todos los cambios juntos",
+    budgetHint: "Todos los cambios y pagos juntos",
     rate: "Precio mínimo: AQUA por cada XLM",
     rateHint: "Por debajo, el cambio se bloquea",
     rateToday: (price) => `Hoy 1 XLM recibe unos ${price} AQUA`,
@@ -310,6 +310,33 @@ export const es: Messages = {
     linkedBody: "Solo los posts de esta cuenta pueden usar tu bóveda, dentro de tus reglas.",
     unlink: "Desvincular",
   },
+  payees: {
+    title: "Personas a las que Peep puede pagar",
+    body: "Peep solo puede enviar XLM de tu bóveda a las personas que apruebes aquí, cada una hasta un límite.",
+    oldVault:
+      "Tu bóveda se creó antes de que existieran los pagos, así que solo puede hacer cambios.",
+    left: (amount) => `Quedan ${amount} XLM`,
+    add: "Aprobar a alguien",
+    change: "Cambiar",
+    remove: "Quitar",
+    example: "Para pagar, publica:",
+    approveTitle: "Aprobar a alguien",
+    removeTitle: "¿Quitar a esta persona?",
+    removeBody: "Peep ya no podrá pagar a",
+    handle: "Su usuario de X",
+    handleHint: "Por ejemplo, @usuario",
+    badHandle: "Escribe solo el usuario: hasta 15 letras, números o guiones bajos.",
+    address: "Su dirección de Stellar",
+    addressHint: "Pídesela. Empieza con G.",
+    badAddress: "Usa la dirección completa de otra billetera de Stellar. Empieza con G.",
+    limit: "Límite, en XLM",
+    limitHint: "Lo máximo que puede recibir en total, hasta que lo cambies",
+    badLimit: "Usa un número mayor que cero, como 5.",
+    confirm: (handle) => `@${handle} me dio esta dirección:`,
+    warning:
+      "Peep no puede comprobar de quién es una dirección, y un pago no se puede deshacer. Tus reglas también valen para los pagos.",
+    approve: "Aprobar",
+  },
   activity: {
     states: {
       pending: "Pendiente",
@@ -329,12 +356,17 @@ export const es: Messages = {
     withdrawn: (amount, token) => `Retiraste ${amount} ${token}`,
     rules: (max) => `Reglas nuevas: hasta ${max} XLM por cambio`,
     revoked: "Apagaste a Peep",
+    payeeSet: (who, limit) => `Aprobaste a ${who}: hasta ${limit} XLM`,
+    payeeRemoved: (who) => `Quitaste a ${who}`,
+    paid: (amount, who) => `Enviaste ${amount} XLM a ${who}`,
     labels: {
       swapped: "Cambio",
       deposited: "Depósito",
       withdrawn: "Retiro",
       policy_set: "Reglas",
       revoked: "Apagado",
+      payee_set: "Persona",
+      paid: "Pago",
     },
   },
   errors: {
@@ -359,6 +391,11 @@ export const es: Messages = {
     },
     unconfirmed:
       "Stellar todavía no lo confirma. Recarga en un minuto antes de intentarlo de nuevo.",
+    payee: {
+      missing: "Esa dirección no está activa en Stellar testnet. No se aprobó a nadie.",
+      unsaved: "Peep no pudo guardar a esa persona. No se aprobó a nadie. Inténtalo de nuevo.",
+    },
+    tooManyPayees: "Tu bóveda ya tiene 20 personas. Quita a una primero.",
     faucet: "El servicio de XLM de prueba no respondió. Inténtalo de nuevo en un minuto.",
     balance: "No hay saldo suficiente para ese monto.",
     trustline: "Tu billetera todavía no acepta AQUA.",

@@ -24,6 +24,8 @@ const orderSchema = z
       .regex(/^[a-f0-9]{64}$/)
       .nullable(),
     error: z.string().nullable(),
+    /** Set when the order is a payment. */
+    payeeHandle: z.string().nullish(),
   })
   .refine(
     (order) =>
@@ -48,7 +50,24 @@ export class LinkProblem extends Error {
   }
 }
 
+/** Nothing was signed or approved. */
+export class PayeeProblem extends Error {
+  readonly kind: "missing" | "unsaved";
+
+  constructor(kind: "missing" | "unsaved") {
+    super(`Recipient problem: ${kind}`);
+    this.name = "PayeeProblem";
+    this.kind = kind;
+  }
+}
+
+const payeesSchema = z.array(z.object({ handle: z.string(), address: z.string() }));
+export type PayeeName = z.infer<typeof payeesSchema>[number];
+
 export interface XLink {
+  /** Names the owner gave to the addresses the vault may pay. */
+  payees(wallet: string): Promise<PayeeName[]>;
+  savePayee(name: PayeeName): Promise<void>;
   /** Null when nobody signed in on this browser, or the API does not answer. */
   session(): Promise<Session | null>;
   orders(wallet: string, vault: string): Promise<OrderSummary[]>;
@@ -81,6 +100,20 @@ export const liveLink: XLink = {
     return z
       .object({ wallet: z.literal(wallet), vault: z.literal(vault), orders: z.array(orderSchema) })
       .parse(await res.json()).orders;
+  },
+  async payees(wallet) {
+    const res = await fetch("/api/me/payees", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new PayeeProblem("unsaved");
+    return z.object({ wallet: z.literal(wallet), payees: payeesSchema }).parse(await res.json())
+      .payees;
+  },
+  async savePayee(name) {
+    await post("/me/payees", name).catch(() => {
+      throw new PayeeProblem("unsaved");
+    });
   },
   async session() {
     try {
