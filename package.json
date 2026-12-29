@@ -14,6 +14,7 @@
     "dev": "pnpm --parallel --filter \"./apps/*\" dev",
     "verify:cycle": "pnpm build:contract && node apps/api/cycle.ts",
     "verify:testnet": "node apps/api/testnet.ts",
+    "demo:payments": "node apps/web/build-payments.js && node apps/api/src/payments/demo.ts",
     "demo:swap": "pnpm --silent --filter @peep/api demo:swap",
     "build": "pnpm build:web && pnpm build:contract",
     "build:cloud": "pnpm build:web && pnpm --filter @peep/api build:cloud",

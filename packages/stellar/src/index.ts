@@ -20,3 +20,10 @@ export {
 export { transactionId, ContractRefusal } from "./reader.ts";
 export { TESTNET } from "./testnet.ts";
 export { trustedVault, type Vault, type VaultPolicy } from "./vault.ts";
+export {
+  buildPayment,
+  verifyPayment,
+  StellarPayments,
+  type PaymentNetwork,
+  type PaymentTerms,
+} from "./payments.ts";

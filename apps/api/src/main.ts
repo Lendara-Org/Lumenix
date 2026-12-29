@@ -13,6 +13,7 @@ import { openDatabase } from "./database.ts";
 import { OrderStore } from "./orders/store.ts";
 import { OrderWorker } from "./orders/worker.ts";
 import { buildServer } from "./server.ts";
+import { configurePayments } from "./payments/setup.ts";
 
 process.umask(0o077);
 const config = loadConfig(process.env);
@@ -35,6 +36,7 @@ const app = buildServer(
     },
   },
 );
+configurePayments(app, config, db, now, process.env);
 const stop = new AbortController();
 const running: Promise<void>[] = [];
 let lock: ReturnType<typeof reserveOperator> | undefined;

@@ -1,0 +1,12 @@
+// Explicit local build. Skip the regular .env and dev proxy.
+import { build } from "vite";
+import react from "@vitejs/plugin-react";
+
+await build({
+  root: import.meta.dirname,
+  configFile: false,
+  envDir: false,
+  plugins: [react()],
+  define: { "import.meta.env.VITE_PAYMENTS": JSON.stringify("demo") },
+  build: { outDir: "payments-preview/dist" },
+});
