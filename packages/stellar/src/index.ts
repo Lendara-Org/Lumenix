@@ -13,6 +13,7 @@ export {
   UnconfirmedTransaction,
   vaultAddress,
   canonicalVaultAddress,
+  replacementVaultAddress,
   isWallet,
   type ActivityEvent,
   type OwnerAction,

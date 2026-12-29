@@ -34,6 +34,10 @@ const BASE_RESERVE = 5_000_000n;
 /** Left in the wallet so that the owner can always pay to revoke or withdraw. */
 const FEE_RESERVE = 10_000_000n;
 
+/** Changing either one would lose the vaults already created. */
+const VAULT_SALT = "peep-vault-v1";
+const REPLACEMENT_SALT = "peep-vault-v2";
+
 /** Ledgers the RPC scans in one request for events. */
 const EVENT_WINDOW = 10_000;
 
@@ -50,6 +54,8 @@ export interface Rules {
 export type OwnerAction =
   | { kind: "allowAqua" }
   | { kind: "createVault" }
+  /** A second vault for the same wallet, because an earlier build cannot pay. */
+  | { kind: "replaceVault"; vault: string }
   | { kind: "setRules"; vault: string; rules: Rules }
   | { kind: "revoke"; vault: string }
   /** Replaces what a recipient may still receive. Zero removes it. */
@@ -180,7 +186,8 @@ export class OwnerClient extends StellarReader<Rpc> {
     const { entries } = await this.rpc.getLedgerEntries(contract.getFootprint());
     const entry = entries[0];
     if (!entry) {
-      if (id !== canonicalVaultAddress(owner)) throw new Error("Selected vault unavailable");
+      if (id !== canonicalVaultAddress(owner) && id !== replacementVaultAddress(owner))
+        throw new Error("Selected vault unavailable");
       return null;
     }
     const vault = await this.readVault(contract.contractId());
@@ -204,6 +211,8 @@ export class OwnerClient extends StellarReader<Rpc> {
         (!supportsPayments(vault) || !isWallet(action.payee) || action.allowance < 0n)
       )
         throw new Error("Unsafe recipient");
+      if (action.kind === "replaceVault" && supportsPayments(vault))
+        throw new Error("This vault needs no replacement");
     }
     if (action.kind === "deposit") {
       const { state, canReceive } = await this.#readWallet(owner);
@@ -215,10 +224,15 @@ export class OwnerClient extends StellarReader<Rpc> {
     // Only contract calls are simulated.
     if (action.kind === "allowAqua") return draft.toXdr();
     const simulation = await this.simulate(draft);
+    const expected =
+      action.kind === "createVault"
+        ? canonicalVaultAddress(owner)
+        : action.kind === "replaceVault"
+          ? replacementVaultAddress(owner)
+          : null;
     if (
-      action.kind === "createVault" &&
-      (!simulation.result ||
-        scValToNative(simulation.result.retval) !== canonicalVaultAddress(owner))
+      expected !== null &&
+      (!simulation.result || scValToNative(simulation.result.retval) !== expected)
     )
       throw new Error("Unexpected vault address");
     const unsigned = rpc.assembleTransaction(draft, simulation).build().toXdr();
@@ -315,13 +329,20 @@ export function vaultAddress(owner: string): string {
   return owner === TESTNET.legacy.owner ? TESTNET.legacy.vault : canonicalVaultAddress(owner);
 }
 export function canonicalVaultAddress(owner: string): string {
+  return addressFor(owner, VAULT_SALT);
+}
+/** Where the vault that replaces an earlier build goes. It also depends only on the wallet. */
+export function replacementVaultAddress(owner: string): string {
+  return addressFor(owner, REPLACEMENT_SALT);
+}
+function addressFor(owner: string, salt: string): string {
   const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
     new xdr.HashIdPreimageContractId({
       networkId: hash(utf8(TESTNET.passphrase)),
       contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
         new xdr.ContractIdPreimageFromAddress({
           address: new Address(owner).toScAddress(),
-          salt: vaultSalt(),
+          salt: hash(utf8(salt)),
         }),
       ),
     }),
@@ -336,10 +357,11 @@ function operationFor(owner: string, action: OwnerAction): xdr.Operation {
     case "allowAqua":
       return Operation.changeTrust({ asset: AQUA });
     case "createVault":
+    case "replaceVault":
       return Operation.createCustomContract({
         address: new Address(owner),
         wasmHash: fromHex(vaultWasmHashes[0]),
-        salt: vaultSalt(),
+        salt: hash(utf8(action.kind === "createVault" ? VAULT_SALT : REPLACEMENT_SALT)),
         constructorArgs: [owner, aquarius.pool, assets.XLM.contract, assets.AQUA.contract].map(
           (address) => new Address(address).toScVal(),
         ),
@@ -384,10 +406,6 @@ function decodeEvent(event: rpc.Api.EventResponse): ActivityEvent | null {
   const parsed = eventSchema.safeParse({ ...data, name, token: subject, payee: subject });
   if (!parsed.success) return null;
   return { ...parsed.data, id: event.id, at: event.ledgerClosedAt, txHash: event.txHash };
-}
-
-function vaultSalt(): Uint8Array {
-  return hash(utf8("peep-vault-v1"));
 }
 
 function utf8(text: string): Uint8Array {

@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   OwnerClient,
   canonicalVaultAddress,
+  replacementVaultAddress,
   TESTNET,
   UnconfirmedTransaction,
   vaultAddress,
@@ -393,5 +394,31 @@ describe("recipients", () => {
     await expect(approve(TESTNET.vaultWasmHashes[1])).rejects.toThrow("Unsafe recipient");
     await expect(approve(current, VAULT)).rejects.toThrow("Unsafe recipient");
     await expect(approve(current, payee, -1n)).rejects.toThrow("Unsafe recipient");
+  });
+
+  it("replaces only a vault that cannot pay, at the expected address", async () => {
+    const replace = (wasmHash: string, created: string) =>
+      clientWith({
+        getContractData: () => Promise.resolve({ val: vaultWith(wasmHash) }),
+        getAccount: () => Promise.resolve(new Account(OWNER, "7")),
+        simulateTransaction: () =>
+          Promise.resolve({
+            _parsed: true,
+            transactionData: new SorobanDataBuilder(),
+            minResourceFee: "100",
+            result: { auth: [], retval: new Address(created).toScVal() },
+          }),
+      }).prepare(OWNER, { kind: "replaceVault", vault: VAULT });
+    const [current, old] = TESTNET.vaultWasmHashes;
+    const fresh = replacementVaultAddress(OWNER);
+    expect(fresh).not.toBe(canonicalVaultAddress(OWNER));
+    await expect(replace(old, fresh)).resolves.toBeTypeOf("string");
+    await expect(replace(old, canonicalVaultAddress(OWNER))).rejects.toThrow("Unexpected vault");
+    await expect(replace(current, fresh)).rejects.toThrow("needs no replacement");
+  });
+
+  it("reports a replacement that was never created as missing, not as an error", async () => {
+    const client = clientWith({ getLedgerEntries: () => Promise.resolve({ entries: [] }) });
+    await expect(client.findVault(OWNER, replacementVaultAddress(OWNER))).resolves.toBeNull();
   });
 });
