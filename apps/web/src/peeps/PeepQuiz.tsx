@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "../i18n/language.tsx";
 import { PeepCard } from "./PeepCard.tsx";
-import { PEEP_IDS, PEEPS, SITE, winner, type PeepId } from "./peeps.ts";
+import { PEEP_IDS, PEEPS, sharePage, SITE, winner, type PeepId } from "./peeps.ts";
 import { shareImage } from "./shareImage.ts";
 
 const shuffled = () =>
@@ -69,12 +69,13 @@ export function PeepQuiz({ onClose }: { onClose: () => void }) {
 }
 
 function Result({ id, onAgain }: { id: PeepId; onAgain: () => void }) {
-  const t = useLanguage().t.peeps;
+  const { language, t: messages } = useLanguage();
+  const t = messages.peeps;
   const [image, setImage] = useState<File>();
   const [note, setNote] = useState("");
   const { name } = PEEPS[id];
 
-  // Made ahead of the click: browsers only open windows and share menus right after one.
+  // Made ahead, so that the download starts as soon as it is asked for.
   useEffect(() => {
     let current = true;
     shareImage(id, t).then(
@@ -98,24 +99,8 @@ function Result({ id, onAgain }: { id: PeepId; onAgain: () => void }) {
     URL.revokeObjectURL(link.href);
   };
 
-  const share = (file: File) => {
-    const text = t.post(name, `https://${SITE}/#peeps`);
-    // On phones the share menu can carry the picture; a link to X cannot.
-    if (
-      matchMedia("(pointer: coarse)").matches &&
-      "canShare" in navigator &&
-      navigator.canShare({ files: [file] })
-    ) {
-      // Rejects when the visitor closes the menu, which needs no message.
-      navigator.share({ files: [file], text }).catch(() => undefined);
-      return;
-    }
-    const url = `https://x.com/intent/post?text=${encodeURIComponent(text)}`;
-    window.open(url, "_blank", "noopener");
-    download(file);
-    setNote(t.attach);
-  };
-
+  // The link carries the picture: X shows the card from the Peep's page.
+  const text = t.post(name, `https://${SITE}/p/${sharePage(id, language)}`);
   return (
     <>
       <h2 id="peep-quiz-title">{t.result(name)}</h2>
@@ -123,16 +108,14 @@ function Result({ id, onAgain }: { id: PeepId; onAgain: () => void }) {
       <div className="peep-result">
         <PeepCard id={id} />
       </div>
-      <button
-        type="button"
+      <a
         className="button"
-        disabled={!image}
-        onClick={() => {
-          if (image) share(image);
-        }}
+        href={`https://x.com/intent/post?text=${encodeURIComponent(text)}`}
+        target="_blank"
+        rel="noreferrer"
       >
         {t.share}
-      </button>
+      </a>
       <button
         type="button"
         className="button outline"

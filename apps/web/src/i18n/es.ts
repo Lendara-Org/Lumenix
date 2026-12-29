@@ -409,7 +409,6 @@ export const es: Messages = {
     resultHint: "Toca la tarjeta para ver tu pasaporte",
     share: "Compartir en X",
     download: "Descargar tarjeta",
-    attach: "Descargamos tu tarjeta. Adjúntala al post",
     failed: "No pudimos crear la imagen. Inténtalo de nuevo",
     again: "Volver a hacerlo",
     post: (name, url) => `Me tocó ${name} 🐣 ¿Qué Peep eres? ${url}`,

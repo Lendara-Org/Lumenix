@@ -12,9 +12,6 @@ beforeEach(() => {
     this.open = true;
   };
   vi.mocked(shareImage).mockResolvedValue(new Blob());
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  URL.createObjectURL = vi.fn(() => "blob:card");
-  URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => {
   cleanup();
@@ -60,26 +57,30 @@ describe("PeepSection", () => {
     expect(flip.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("gives a Peep and opens X with the text, without publishing anything", async () => {
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  it("gives a Peep and links to a post on X with its page", async () => {
     render(<PeepSection />);
     await answerAll();
     expect(screen.getByRole("heading", { name: "You're Buddy" })).toBeDefined();
-    press("Share on X");
-    expect(open).toHaveBeenCalledWith(
-      expect.stringContaining("https://x.com/intent/post?text=I%20got%20Buddy"),
-      "_blank",
-      "noopener",
-    );
-    expect(screen.getByText(/Attach it to your post/)).toBeDefined();
+    const href = screen.getByRole("link", { name: "Share on X" }).getAttribute("href") ?? "";
+    const post = new URL(href);
+    expect(post.origin + post.pathname).toBe("https://x.com/intent/post");
+    expect(post.searchParams.get("text")).toContain("https://peep-trade.vercel.app/p/buddy");
   });
 
-  it("says so and disables sharing when the image cannot be made", async () => {
+  it("jumps to the section when a shared link opens it", () => {
+    const jump = vi.fn();
+    HTMLElement.prototype.scrollIntoView = jump;
+    window.history.replaceState(null, "", "/#peeps");
+    render(<PeepSection />);
+    expect(jump).toHaveBeenCalledOnce();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("says so and disables the download when the image cannot be made", async () => {
     vi.mocked(shareImage).mockRejectedValue(new Error("no canvas"));
     render(<PeepSection />);
     await answerAll();
     expect(screen.getByText(/couldn't make the image/)).toBeDefined();
-    expect(screen.getByRole("button", { name: "Share on X" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Download card" })).toHaveProperty("disabled", true);
   });
 });

@@ -18,7 +18,8 @@
     { "source": "/api/auth/x/start", "destination": "/api/peep?__path=auth/x/start" },
     { "source": "/api/auth/x/unlink", "destination": "/api/peep?__path=auth/x/unlink" },
     { "source": "/api/auth/x/callback", "destination": "/api/peep?__path=auth/x/callback" },
-    { "source": "/app", "destination": "/index.html" }
+    { "source": "/app", "destination": "/index.html" },
+    { "source": "/p/:peep", "destination": "/p/:peep.html" }
   ],
   "crons": [{ "path": "/api/jobs/worker", "schedule": "0 6 * * *" }]
 }

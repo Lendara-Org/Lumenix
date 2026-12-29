@@ -1,3 +1,5 @@
+import type { Language } from "../i18n/language.tsx";
+
 export const PEEP_IDS = ["spark", "chill", "guard", "scout", "buddy"] as const;
 
 export type PeepId = (typeof PEEP_IDS)[number];
@@ -20,6 +22,9 @@ export const PEEPS: Record<PeepId, PeepLook> = {
 export const artUrl = (id: PeepId) => `/peeps/art-${id}.svg`;
 export const faceUrl = (id: PeepId) => `/peeps/face-${id}.svg`;
 export const SITE = "peep-trade.vercel.app";
+
+/** The page in `public/p` whose preview picture is in the visitor's language. */
+export const sharePage = (id: PeepId, language: Language) => (language === "es" ? `${id}-es` : id);
 
 /** The most repeated answer wins. When all differ, the first one decides. */
 export function winner(answers: readonly PeepId[]): PeepId {

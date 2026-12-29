@@ -404,7 +404,6 @@ export const en = {
     resultHint: "Tap the card to see your passport",
     share: "Share on X",
     download: "Download card",
-    attach: "We downloaded your card. Attach it to your post",
     failed: "We couldn't make the image. Try again",
     again: "Do it again",
     post: (name: string, url: string) => `I got ${name} 🐣 Which Peep are you? ${url}`,
