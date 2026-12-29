@@ -3,6 +3,31 @@
 Every status below was read from Stellar RPC. Testnet is reset a few times a
 year, so these links will stop working.
 
+## Payment from a real X post, 2026-12-29
+
+A post paid another X user from the owner's vault. The API ran on a team computer in the limited mode
+of `X_TRIAL_UNTIL`, which allows one order and one reply.
+
+- Owner: `GASTGRVMFUXWUDXSWG6NHCZY4BPT43YAA34RUN2C35ISXM4IV4JSWWVP`
+- Vault: `CCKHVSMK7KWEUGVSCQGNIDTYNNRR64BZIA5EV7AEYLUM4ISTJGJ2DJOI`, with the Wasm hash
+  `afe6ced928a1f623df810261f0973b887be73b089dd32100c5f7351549a7a971`
+- Policy: 3 XLM per order, 10 XLM in total,
+  [7269a4fb](https://stellar.expert/explorer/testnet/tx/7269a4fbd0595d9fa905cf87ff34a63da1659a858519547cccf70b714405f0dc)
+- Deposit: 5 XLM, [529f6757](https://stellar.expert/explorer/testnet/tx/529f6757a5577dfdc3ad63fdcd98136b995ce9d620f57a84905f67d617822635)
+- Recipient: `GC4NA75MPXPVZD26HMIWCG5GPZU4COFFAAHLLZ4DKAZFZS3XWIDZ35HJ`, saved as `@karu_giann` and
+  approved by the owner for up to 5 XLM,
+  [9dd833ab](https://stellar.expert/explorer/testnet/tx/9dd833ab4204dcab611b8dd2b88bfb49f2f7f80e9feb5af44b613f7e64bf72b0)
+
+| Time (UTC) | Step                                                             | Evidence                                                                                                                |
+| ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| 22:21:18   | The linked account posts `@Peep_Trade send 2 XLM to @karu_giann` | [Post](https://x.com/Anouk_Rimola/status/2138037673944342888)                                                           |
+| 22:21:42   | 2 XLM sent to the recipient, ledger 6511848                      | [01d02137](https://stellar.expert/explorer/testnet/tx/01d021372a98d6a917f71519aa7cb149096d7e2a0e22f384603ec0e302242015) |
+| After it   | The bot answers and turns itself off                             | [Reply](https://x.com/Peep_Trade/status/2138037774187934199)                                                            |
+
+The recipient's balance went from 7497.8916174 to 7499.8916174 XLM. Afterwards the vault had 8 XLM of
+budget left, the recipient's allowance was 3 XLM and the nonce was 1. The run read one post and sent
+one reply.
+
 ## Payments from the vault, 2026-12-29
 
 A script signed for the owner, a new account made for this test, and for the bot's account. It

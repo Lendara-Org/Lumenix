@@ -1,8 +1,8 @@
 # Architecture
 
 The vault contract, the dashboard, the order worker, the X link and the bot have run on testnet. The
-[first swap from a real X post](testnet-evidence.md) was on 2026-12-28. The bot is off unless
-`X_BOT_LIVE=true`.
+[first swap from a real X post](testnet-evidence.md) was on 2026-12-28, and the first payment
+on 2026-12-29. The bot is off unless `X_BOT_LIVE=true`.
 
 ```mermaid
 flowchart LR
@@ -10,7 +10,8 @@ flowchart LR
     U --> W[Web dashboard]
     X[Mention on X] --> A[API and worker]
     W --> A
-    A -->|swap, signed by the operator| V
+    A -->|swap or payment, signed by the operator| V
+    V -->|payment within policy| P[Approved recipient]
     V -->|swap within policy| Q[Aquarius]
     Q -->|bought tokens| V
     V -->|bought tokens| U
@@ -20,7 +21,8 @@ flowchart LR
 
 - **Owner:** the only one who can deposit, set the policy, approve payment recipients, revoke and
   withdraw. Signs in a wallet.
-- **Operator:** the bot's own account. It can only request a swap, and it pays the network fee.
+- **Operator:** the bot's own account. It can only request a swap or a payment to an approved
+  recipient, and it pays the network fee.
 - **Contract:** checks pair, amount, budget, minimum rate, expiry and nonce. What a swap buys always
   goes to the owner.
 
