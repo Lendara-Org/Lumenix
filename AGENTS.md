@@ -29,7 +29,8 @@ behavior and [docs/integration.md](docs/integration.md) before touching Aquarius
 1. Testnet only. Reject any other network at startup.
 2. The backend never asks for, receives or stores a user's secret key.
 3. Limits are enforced by the contract. Backend checks are only for early, readable errors.
-4. The operator can never withdraw, change the policy or choose who receives funds.
+4. The operator can never withdraw, change the policy or approve recipients. Bought tokens go to the
+   owner, and payments only to recipients the owner approved on chain.
 5. Token amounts are `bigint` in TypeScript, integers in Rust and strings in JSON. Never `number`.
 6. A swap is confirmed only when Stellar RPC reports success and the output was verified.
 7. An order with an unknown result is reconciled by hash. It is never sent again blindly.

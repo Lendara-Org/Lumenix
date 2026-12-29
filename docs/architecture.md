@@ -18,10 +18,11 @@ flowchart LR
 
 ## Who can do what
 
-- **Owner:** the only one who can deposit, set the policy, revoke and withdraw. Signs in a wallet.
+- **Owner:** the only one who can deposit, set the policy, approve payment recipients, revoke and
+  withdraw. Signs in a wallet.
 - **Operator:** the bot's own account. It can only request a swap, and it pays the network fee.
-- **Contract:** checks pair, amount, budget, minimum rate, expiry and nonce, and always pays the
-  owner.
+- **Contract:** checks pair, amount, budget, minimum rate, expiry and nonce. What a swap buys always
+  goes to the owner.
 
 ## Vault rules
 
@@ -32,6 +33,20 @@ flowchart LR
 - The vault measures its own balances instead of trusting what the pool returns.
 - All state is archived and restored together with the contract, so none of it can silently reset.
 - The owner can withdraw any token at any time, even with the policy expired or revoked.
+
+## Payments from the vault
+
+The contract source has these rules and tests for them. The vaults on testnet use an earlier build
+without payments, and the bot and the dashboard do not offer them yet.
+
+- The owner approves each recipient with `set_payee` and a total allowance. The operator can only
+  `pay` approved recipients. An allowance of zero removes one, and a vault holds up to 20.
+- A payment obeys the same limits as a swap: the policy's expiry, its maximum per order and its
+  budget, which both share. Each also uses up one nonce.
+- A payment sends the deposited token, XLM. The allowance only goes down until the owner sets it again.
+- Approvals survive a revocation or a new policy. Without an active policy, none of them can be used.
+- The vault knows addresses, not X accounts. If the wrong address is approved for a handle, the
+  contract cannot notice it, so the owner must check the address before signing.
 
 ## Dashboard
 
@@ -115,7 +130,8 @@ stateDiagram-v2
 
 ## What the limits do not prevent
 
-A stolen operator key or X account can still trigger swaps inside the policy. The minimum rate
+A stolen operator key or X account can still trigger swaps inside the policy and, in vaults with
+payments, pay approved recipients up to their allowance. The minimum rate
 limits bad prices but does not guarantee the best one. The owner also carries contract, exchange and
 token risk.
 
