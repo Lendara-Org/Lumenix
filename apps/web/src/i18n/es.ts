@@ -337,18 +337,34 @@ export const es: Messages = {
       "Peep todavía tiene permiso en tu bóveda anterior, que está vacía. Ábrela para apagarlo.",
     openOld: "Abrir la bóveda anterior",
   },
+  vaultTabs: {
+    label: "Tus bóvedas",
+    xlm: "Cambia por AQUA o paga a personas",
+    usdc: "Solo paga a personas",
+    create: "+ Crear bóveda de USDC",
+  },
+  nextStep: {
+    title: (step) => `Siguiente paso: ${step}`,
+    deposit: (asset) => `Deposita ${asset}`,
+    depositBody: "Va a tu propia bóveda. Puedes retirarlo cuando quieras.",
+    depositNow: "Depositar ahora",
+    allowBody: (asset) => `Primero, tu billetera tiene que aceptar ${asset}.`,
+    allow: (asset) => `Aceptar ${asset} en mi billetera`,
+    rules: "Pon tus reglas",
+    rulesBody: "Elige cuánto puede usar Peep. Sin reglas, no puede hacer nada.",
+    rulesNow: "Poner mis reglas",
+    approve: "Aprueba a alguien",
+    approveBody: "Peep solo puede pagar a las personas que apruebes.",
+    approveNow: "Elegir a una persona",
+    link: "Vincula tu X",
+    linkBody:
+      "Para que solo tus posts puedan usar esta bóveda. Cada bóveda se vincula por separado.",
+    linkNow: "Vincular X ahora",
+  },
   usdc: {
-    offer:
-      "También puedes pagar a personas en USDC. Va en una bóveda aparte, con sus propias reglas.",
-    create: "Crear mi bóveda de USDC",
-    have: (amount) => `Tu bóveda de USDC tiene ${amount} USDC.`,
-    open: "Abrir la bóveda de USDC",
-    back: "Esta bóveda solo paga a personas en USDC. Los cambios están en tu bóveda de XLM.",
-    openXlm: "Abrir la bóveda de XLM",
     title: "Tu bóveda de USDC",
     walletHolds: (usdc, xlm) =>
       `Tu billetera tiene ${usdc} USDC para depositar y ${xlm} XLM para comisiones.`,
-    allowBody: "Tu billetera todavía no acepta el USDC de prueba de Circle.",
     allow: "Aceptar USDC",
     faucet: "Pedir USDC de prueba gratis a Circle",
     permission:
