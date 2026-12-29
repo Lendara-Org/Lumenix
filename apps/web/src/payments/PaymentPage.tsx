@@ -506,6 +506,9 @@ export default function PaymentPage() {
   return (
     <div className="payments">
       <Header>
+        {import.meta.env.VITE_TW_LOCAL === "yes" && client.demo && (
+          <a href="/escrow">Trustless Work V2</a>
+        )}
         <span className="pill pill-gold">{client.demo ? t.demo : t.network}</span>
       </Header>
       <main className="wrap">

@@ -1,4 +1,5 @@
 import type { InvalidReason } from "@peep/shared";
+import { escrow } from "./escrow.en.ts";
 import { payments } from "./payments.en.ts";
 import type { BotState } from "../app/checks.ts";
 import type { LinkProblemKind } from "../app/link.ts";
@@ -10,6 +11,7 @@ const count = (one: string, many: string) => (n: number) => `${String(n)} ${n ==
 /** Commands stay in English in every language, because the bot reads only those. */
 export const en = {
   payments,
+  escrow,
   title: "Peep: swap Stellar tokens from X",
   otherLanguage: "ES · Cambiar a español",
   shell: {
