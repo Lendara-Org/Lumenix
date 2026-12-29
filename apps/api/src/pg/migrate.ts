@@ -1,16 +1,8 @@
 import type { Sql } from "postgres";
 
-// Never expose these financial and session tables through the public Data API.
-export async function migrate(sql: Sql) {
-  await sql.begin(async (tx) => {
-    await tx`SELECT pg_advisory_xact_lock(8214101)`;
-    await tx`CREATE SCHEMA IF NOT EXISTS peep`;
-    await tx`REVOKE ALL ON SCHEMA peep FROM PUBLIC`;
-    await tx`CREATE TABLE IF NOT EXISTS peep.migrations(version integer PRIMARY KEY)`;
-    const [current] = await tx`SELECT coalesce(max(version),0) AS version FROM peep.migrations`;
-    if (current?.version === 1) return;
-    if (current?.version !== 0) throw new Error("Unknown PostgreSQL schema");
-    await tx.unsafe(`
+/** Each one runs once, in order. Never change one that already ran: add another. */
+const MIGRATIONS = [
+  `
  CREATE TABLE peep.challenges(nonce_hash text primary key,wallet text not null,message text not null, expires_at bigint not null);
  CREATE TABLE peep.sessions(token_hash text primary key,wallet text not null,expires_at bigint not null);
  CREATE INDEX sessions_owner ON peep.sessions(wallet);
@@ -31,7 +23,40 @@ export async function migrate(sql: Sql) {
  CREATE TABLE peep.tokens(singleton boolean primary key check(singleton),seed_hash text not null,access_token text not null,refresh_token text not null,expires_at bigint not null);
  CREATE TABLE peep.jobs(name text primary key,lease text not null,until_time bigint not null);
  CREATE TABLE peep.rate_limit(bucket bigint primary key, requests int not null);
- INSERT INTO peep.migrations VALUES (1);
- `);
+ `,
+  // Payments to people the owner approved in the vault.
+  `
+ CREATE TABLE peep.payees(wallet text not null,handle text not null check(handle=lower(handle)),address text not null,primary key(wallet,handle));
+ ALTER TABLE peep.orders ADD COLUMN payee text, ADD COLUMN payee_handle text, ADD CONSTRAINT named_payee check((payee is null)=(payee_handle is null));
+ `,
+];
+
+/** Null before the first migration. */
+export async function schemaVersion(sql: Sql): Promise<number | null> {
+  const [table] = await sql`SELECT to_regclass('peep.migrations') IS NOT NULL AS exists`;
+  if (table?.exists !== true) return null;
+  const [row] = await sql<
+    { version: number | null }[]
+  >`SELECT max(version) AS version FROM peep.migrations`;
+  return row?.version ?? null;
+}
+
+// Never expose these financial and session tables through the public Data API.
+export async function migrate(sql: Sql, target = MIGRATIONS.length) {
+  await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(8214101)`;
+    await tx`CREATE SCHEMA IF NOT EXISTS peep`;
+    await tx`REVOKE ALL ON SCHEMA peep FROM PUBLIC`;
+    await tx`CREATE TABLE IF NOT EXISTS peep.migrations(version integer PRIMARY KEY)`;
+    const [current] = await tx<
+      { version: number }[]
+    >`SELECT coalesce(max(version),0) AS version FROM peep.migrations`;
+    const applied = current?.version ?? 0;
+    if (applied > MIGRATIONS.length) throw new Error("Unknown PostgreSQL schema");
+    for (const [index, migration] of MIGRATIONS.slice(0, target).entries()) {
+      if (index < applied) continue;
+      await tx.unsafe(migration);
+      await tx`INSERT INTO peep.migrations VALUES (${index + 1})`;
+    }
   });
 }

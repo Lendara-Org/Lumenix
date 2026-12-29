@@ -6,7 +6,7 @@ import { ORDER_ERRORS, type OrderError } from "./errors.ts";
 export type OrderSource = "x" | "demo";
 
 const amount = z.string().transform(BigInt).nullable();
-/** The cloud tables do not have these columns yet. */
+/** The cloud tables do not have these columns before their second migration. */
 const optionalText = z
   .string()
   .nullish()
@@ -92,7 +92,7 @@ export interface NewOrder {
   payee?: Payee;
 }
 
-const payeeSchema = z.object({ handle: z.string(), address: z.string() });
+export const payeeSchema = z.object({ handle: z.string(), address: z.string() });
 
 export interface Payee {
   /** In lower case, without the at sign. */

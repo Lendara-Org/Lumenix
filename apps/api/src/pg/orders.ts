@@ -1,5 +1,6 @@
 import type { Sql, ISql, Fragment } from "postgres";
 import type { OrderQueue } from "../persistence.ts";
+import { PgPayees } from "./payees.ts";
 import {
   orderSchema,
   accountSchema,
@@ -13,26 +14,26 @@ import type { OrderError } from "../orders/errors.ts";
 export class PgOrders implements OrderQueue {
   private readonly sql: Sql;
   private readonly now: () => number;
+  private readonly payees: PgPayees;
   constructor(sql: Sql, now: () => number) {
     this.sql = sql;
     this.now = now;
+    this.payees = new PgPayees(sql);
   }
   async findAccount(id: string) {
     const [row] = await this
       .sql`SELECT id AS user_id,vault AS contract_id,linked_at::float8 AS linked_at FROM peep.accounts WHERE x_user_id=${id} AND generation IS NOT NULL`;
     return row && accountSchema.parse(row);
   }
-  /** Payments need a new version of the cloud tables, so here nobody can be paid yet. */
-  findPayee(): undefined {
-    return undefined;
+  findPayee(id: number, handle: string) {
+    return this.payees.find(id, handle);
   }
   async create(o: NewOrder) {
-    if (o.payee) throw new Error("Payments are not available in the cloud");
     if (o.source !== "x") throw new Error("Only verified X posts");
     await this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(8214102)`;
-      await tx`INSERT INTO peep.orders(source,source_id,user_id,vault,owner,author_id,link_version,generation,amount_in,posted_at,updated_at,status)
- SELECT 'x',${o.sourceId},id,vault,wallet,x_user_id,link_version,generation,${o.amountIn.toString()},${o.postedAt},${this.now()},'pending'
+      await tx`INSERT INTO peep.orders(source,source_id,user_id,vault,owner,author_id,link_version,generation,amount_in,posted_at,updated_at,status${o.payee ? tx`,payee,payee_handle` : tx``})
+ SELECT 'x',${o.sourceId},id,vault,wallet,x_user_id,link_version,generation,${o.amountIn.toString()},${o.postedAt},${this.now()},'pending'${o.payee ? tx`,${o.payee.address},${o.payee.handle}` : tx``}
  FROM peep.accounts WHERE id=${o.userId} AND vault=${o.vault} AND x_user_id=${o.authorId} AND linked_at<${o.postedAt} AND generation IS NOT NULL ON CONFLICT(source_id) DO NOTHING`;
     });
     const order = await this.one(this.sql`source_id=${o.sourceId}`);

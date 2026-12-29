@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import postgres from "postgres";
 import { TESTNET } from "@peep/stellar";
+import { Keypair } from "@stellar/stellar-sdk";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { apiPath, createCloud } from "../cloud.ts";
 import { FakeNetwork, NOW, VAULT } from "../testing.ts";
@@ -11,7 +12,7 @@ import { OrderWorker } from "../orders/worker.ts";
 import { XTokens } from "../bot/tokens.ts";
 import { backend } from "./auth.ts";
 import { runExclusive } from "./jobs.ts";
-import { migrate } from "./migrate.ts";
+import { migrate, schemaVersion } from "./migrate.ts";
 import { PgOrders } from "./orders.ts";
 import { PgMentions } from "./mentions.ts";
 
@@ -59,7 +60,8 @@ beforeAll(async () => {
     started = true;
     execFileSync("createdb", ["-h", local, "-p", "55849", database]);
   }
-  await Promise.all([migrate(sql), migrate(other)]);
+  // Real data was made with the first version.
+  await Promise.all([migrate(sql, 1), migrate(other, 1)]);
 }, 30000);
 afterAll(async () => {
   await Promise.all([sql.end(), other.end()]);
@@ -71,6 +73,7 @@ afterAll(async () => {
 beforeEach(async () => {
   time = NOW;
   await sql`TRUNCATE peep.accounts, peep.orders, peep.mentions, peep.sessions, peep.x_logins, peep.tokens, peep.jobs, peep.usage, peep.rate_limit, peep.cursor`;
+  if ((await schemaVersion(sql)) === 2) await sql`TRUNCATE peep.payees`;
 });
 
 async function link() {
@@ -98,6 +101,55 @@ async function link() {
   };
 }
 
+const cloudEnv = { PUBLIC_APP_URL: origin, CRON_SECRET: "z".repeat(40) };
+
+/** Runs first: the deployed code meets the first version until someone runs the migration. */
+it("works before the second migration, which keeps the data and turns payments on", async () => {
+  const { post } = await link();
+  const app = createCloud(sql, cloudEnv);
+  const payee = { handle: "bea", address: Keypair.random().publicKey() };
+  expect(await schemaVersion(sql)).toBe(1);
+  expect((await app.inject("/health")).statusCode).toBe(200);
+  expect((await app.inject("/bot")).json()).toMatchObject({ payments: false });
+  expect(await db.payments()).toBe(false);
+  expect(await orders.findPayee(post.userId, "bea")).toBeUndefined();
+  const swap = await orders.create(post);
+  await expect(orders.create({ ...post, sourceId: "23", payee })).rejects.toThrow();
+  expect(await db.accounts.history(wallet, VAULT)).toMatchObject([{ payeeHandle: null }]);
+
+  await Promise.all([migrate(sql), migrate(other)]);
+  await migrate(sql);
+  expect(await schemaVersion(sql)).toBe(2);
+  expect(await orders.get(swap.id)).toEqual(swap);
+  expect((await app.inject("/health")).statusCode).toBe(200);
+  expect((await app.inject("/bot")).json()).toMatchObject({ payments: true });
+  await db.accounts.setPayee(wallet, payee);
+  expect(await orders.findPayee(post.userId, "Bea")).toEqual(payee);
+  await app.close();
+});
+
+it("keeps names per wallet, pays only the stored address and shows it in the history", async () => {
+  const [bea, bob] = [Keypair.random().publicKey(), Keypair.random().publicKey()];
+  await db.accounts.setPayee(wallet, { handle: "Bea", address: bob });
+  await peer.accounts.setPayee(wallet, { handle: "bea", address: bea });
+  await db.accounts.setPayee("GOTHER", { handle: "bob", address: bob });
+  expect(await peer.accounts.payees(wallet)).toEqual([{ handle: "bea", address: bea }]);
+  const { post } = await link();
+  expect(await orders.findPayee(post.userId, "bob")).toBeUndefined();
+
+  const payee = await orders.findPayee(post.userId, "BEA");
+  if (!payee) throw new Error("Missing name");
+  const paid = await orders.create({ ...post, payee });
+  await db.accounts.setPayee(wallet, { handle: "bea", address: bob });
+  expect(await replica.get(paid.id)).toMatchObject({ payee: bea, payeeHandle: "bea" });
+  expect(await db.accounts.history(wallet, VAULT)).toMatchObject([{ payeeHandle: "bea" }]);
+
+  for (let i = 0; i < 99; i++)
+    await db.accounts.setPayee(wallet, { handle: `name${String(i)}`, address: bob });
+  await expect(db.accounts.setPayee(wallet, { handle: "extra", address: bob })).rejects.toThrow();
+  await db.accounts.setPayee(wallet, { handle: "bea", address: bea });
+});
+
 it("shares challenges and revokes outstanding credentials across instances", async () => {
   const { nonce } = await db.auth.createChallenge(wallet, origin);
   const attempts = await Promise.all([
@@ -108,8 +160,6 @@ it("shares challenges and revokes outstanding credentials across instances", asy
   const { token, post } = await link();
   await expect(peer.link(token, "state", wallet, "7", VAULT, 1, "ana")).rejects.toThrow("Stale");
   await expect(orders.create({ ...post, postedAt: NOW })).rejects.toThrow();
-  const payee = { handle: "bea", address: "GBEA" };
-  await expect(orders.create({ ...post, payee })).rejects.toThrow(/not available/);
   const o = await orders.create(post);
   await peer.accounts.unlinkX(wallet);
   expect(await db.auth.findSession(token)).toBeUndefined();
@@ -214,9 +264,9 @@ it("authenticates the monitor and rejects public invocations, live X and non-tes
   expect((await app.inject("/bot")).json()).toMatchObject({
     live: false,
     canLinkX: false,
-    payments: false,
+    payments: true,
   });
-  expect((await app.inject("/me/payees")).statusCode).toBe(404);
+  expect((await app.inject("/me/payees")).statusCode).toBe(401);
   const url = "/jobs/worker",
     headers = { authorization: "Bearer " + secret };
   expect((await app.inject(url)).statusCode).toBe(401);
@@ -243,6 +293,7 @@ it("preserves the sole vault parameter through the deployed history rewrite", as
   const { rewrites } = JSON.parse(
     readFileSync(new URL("../../../../vercel.json", import.meta.url), "utf8"),
   ) as { rewrites: { source: string; destination: string }[] };
+  expect(rewrites.map((rule) => rule.source)).toContain("/api/me/payees");
   const route = rewrites.find((rule) => rule.source === "/api/me/orders");
   if (!route) throw new Error("History must not capture dynamic route parameters");
   for (const path of [route.source, route.destination]) {
