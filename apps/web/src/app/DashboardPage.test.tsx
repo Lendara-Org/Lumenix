@@ -141,7 +141,10 @@ function world() {
         state.names.push({ ...name, handle: name.handle.toLowerCase() });
         return Promise.resolve();
       },
-      logout: () => Promise.resolve(),
+      logout: () => {
+        state.session = null;
+        return Promise.resolve();
+      },
       session: () => Promise.resolve(state.session),
       signIn: async (address, signMessage) => {
         await signMessage("code");
@@ -778,4 +781,32 @@ it("says that it refreshed", async () => {
   expect(screen.getByText("Refreshing…")).toBeDefined();
   await screen.findByText(/^Updated at/);
   expect(screen.getByText("9 XLM")).toBeDefined();
+});
+
+it("signs out of the dashboard until the visitor connects again", async () => {
+  const { services, state, sign } = readyToPay();
+  const { unmount } = render(<DashboardPage services={services} />);
+  await click("Sign out");
+  await screen.findByRole("button", { name: "Connect Varial" });
+  expect(state.session).toBeNull();
+  expect(document.body.textContent).not.toContain("8 XLM");
+
+  // Varial still allows this site, but neither coming back nor reloading opens the account.
+  const restore = vi.spyOn(services.wallet, "restore");
+  fireEvent.focus(window);
+  unmount();
+  render(<DashboardPage services={services} />);
+  await click("Connect Varial");
+  await screen.findByRole("heading", { name: "Dashboard" });
+  expect(restore).not.toHaveBeenCalled();
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("does not say it signed out if the server kept the session", async () => {
+  const { services } = readyToPay();
+  services.x.logout = () => Promise.reject(new Error("offline"));
+  render(<DashboardPage services={services} />);
+  await click("Sign out");
+  await screen.findByRole("alert");
+  expect(screen.getByRole("heading", { name: "Dashboard" })).toBeDefined();
 });

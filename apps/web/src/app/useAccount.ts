@@ -68,6 +68,9 @@ async function readOther({ stellar }: Services, owner: string, current: string) 
   }
 }
 
+/** Varial keeps its permission for this site, so signing out has to be remembered here. */
+const SIGNED_OUT = "peep:signed-out";
+
 async function readAccount(
   services: Services,
   address: string,
@@ -214,7 +217,7 @@ export function useAccount(services: Services) {
       let address: string | null = null;
       try {
         const id = reading.current;
-        address = await services.wallet.restore();
+        address = localStorage.getItem(SIGNED_OUT) ? null : await services.wallet.restore();
         if (!current || busy.current || id !== reading.current) return;
         if (address) await load(address);
         else {
@@ -264,6 +267,7 @@ export function useAccount(services: Services) {
   const connect = () =>
     attempt(async () => {
       const address = await services.wallet.connect();
+      localStorage.removeItem(SIGNED_OUT);
       // User-initiated only. API downtime or declining a message must not block custody.
       try {
         if ((await services.x.session())?.wallet !== address && (await services.bot()))
@@ -327,10 +331,18 @@ export function useAccount(services: Services) {
       await prove(address);
       await load(address);
     });
-  const logout = (address: string) =>
+  /** Leaves the dashboard until the visitor connects again. Nothing changes on the network. */
+  const logout = () =>
     attempt(async () => {
-      await services.x.logout();
-      await load(address);
+      // Without a session, which includes an API that does not answer, there is nothing to close.
+      if (await services.x.session()) await services.x.logout();
+      localStorage.setItem(SIGNED_OUT, "1");
+      ++reading.current;
+      setConnected(null);
+      setPendingHash(null);
+      setLastHash(null);
+      setAccount(null);
+      setStatus("disconnected");
     });
   const selectVault = (address: string, id: string) => attempt(() => load(address, id));
   const refresh = (address: string) => attempt(() => load(address));

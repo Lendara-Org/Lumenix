@@ -24,7 +24,7 @@ export default function DashboardPage({ services: given }: { services?: Services
       pendingHash={session.pendingHash}
       onRefresh={() => session.refresh(connected)}
       onLogin={() => void session.login(connected)}
-      onLogout={() => void session.logout(connected)}
+      onLogout={() => void session.logout()}
     />
   );
   const otherVault = account && (
