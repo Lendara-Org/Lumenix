@@ -1,8 +1,10 @@
 import type { Messages } from "./en.ts";
+import { payments } from "./payments.es.ts";
 
 const count = (one: string, many: string) => (n: number) => `${String(n)} ${n === 1 ? one : many}`;
 
 export const es: Messages = {
+  payments,
   title: "Peep: cambia tokens de Stellar desde X",
   otherLanguage: "EN · Switch to English",
   shell: {
