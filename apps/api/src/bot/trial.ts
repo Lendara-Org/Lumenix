@@ -12,6 +12,8 @@ const page = z.object({
   data: z.array(z.unknown()).default([]),
   meta: z.object({ result_count: z.number().int().nonnegative() }),
 });
+/** Most units in 24 hours, for all the trials together. It leaves room to repeat one the same day. */
+const DAILY = { identity: 5, read: 20, reply: 2 };
 interface Limits {
   wallet: string;
   until: number;
@@ -83,8 +85,8 @@ export class Trial {
       const request = () => send(input, { ...init, redirect: "error" });
       try {
         if (path === "/2/users/me") {
-          this.#usage.reserve("identity", 1, 3);
-          if (this.#usage.used("identity") >= 3) this.stop();
+          this.#usage.reserve("identity", 1, DAILY.identity);
+          if (this.#usage.used("identity") >= DAILY.identity) this.stop();
           return await request();
         }
         if (
@@ -92,7 +94,7 @@ export class Trial {
           this.live() &&
           url.searchParams.get("max_results") === "10"
         ) {
-          const settle = this.#usage.reserve("read", 10, 10);
+          const settle = this.#usage.reserve("read", 10, DAILY.read);
           const response = await request();
           if (!response.ok) throw new Error("Search unavailable");
           const { data, meta } = page.parse(await response.clone().json());
@@ -104,7 +106,7 @@ export class Trial {
         }
         if (path === "/2/tweets" && this.#claimed && this.#post && init?.method === "POST") {
           if (!this.#reply || init.body !== this.#reply) throw new Error("Unexpected trial reply");
-          this.#usage.reserve("reply", 1, 1);
+          this.#usage.reserve("reply", 1, DAILY.reply);
           this.stop();
           return await request();
         }
