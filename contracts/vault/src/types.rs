@@ -7,6 +7,8 @@ pub enum DataKey {
     Config,
     State,
     Policy,
+    /// Map of approved recipients to what each may still receive.
+    Payees,
 }
 
 /// Fixed at deployment.
@@ -26,7 +28,7 @@ pub struct Config {
 pub struct State {
     /// Grows with every new policy and every revocation.
     pub generation: u32,
-    /// Grows with every swap and never restarts, not even with a new policy.
+    /// Grows with every swap or payment and never restarts, not even with a new policy.
     pub next_nonce: u64,
 }
 
@@ -36,7 +38,9 @@ pub struct State {
 pub struct Policy {
     pub operator: Address,
     pub enabled: bool,
+    /// Also the most that one payment may send.
     pub max_per_trade: i128,
+    /// Shared by swaps and payments.
     pub remaining_budget: i128,
     /// Minimum base units bought per base unit sold, as a fraction.
     pub min_rate_num: i128,
