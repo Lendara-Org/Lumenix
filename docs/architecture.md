@@ -39,8 +39,9 @@ flowchart LR
 
 ## Payments from the vault
 
-The contract does this and [it ran on testnet](testnet-evidence.md). The bot and the dashboard do not
-offer payments yet. Vaults created before 2026-12-29 can only swap, and cannot be upgraded.
+The contract does this and [it ran on testnet](testnet-evidence.md). The bot
+understands `send 2 XLM to @name`, tested only with simulated posts. The dashboard cannot approve
+recipients yet, so nobody can use it. Vaults created before 2026-12-29 can only swap, and cannot be upgraded.
 
 - The owner approves each recipient with `set_payee` and a total allowance. The operator can only
   `pay` approved recipients. An allowance of zero removes one, and a vault holds up to 20.
@@ -48,6 +49,13 @@ offer payments yet. Vaults created before 2026-12-29 can only swap, and cannot b
   budget, which both share. Each also uses up one nonce.
 - A payment sends the deposited token, XLM. The allowance only goes down until the owner sets it again.
 - Approvals survive a revocation or a new policy. Without an active policy, none of them can be used.
+- The bot keeps, for each owner, the address that each approved X name stands for. A post only picks a
+  name from that list and never supplies an address. An order keeps the address it was made with.
+- That list gives no permission. If it were altered, the vault would still refuse any address its
+  owner did not approve.
+- A payment goes through the same queue as a swap: signed once, stored before it is sent and
+  confirmed only with the vault's own `paid` event for that recipient, amount and nonce.
+- Only the local SQLite database has these tables. The cloud API refuses payments.
 - The vault knows addresses, not X accounts. If the wrong address is approved for a handle, the
   contract cannot notice it, so the owner must check the address before signing.
 
