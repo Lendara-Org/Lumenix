@@ -41,7 +41,7 @@ flowchart LR
 
 The contract does this and [it ran on testnet](testnet-evidence.md). The bot
 understands `send 2 XLM to @name`, tested only with simulated posts. The dashboard approves the
-recipients, but only with an API that uses SQLite, so not on the public site yet. Vaults created
+recipients. On the public site that waits for the second cloud migration. Vaults created
 before 2026-12-29 can only swap, and cannot be upgraded, but their owner can create a second one.
 
 - The owner approves each recipient with `set_payee` and a total allowance. The operator can only
@@ -56,7 +56,8 @@ before 2026-12-29 can only swap, and cannot be upgraded, but their owner can cre
   owner did not approve.
 - A payment goes through the same queue as a swap: signed once, stored before it is sent and
   confirmed only with the vault's own `paid` event for that recipient, amount and nonce.
-- Only the local SQLite database has these tables. The cloud API refuses payments.
+- The cloud database gets these tables with its second migration, `pnpm migrate:cloud`. The same code
+  runs before it, without payments, and turns them on by itself afterwards.
 - The vault knows addresses, not X accounts. If the wrong address is approved for a handle, the
   contract cannot notice it, so the owner must check the address before signing.
 - The dashboard saves the name through `POST /me/payees`, with the wallet session, and then asks the
