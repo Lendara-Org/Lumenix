@@ -8,7 +8,9 @@ import { liveServices, type Services } from "./services.ts";
 import { Setup, stepsDone } from "./Setup.tsx";
 import { explain, shortAddress, transactionUrl } from "./text.ts";
 import { AccountBar } from "./AccountBar.tsx";
+import { usdcVaultAddress } from "@peep/stellar";
 import { OtherVault } from "./OtherVault.tsx";
+import { UsdcVault } from "./UsdcVault.tsx";
 import { useAccount } from "./useAccount.ts";
 
 export default function DashboardPage({ services: given }: { services?: Services }) {
@@ -34,6 +36,17 @@ export default function DashboardPage({ services: given }: { services?: Services
       onOpen={(id) => void session.selectVault(account.address, id)}
     />
   );
+  const usdcVault = account && (
+    <UsdcVault
+      account={account}
+      stage={stage}
+      onCreate={() => void session.createUsdcVault(account.address)}
+      onOpenUsdc={() =>
+        void session.selectVault(account.address, usdcVaultAddress(account.address))
+      }
+      onOpenXlm={() => void session.selectVault(account.address, account.xlmVaultId)}
+    />
+  );
   const problem = session.problem && explain(session.problem.error, t);
 
   return (
@@ -54,8 +67,10 @@ export default function DashboardPage({ services: given }: { services?: Services
           <p>{t.dashboard.searching}</p>
         </div>
       ) : account?.vault &&
-        (stepsDone(account) === 5 ||
-          account.vaultXlm > 0n ||
+        // The steps are only for the first vault.
+        (account.asset === "USDC" ||
+          stepsDone(account) === 5 ||
+          account.balance > 0n ||
           (account.vault.policy &&
             (account.wallet.aqua === null || !account.vault.policy.enabled))) ? (
         <Overview
@@ -63,7 +78,12 @@ export default function DashboardPage({ services: given }: { services?: Services
           account={account}
           vault={account.vault}
           bar={bar}
-          otherVault={otherVault}
+          otherVault={
+            <>
+              {otherVault}
+              {usdcVault}
+            </>
+          }
           stage={stage}
           problem={problem}
           quote={quote}

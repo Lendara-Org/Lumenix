@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 import {
+  NO_SWAPS_RATE,
   TESTNET,
   type ActivityEvent,
   type OwnerAction,
   type Vault,
   replacementVaultAddress,
+  usdcVaultAddress,
   vaultAddress,
 } from "@peep/stellar";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardPage from "./DashboardPage.tsx";
 import { PayeeProblem, type Session } from "./link.ts";
 import type { Services } from "./services.ts";
@@ -27,6 +29,11 @@ function world() {
     vault: null as Vault | null,
     /** The vault that replaced the first one. */
     replacement: null as Vault | null,
+    /** What the wallet holds, what the USDC vault holds and the vault itself. */
+    usdc: null as bigint | null,
+    usdcVault: null as Vault | null,
+    usdcBalance: 0n,
+    payeeUsdc: 0n as bigint | null,
     balance: 0n,
     events: [] as ActivityEvent[],
     operator: BOT as string | null,
@@ -57,6 +64,11 @@ function world() {
         payees: {},
         wasmHash,
       } as unknown as Vault;
+    }
+    if (action.kind === "createUsdcVault") {
+      const [wasmHash] = TESTNET.paymentWasmHashes;
+      const empty = { generation: 0, nextNonce: 0n, policy: null, payees: {}, wasmHash };
+      state.usdcVault = empty as unknown as Vault;
     }
     if (action.kind === "setRules" && vault) {
       const { operator, maxPerTrade, budget, minRate, validUntil } = action.rules;
@@ -109,11 +121,24 @@ function world() {
           total: state.funded ? 103n * XLM : 0n,
           spendable: state.funded ? 100n * XLM : 0n,
           aqua: state.aqua,
+          usdc: address === OWNER ? state.usdc : state.payeeUsdc,
         }),
       findVault: (owner, id) =>
-        Promise.resolve(id === replacementVaultAddress(owner) ? state.replacement : state.vault),
+        Promise.resolve(
+          id === replacementVaultAddress(owner)
+            ? state.replacement
+            : id === usdcVaultAddress(owner)
+              ? state.usdcVault
+              : state.vault,
+        ),
       balance: (_token, id) =>
-        Promise.resolve(id === replacementVaultAddress(OWNER) ? 0n : state.balance),
+        Promise.resolve(
+          id === replacementVaultAddress(OWNER)
+            ? 0n
+            : id === usdcVaultAddress(OWNER)
+              ? state.usdcBalance
+              : state.balance,
+        ),
       quote: (amount) => Promise.resolve(amount * 450n),
       activity: () => Promise.resolve([...state.events]),
       prepare: (_owner, action) => {
@@ -232,7 +257,7 @@ it("takes a new owner from no wallet to a working vault", async () => {
   await screen.findByRole("button", { name: "Save rules" });
   expect(screen.getByLabelText(/Lowest price/)).toHaveProperty("value", "405");
   fireEvent.change(screen.getByLabelText(/Total budget/), { target: { value: "1" } });
-  expect(screen.getByRole("alert").textContent).toContain("less than one swap");
+  expect(screen.getByRole("alert").textContent).toContain("less than one order");
   fireEvent.change(screen.getByLabelText(/Total budget/), { target: { value: "10" } });
   fireEvent.click(screen.getByLabelText("1 day"));
   await click("Save rules");
@@ -576,7 +601,7 @@ it("retires the original deposit form after background receipt confirmation", as
 it("keeps wallet reserves visible and withdrawal available after depositing the maximum", async () => {
   const { services } = ready();
   services.stellar.wallet = () =>
-    Promise.resolve({ exists: true, total: 24000001n, spendable: 0n, aqua: 0n });
+    Promise.resolve({ exists: true, total: 24000001n, spendable: 0n, aqua: 0n, usdc: null });
   render(<DashboardPage services={services} />);
   expect((await screen.findByText(/2\.4000001 XLM/)).textContent).toContain("0 XLM available");
   expect(screen.getByRole("button", { name: "Deposit" })).toHaveProperty("disabled", true);
@@ -809,4 +834,149 @@ it("does not say it signed out if the server kept the session", async () => {
   await click("Sign out");
   await screen.findByRole("alert");
   expect(screen.getByRole("heading", { name: "Dashboard" })).toBeDefined();
+});
+
+describe("the USDC vault", () => {
+  const PERSON = "GC4NA75MPXPVZD26HMIWCG5GPZU4COFFAAHLLZ4DKAZFZS3XWIDZ35HJ";
+  const USDC_ID = usdcVaultAddress(OWNER);
+  const policy = {
+    operator: BOT,
+    enabled: true,
+    maxPerTrade: 3n * XLM,
+    remainingBudget: 10n * XLM,
+    minRateNum: NO_SWAPS_RATE,
+    minRateDen: 1n,
+    validUntil: BigInt(Math.floor(Date.now() / 1000) + 86_400),
+  };
+  const usdcVault = (change: object = {}) =>
+    ({
+      generation: 1,
+      nextNonce: 0n,
+      policy,
+      payees: {},
+      wasmHash: TESTNET.paymentWasmHashes[0],
+      ...change,
+    }) as unknown as Vault;
+
+  function open(change: object = {}) {
+    const network = ready();
+    localStorage.setItem(`peep:vault:${OWNER}`, USDC_ID);
+    Object.assign(network.state, {
+      payments: true,
+      usdc: 50n * XLM,
+      usdcBalance: 5n * XLM,
+      usdcVault: usdcVault(),
+      session: { wallet: OWNER, xHandle: null },
+      ...change,
+    });
+    render(<DashboardPage services={network.services} />);
+    return network;
+  }
+
+  it("is offered next to the XLM vault, created once and left again", async () => {
+    const { state, services } = ready();
+    render(<DashboardPage services={services} />);
+    await screen.findByText("Your vault");
+    // An API without payments could never use it.
+    expect(screen.queryByRole("button", { name: "Create my USDC vault" })).toBeNull();
+    cleanup();
+
+    state.payments = true;
+    render(<DashboardPage services={services} />);
+    await click("Create my USDC vault");
+    expect(await screen.findByText("Your USDC vault")).toBeDefined();
+    expect(screen.getByText("0 USDC")).toBeDefined();
+    await click("Open the XLM vault");
+    expect(await screen.findByText("Your vault")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Open the USDC vault" })).toBeDefined();
+  });
+
+  it("sets rules without a price, so that the vault can never swap", async () => {
+    const { services } = open({ usdcVault: usdcVault({ policy: null }), usdcBalance: 0n });
+    const prepare = vi.spyOn(services.stellar, "prepare");
+    await click("Turn on Peep");
+    expect(screen.queryByLabelText(/Lowest price/)).toBeNull();
+    expect(screen.getByText(/It cannot swap this USDC/)).toBeDefined();
+    fireEvent.change(screen.getByLabelText(/Max per order, in USDC/), { target: { value: "2" } });
+    await click("Save rules");
+    await waitFor(() => {
+      expect(prepare).toHaveBeenCalledWith(
+        OWNER,
+        expect.objectContaining({
+          kind: "setRules",
+          vault: USDC_ID,
+          rules: expect.objectContaining({
+            minRate: NO_SWAPS_RATE,
+            maxPerTrade: 2n * XLM,
+          }) as unknown,
+        }),
+      );
+    });
+  });
+
+  it("moves only USDC in and out", async () => {
+    const { services } = open();
+    const prepare = vi.spyOn(services.stellar, "prepare");
+    expect(await screen.findByText("5 USDC")).toBeDefined();
+    await click("Deposit");
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText(/Amount in USDC/), { target: { value: "51" } });
+    expect(dialog.getByRole("alert").textContent).toContain("50 USDC");
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    await click("Withdraw");
+    fireEvent.change(screen.getByLabelText(/Amount in USDC/), { target: { value: "5" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Withdraw" }));
+    await waitFor(() => {
+      expect(prepare).toHaveBeenCalledWith(OWNER, {
+        kind: "withdraw",
+        vault: USDC_ID,
+        token: TESTNET.assets.USDC.contract,
+        amount: 5n * XLM,
+      });
+    });
+  });
+
+  it("asks for the trustline before a deposit", async () => {
+    const { services } = open({ usdc: null });
+    const prepare = vi.spyOn(services.stellar, "prepare");
+    await click("Allow USDC");
+    expect(prepare).toHaveBeenCalledWith(OWNER, { kind: "allowUsdc" });
+    expect(screen.getByRole("button", { name: "Deposit" })).toHaveProperty("disabled", true);
+  });
+
+  it("does not approve someone who cannot receive USDC", async () => {
+    const { sign, state } = open({ payeeUsdc: null });
+    await click("Approve someone");
+    fireEvent.change(screen.getByLabelText(/Their X username/), { target: { value: "bea" } });
+    fireEvent.change(screen.getByLabelText(/Their Stellar address/), {
+      target: { value: PERSON },
+    });
+    fireEvent.click(screen.getByRole("checkbox"));
+    await click("Approve");
+    expect((await screen.findByRole("alert")).textContent).toContain("does not accept");
+    expect(sign).not.toHaveBeenCalled();
+    expect(state.names).toEqual([]);
+  });
+
+  it("writes only payments, and only once someone is approved", async () => {
+    open();
+    expect(await screen.findByText(/Approve someone first/)).toBeDefined();
+    cleanup();
+    open({
+      names: [{ handle: "bea", address: PERSON }],
+      usdcVault: usdcVault({ payees: { [PERSON]: 5n * XLM } }),
+    });
+    expect(await screen.findByText("@peep send 2 USDC to @bea")).toBeDefined();
+    expect(screen.queryByRole("radio", { name: "Swap" })).toBeNull();
+    expect(screen.getByText("Your vault would accept this payment.")).toBeDefined();
+  });
+
+  it("needs its own link with X", async () => {
+    const link = { wallet: OWNER, xHandle: "ana_dev", vault: vaultAddress(OWNER), generation: 1 };
+    open({ session: link });
+    expect(await screen.findByText("Link @ana_dev again")).toBeDefined();
+    cleanup();
+    open({ session: { ...link, usdc: { vault: USDC_ID, generation: 1 } } });
+    expect(await screen.findByText("Linked to @ana_dev")).toBeDefined();
+  });
 });

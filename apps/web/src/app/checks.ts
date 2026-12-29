@@ -1,4 +1,4 @@
-import type { Vault } from "@peep/stellar";
+import type { Vault, VaultAsset } from "@peep/stellar";
 import type { Messages } from "../i18n/en.ts";
 import { show } from "./text.ts";
 
@@ -31,14 +31,15 @@ export function refusal(
   amount: bigint,
   request: { quote: bigint } | { allowance: bigint },
   t: Messages,
+  asset: VaultAsset = "XLM",
 ): string | null {
   if (state !== "on" || !vault.policy) return t.botStates[state].detail;
   const { maxPerTrade, remainingBudget, minRateNum, minRateDen } = vault.policy;
-  if (amount > maxPerTrade) return t.refusals.limit(show(maxPerTrade));
-  if (amount > remainingBudget) return t.refusals.budget(show(remainingBudget));
-  if (amount > balance) return t.refusals.balance(show(balance));
+  if (amount > maxPerTrade) return t.refusals.limit(show(maxPerTrade), asset);
+  if (amount > remainingBudget) return t.refusals.budget(show(remainingBudget), asset);
+  if (amount > balance) return t.refusals.balance(show(balance), asset);
   if ("allowance" in request)
-    return amount > request.allowance ? t.refusals.payee(show(request.allowance)) : null;
+    return amount > request.allowance ? t.refusals.payee(show(request.allowance), asset) : null;
   const { quote } = request;
   if (quote * minRateDen < amount * minRateNum) return t.refusals.price;
   return null;

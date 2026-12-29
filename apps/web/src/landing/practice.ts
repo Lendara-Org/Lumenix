@@ -3,7 +3,11 @@ import type { Messages } from "../i18n/en.ts";
 import { BOT_HANDLE } from "../bot.ts";
 
 const DECIMALS = 7;
-const ASSETS = { XLM: { decimals: DECIMALS }, AQUA: { decimals: DECIMALS } };
+const ASSETS = {
+  XLM: { decimals: DECIMALS },
+  AQUA: { decimals: DECIMALS },
+  USDC: { decimals: DECIMALS },
+};
 
 /** From a real testnet swap: 2 XLM bought 905 AQUA. */
 const SAMPLE_AQUA_PER_XLM = 4525n;
@@ -23,17 +27,21 @@ export function practice(post: string, limitXlm: number, t: Messages["practice"]
   if (command.kind === "status") {
     return { verdict: "pass", title: t.answers, detail: t.status };
   }
-  if ((command.kind === "send" ? command.asset : command.from) !== "XLM") {
+  const asset = command.kind === "send" ? command.asset : command.from;
+  if (asset !== "XLM" && !(command.kind === "send" && asset === "USDC")) {
+    return { verdict: "unclear", title: t.notCommand, detail: t.hints.UNKNOWN_ASSET() };
+  }
+  if (command.kind !== "send" && command.to !== "AQUA") {
     return { verdict: "unclear", title: t.notCommand, detail: t.hints.UNKNOWN_ASSET() };
   }
 
-  const sold = `${formatAmount(command.amountIn, DECIMALS)} XLM`;
+  const sold = `${formatAmount(command.amountIn, DECIMALS)} ${asset}`;
   const limit = BigInt(limitXlm) * 10n ** BigInt(DECIMALS);
   if (command.kind !== "quote" && command.amountIn > limit) {
     return {
       verdict: "blocked",
       title: t.blocked,
-      detail: t.over(sold, String(limitXlm)),
+      detail: t.over(sold, `${String(limitXlm)} ${asset}`),
     };
   }
   if (command.kind === "send") {

@@ -14,7 +14,7 @@ export function stepsDone(account: Account | null): number {
   if (!account.vault) return 2;
   if (!account.vault.policy) return 3;
   const used =
-    account.vaultXlm > 0n ||
+    account.balance > 0n ||
     account.vault.nextNonce > 0n ||
     account.activity.some(({ name }) => name === "deposited");
   return used ? 5 : 4;

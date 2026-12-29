@@ -12,8 +12,8 @@ const PILLS: Record<PracticeResult["verdict"], string> = {
 
 /** Payments in practice go to this name. Nobody is looked up. */
 const SAMPLE_PAYEE = "friend";
-const write = (amount: number | string, payee?: string) =>
-  `@${BOT_HANDLE} ${payee ? "send" : "swap"} ${String(amount)} XLM to ${payee ? `@${payee}` : "AQUA"}`;
+const write = (amount: number | string, payee?: string, asset = "XLM") =>
+  `@${BOT_HANDLE} ${payee ? "send" : "swap"} ${String(amount)} ${asset} to ${payee ? `@${payee}` : "AQUA"}`;
 
 export function Playground() {
   const { practice: t, composer } = useLanguage().t;
@@ -25,6 +25,7 @@ export function Playground() {
   // Whoever the visitor wrote stays while they try other amounts.
   const paying = /^\s*@\w+\s+send\b/i.test(post);
   const payee = /\bto\s+@?(\w{1,15})\s*$/i.exec(post)?.[1] ?? SAMPLE_PAYEE;
+  const asset = paying && /\bUSDC\b/i.test(post) ? "USDC" : "XLM";
   const position = (value: number) =>
     `${String(((Math.min(Math.max(value, 1), MAX) - 1) / (MAX - 1)) * 100)}%`;
 
@@ -62,7 +63,10 @@ export function Playground() {
         </label>
         <label className="slider">
           <span>
-            {t.size} <output>{amount} XLM</output>
+            {t.size}{" "}
+            <output>
+              {amount} {asset}
+            </output>
           </span>
           <input
             type="range"
@@ -72,7 +76,7 @@ export function Playground() {
             value={amount}
             style={{ "--fill": position(amount) } as CSSProperties}
             onChange={(event) => {
-              setPost(write(event.target.value, paying ? payee : undefined));
+              setPost(write(event.target.value, paying ? payee : undefined, asset));
             }}
           />
           <span className="slider-mark" aria-hidden="true">
@@ -81,7 +85,10 @@ export function Playground() {
         </label>
         <label className="slider">
           <span>
-            {t.limit} <output>{limit} XLM</output>
+            {t.limit}{" "}
+            <output>
+              {limit} {asset}
+            </output>
           </span>
           <input
             type="range"
