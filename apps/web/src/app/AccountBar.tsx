@@ -41,16 +41,14 @@ export function AccountBar({ account, stage, pendingHash, ...on }: AccountBarPro
         >
           {t.refresh}
         </button>
-        {account?.bot && (
-          <button
-            type="button"
-            className="link-button"
-            disabled={!!stage}
-            onClick={account.signedIn ? on.onLogout : on.onLogin}
-          >
-            {account.signedIn ? t.logout : t.login}
+        {account?.bot && !account.signedIn && (
+          <button type="button" className="link-button" disabled={!!stage} onClick={on.onLogin}>
+            {t.login}
           </button>
         )}
+        <button type="button" className="link-button" disabled={!!stage} onClick={on.onLogout}>
+          {t.logout}
+        </button>
       </p>
       {pendingHash && (
         <p className="problem" role="status">
