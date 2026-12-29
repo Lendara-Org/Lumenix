@@ -14,6 +14,9 @@ export {
   vaultAddress,
   canonicalVaultAddress,
   replacementVaultAddress,
+  usdcVaultAddress,
+  assetAt,
+  NO_SWAPS_RATE,
   isWallet,
   type ActivityEvent,
   type OwnerAction,
@@ -22,7 +25,14 @@ export {
 } from "./owner.ts";
 export { transactionId, ContractRefusal } from "./reader.ts";
 export { TESTNET } from "./testnet.ts";
-export { trustedVault, supportsPayments, type Vault, type VaultPolicy } from "./vault.ts";
+export {
+  trustedVault,
+  supportsPayments,
+  vaultAsset,
+  type Vault,
+  type VaultAsset,
+  type VaultPolicy,
+} from "./vault.ts";
 export {
   buildPayment,
   verifyPayment,

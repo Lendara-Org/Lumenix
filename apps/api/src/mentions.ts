@@ -1,5 +1,5 @@
 import { parseCommand, type InvalidReason } from "@peep/shared";
-import { TESTNET, type SwapGateway } from "@peep/stellar";
+import { TESTNET, type SwapGateway, type VaultAsset } from "@peep/stellar";
 import type { OrderQueue } from "./persistence.ts";
 import type { Order, OrderSource } from "./orders/store.ts";
 
@@ -30,9 +30,11 @@ export async function handleMention(
 ): Promise<MentionOutcome> {
   const command = parseCommand(mention.text, { handle: deps.handle, assets: TESTNET.assets });
   if (command.kind === "invalid") return refused(command.reason);
-  // The vault holds XLM. It can sell it for AQUA or send it.
+  // An XLM vault can sell it for AQUA or send it. A USDC vault only sends it.
+  let asset: VaultAsset = "XLM";
   if (command.kind === "send") {
-    if (command.asset !== "XLM") return refused("UNKNOWN_ASSET");
+    if (command.asset === "USDC") asset = "USDC";
+    else if (command.asset !== "XLM") return refused("UNKNOWN_ASSET");
   } else if (command.kind !== "status" && (command.from !== "XLM" || command.to !== "AQUA")) {
     return refused("UNKNOWN_ASSET");
   }
@@ -41,7 +43,11 @@ export async function handleMention(
     return { kind: "quote", amountIn, amountOut: await deps.quote(amountIn) };
   }
 
-  const account = await deps.store.findAccount(mention.authorId);
+  const account =
+    (await deps.store.findAccount(mention.authorId, asset)) ??
+    (command.kind === "status"
+      ? await deps.store.findAccount(mention.authorId, "USDC")
+      : undefined);
   if (!account) return refused("NOT_LINKED");
   if (command.kind === "status") {
     return { kind: "status", order: await deps.store.latestOf(account.userId) };

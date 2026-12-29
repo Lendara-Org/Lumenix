@@ -127,6 +127,7 @@ it("fits every reply in a post", () => {
     amountOut: 98_765_432_109_876n,
     txHash: "f".repeat(64),
     error: "PRICE_BELOW_MINIMUM",
+    asset: "XLM",
   };
   for (const status of ["submitting", "confirmed", "rejected", "failed", "unknown"] as const) {
     const text = orderReply({ ...order, status } as Parameters<typeof orderReply>[0]);

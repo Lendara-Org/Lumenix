@@ -155,6 +155,34 @@ const MIGRATIONS = [
   ) STRICT;
   ALTER TABLE orders ADD COLUMN payee TEXT;
   ALTER TABLE orders ADD COLUMN payee_handle TEXT;`,
+  `-- One vault for each token. SQLite cannot change a primary key, so the table is made again.
+  CREATE TABLE vaults_by_asset (
+    user_id INTEGER NOT NULL REFERENCES users (id),
+    asset TEXT NOT NULL CHECK (asset IN ('XLM', 'USDC')),
+    contract_id TEXT NOT NULL UNIQUE,
+    linked_at INTEGER NOT NULL,
+    link_version INTEGER NOT NULL DEFAULT 0,
+    policy_generation INTEGER,
+    PRIMARY KEY (user_id, asset)
+  ) STRICT;
+  INSERT INTO vaults_by_asset
+    SELECT user_id, 'XLM', contract_id, linked_at, link_version, policy_generation FROM vaults;
+  DROP TABLE vaults;
+  ALTER TABLE vaults_by_asset RENAME TO vaults;
+  ALTER TABLE orders ADD COLUMN asset TEXT NOT NULL DEFAULT 'XLM' CHECK (asset IN ('XLM', 'USDC'));
+
+  -- Dropping the table dropped its triggers. Linking one vault leaves the orders of the other.
+  CREATE TRIGGER cancel_pending AFTER UPDATE OF link_version ON vaults
+  BEGIN
+    UPDATE orders SET status='rejected', error='NO_PERMISSION', updated_at=NEW.linked_at
+    WHERE user_id=NEW.user_id AND vault=OLD.contract_id AND status='pending';
+  END;
+  CREATE TRIGGER stop_replies_on_policy_change AFTER UPDATE OF link_version ON vaults
+  BEGIN
+    UPDATE mentions SET reply_state='none'
+      WHERE author_id=(SELECT x_user_id FROM users WHERE id=OLD.user_id)
+      AND reply_state IN ('ready','waiting');
+  END;`,
 ];
 
 export function openDatabase(path: string): DatabaseSync {

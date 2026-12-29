@@ -101,13 +101,26 @@ export function supportsPayments(vault: Vault): boolean {
   return TESTNET.paymentWasmHashes.some((hash) => hash === vault.wasmHash);
 }
 
+/** What a vault holds. A USDC vault only pays people. */
+export type VaultAsset = "XLM" | "USDC";
+
+/** Null for a vault set up for any other pool or pair. */
+export function vaultAsset({ pool, tokenIn, tokenOut }: Vault): VaultAsset | null {
+  const { assets, aquarius } = TESTNET;
+  const { XLM, AQUA, USDC } = assets;
+  if (pool === aquarius.pool && tokenIn === XLM.contract && tokenOut === AQUA.contract)
+    return "XLM";
+  if (pool === aquarius.usdcPool && tokenIn === USDC.contract && tokenOut === XLM.contract)
+    return "USDC";
+  return null;
+}
+
 export function trustedVault(vault: Vault, owner: string): boolean {
-  const { assets, aquarius, vaultWasmHashes } = TESTNET;
+  const asset = vaultAsset(vault);
   return (
     vault.owner === owner &&
-    vaultWasmHashes.some((hash) => hash === vault.wasmHash) &&
-    vault.pool === aquarius.pool &&
-    vault.tokenIn === assets.XLM.contract &&
-    vault.tokenOut === assets.AQUA.contract
+    TESTNET.vaultWasmHashes.some((hash) => hash === vault.wasmHash) &&
+    asset !== null &&
+    (asset === "XLM" || supportsPayments(vault))
   );
 }

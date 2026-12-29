@@ -163,7 +163,8 @@ export class Bot {
         const silent =
           reason === "NOT_LINKED"
             ? await mentions.wasInvited(authorId)
-            : !(await orders.findAccount(authorId));
+            : !(await orders.findAccount(authorId)) &&
+              !(await orders.findAccount(authorId, "USDC"));
         return silent ? null : { text: refusalReply(reason, this.#options.handle) };
       }
     }

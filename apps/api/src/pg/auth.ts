@@ -1,5 +1,6 @@
 import type { Sql, TransactionSql } from "postgres";
 import { walletChallenge } from "@peep/shared";
+import { assetAt } from "@peep/stellar";
 import {
   challengeSchema,
   loginSchema,
@@ -59,6 +60,8 @@ export function backend(sql: Sql, now: () => number): AuthBackend {
             { wallet: string }[]
           >`SELECT wallet FROM peep.sessions WHERE token_hash=${hash(token)} AND expires_at>${now() + SESSION_SECONDS - CHALLENGE_SECONDS} FOR UPDATE`;
           if (!s) throw new Error("Expired session");
+          // One vault per wallet here: linking the USDC one would replace the XLM one.
+          if (assetAt(s.wallet, vault) !== "XLM") throw new Error("USDC vaults are local only");
           await tx`INSERT INTO peep.x_logins(session_hash,wallet,state_hash,verifier,expires_at,vault,generation) VALUES
     (${hash(token)},${s.wallet},${hash(state)},${verifier},${now() + X_LOGIN_SECONDS},${vault},${generation})
     ON CONFLICT(wallet) DO UPDATE SET session_hash=excluded.session_hash,state_hash=excluded.state_hash,verifier=excluded.verifier,expires_at=excluded.expires_at,vault=excluded.vault,generation=excluded.generation,claimed=false`;

@@ -12,10 +12,12 @@ describe("TESTNET", () => {
   it("lists well-formed Aquarius contract ids", () => {
     expect(StrKey.isValidContract(aquarius.router)).toBe(true);
     expect(StrKey.isValidContract(aquarius.pool)).toBe(true);
+    expect(StrKey.isValidContract(aquarius.usdcPool)).toBe(true);
   });
 
   it("lists the contract each asset derives to on testnet", () => {
     expect(assets.XLM.contract).toBe(Asset.native().contractId(passphrase));
     expect(assets.AQUA.contract).toBe(new Asset("AQUA", assets.AQUA.issuer).contractId(passphrase));
+    expect(assets.USDC.contract).toBe(new Asset("USDC", assets.USDC.issuer).contractId(passphrase));
   });
 });

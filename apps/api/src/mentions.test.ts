@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { usdcVaultAddress } from "@peep/stellar";
+import { Keypair } from "@stellar/stellar-sdk";
 import { openDatabase } from "./database.ts";
 import { handleMention, type Mention } from "./mentions.ts";
 import { OrderStore, XAccountTaken } from "./orders/store.ts";
@@ -272,4 +274,76 @@ it("never reuses a demo request id for a different amount or wallet", async () =
   store.linkVault("GSECOND", "x-2", "COTHER", 1);
   await expect(mention(req.text, { ...req, authorId: "x-2" })).rejects.toThrow(/intent/);
   expect(store.get(2)).toBeUndefined();
+});
+
+describe("a USDC vault", () => {
+  const wallet = Keypair.random().publicKey();
+  const usdcVault = usdcVaultAddress(wallet);
+  const from = (text: string, sourceId = "u1") => mention(text, { authorId: "x-2", sourceId });
+
+  beforeEach(() => {
+    store.linkVault(wallet, "x-2", usdcVault, 4);
+    store.setPayee(wallet, { handle: "bea", address: "GBEA" });
+  });
+
+  it("sends USDC only from the USDC vault, and XLM only from the other", async () => {
+    await expect(from("@peep send 2 USDC to @bea")).resolves.toMatchObject({
+      kind: "order",
+      order: { vault: usdcVault, asset: "USDC", generation: 4, payee: "GBEA" },
+    });
+    await expect(from("@peep send 2 XLM to @bea", "u2")).resolves.toEqual({
+      kind: "refused",
+      reason: "NOT_LINKED",
+    });
+    store.linkVault(wallet, "x-2", "CXLM", 1);
+    await expect(from("@peep send 2 XLM to @bea", "u3")).resolves.toMatchObject({
+      order: { vault: "CXLM", asset: "XLM", generation: 1 },
+    });
+  });
+
+  it("is not used for swaps, unknown people or someone without one", async () => {
+    await expect(from("@peep swap 2 USDC to XLM")).resolves.toMatchObject({
+      reason: "UNKNOWN_ASSET",
+    });
+    await expect(from("@peep swap 2 XLM to USDC")).resolves.toMatchObject({
+      reason: "UNKNOWN_ASSET",
+    });
+    await expect(from("@peep send 2 USDC to @eve")).resolves.toMatchObject({
+      reason: "PAYEE_UNKNOWN",
+    });
+    await expect(mention("@peep send 2 USDC to @bea")).resolves.toMatchObject({
+      reason: "NOT_LINKED",
+    });
+  });
+
+  it("reports its last payment to someone with no other vault", async () => {
+    await from("@peep send 2 USDC to @bea");
+    await expect(from("@peep status", "u2")).resolves.toMatchObject({
+      kind: "status",
+      order: { asset: "USDC" },
+    });
+  });
+
+  it("keeps the orders of one vault when the other is linked again", async () => {
+    store.linkVault(wallet, "x-2", "CXLM", 1);
+    await from("@peep send 2 USDC to @bea");
+    await from("@peep send 2 XLM to @bea", "u2");
+    store.linkVault(wallet, "x-2", "CXLM", 2);
+    expect(store.demo(usdcVault)).toBeUndefined();
+    expect(store.get(1)?.status).toBe("pending");
+    expect(store.get(2)?.status).toBe("rejected");
+  });
+
+  it("is closed to a new X account and by unlinking", async () => {
+    store.linkVault(wallet, "x-2", "CXLM", 1);
+    await from("@peep send 2 USDC to @bea");
+    store.linkVault(wallet, "x-3", "CXLM", 1);
+    expect(store.get(1)?.status).toBe("rejected");
+    expect(store.findAccount("x-3", "USDC")).toBeUndefined();
+    expect(store.findAccount("x-3")?.vault).toBe("CXLM");
+    store.linkVault(wallet, "x-3", usdcVault, 4);
+    store.unlinkX(wallet);
+    expect(store.findAccount("x-3")).toBeUndefined();
+    expect(store.findAccount("x-3", "USDC")).toBeUndefined();
+  });
 });

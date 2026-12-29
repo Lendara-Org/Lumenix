@@ -33,7 +33,7 @@ function isTrialCommand(text: string, handle: string): boolean {
   const [name = "", ...rest] = text.trim().toLowerCase().split(/\s+/);
   return (
     name === `@${handle.toLowerCase()}` &&
-    /^(swap 2 xlm to aqua|send 2 xlm to @?\w{1,15})$/.test(rest.join(" "))
+    /^(swap 2 xlm to aqua|send 2 (xlm|usdc) to @?\w{1,15})$/.test(rest.join(" "))
   );
 }
 
