@@ -33,6 +33,10 @@ of Varial, and a local API kept the name. It
 [approved the recipient for 3 XLM](https://stellar.expert/explorer/testnet/tx/fd4377e6c9c05715be39723c4a6b5258d676a76bae15b0b5866a460a09e54a54) and
 [removed it](https://stellar.expert/explorer/testnet/tx/7afea40871ffd091bbfb97b6597fc352cedaaa6ec238e0c17a1a4e46ea132e97).
 
+In the same way, a throwaway wallet with a swaps-only vault holding 3 XLM
+[created its second vault](https://stellar.expert/explorer/testnet/tx/ed85db6265b9b724ad509cf7bc20a07f72f27ba69849e9a3098a8d046358a98a), [withdrew the 3 XLM](https://stellar.expert/explorer/testnet/tx/71712511ac51ccfdc4a94e2b0f8bcc053cce39f8227c054b025c038ce8d8344b) from the first one, and then set
+rules and [deposited 10 XLM](https://stellar.expert/explorer/testnet/tx/445f50aedd7ae69312a051276dcef9c7817a6260461d711528119b1c616b49d6) in the new one.
+
 In simulation, the vault also refused a payment before the approval (9017) and one above the
 allowance (9018).
 

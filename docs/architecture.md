@@ -42,7 +42,7 @@ flowchart LR
 The contract does this and [it ran on testnet](testnet-evidence.md). The bot
 understands `send 2 XLM to @name`, tested only with simulated posts. The dashboard approves the
 recipients, but only with an API that uses SQLite, so not on the public site yet. Vaults created
-before 2026-12-29 can only swap, and cannot be upgraded.
+before 2026-12-29 can only swap, and cannot be upgraded, but their owner can create a second one.
 
 - The owner approves each recipient with `set_payee` and a total allowance. The operator can only
   `pay` approved recipients. An allowance of zero removes one, and a vault holds up to 20.
@@ -75,6 +75,9 @@ before 2026-12-29 can only swap, and cannot be upgraded.
   authorized through the UI. The wallet receipt is saved before sending and checked by hash.
   This prevents automatic repeats in the same browser profile with Web Locks and local storage.
   Profiles and devices do not share this state.
+- The owner of an earlier build can create a second vault with the same wallet, at another address that
+  also depends only on the wallet. Nothing moves by itself: the first vault keeps its XLM and its
+  rules, and the dashboard offers to open either. X has to be linked again to the vault in use.
 - The setup step is worked out from the state on the network, so it can be left and resumed.
 - Activity merges contract events (about seven days of RPC history) and the signed-in owner's latest
   50 X orders for the selected vault. A matching transaction hash is shown once. A visible dashboard
