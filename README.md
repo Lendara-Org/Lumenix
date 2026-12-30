@@ -20,6 +20,9 @@
     <img alt="Circle USDC payments" src="https://img.shields.io/badge/Circle-USDC_payments-a9c8f5?labelColor=080706">
     <img alt="Vercel Node.js" src="https://img.shields.io/badge/Vercel-Node.js-fbefe2?labelColor=080706">
     <img alt="Supabase PostgreSQL" src="https://img.shields.io/badge/Supabase-PostgreSQL-ddf3e4?labelColor=080706">
+    <br>
+    <a href="https://github.com/Lendara-Org/Peep/releases/latest"><img alt="Latest Peep release" src="https://img.shields.io/github/v/release/Lendara-Org/Peep?label=Release&amp;labelColor=080706&amp;color=f7d254"></a>
+    <a href="https://github.com/Lendara-Org/Peep/actions/workflows/ci.yml?query=branch%3Adevelop"><img alt="CI status on develop" src="https://img.shields.io/github/actions/workflow/status/Lendara-Org/Peep/ci.yml?branch=develop&amp;label=CI&amp;labelColor=080706"></a>
   </p>
 </div>
 
