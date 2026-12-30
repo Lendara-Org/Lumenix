@@ -11,7 +11,7 @@ const count = (one: string, many: string) => (n: number) => `${String(n)} ${n ==
 /** Commands stay in English in every language, because the bot reads only those. */
 export const en = {
   payments,
-  title: "Peep: swap Stellar tokens from X",
+  title: "Peep: swap and send on Stellar from X",
   otherLanguage: "ES · Cambiar a español",
   shell: {
     home: "Peep, home",
@@ -26,7 +26,7 @@ export const en = {
   },
   hero: {
     lead: "A trading bot you control from X",
-    title: ["Post it.", "Swap it."],
+    title: ["Swap it.", "Send it."],
     body: "Swap or pay from X. Your rules, your money.",
     setup: "Set up my Peep",
     computer: "Set up on your computer, then post from your phone.",
@@ -51,6 +51,11 @@ export const en = {
     sold: "Sold",
     got: "Got",
     nothingMoved: "Nothing moved",
+    sent: "Sent",
+    youSent: "You sent",
+    to: "To",
+    approved: "Approved person",
+    deliveredSend: "From your vault, straight to your friend.",
     delivered: "From your vault, straight to your wallet.",
     overLimit: "8 XLM is over your 3 XLM limit.",
     pause: "Pause the example",

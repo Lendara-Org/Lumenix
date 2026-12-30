@@ -4,14 +4,18 @@ import { BOT_HANDLE } from "../bot.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Mascot } from "../ui/Mascot.tsx";
 
+// A swap and a payment take turns on the same card, then an order is refused.
 const PHASES = [
-  { name: "posting", ms: 2_200 },
-  { name: "checking", ms: 2_100 },
-  { name: "done", ms: 2_600 },
-  { name: "blocked", ms: 4_800 },
+  { name: "posting", order: "swap", ms: 2_200 },
+  { name: "checking", order: "swap", ms: 2_100 },
+  { name: "done", order: "swap", ms: 2_600 },
+  { name: "posting", order: "send", ms: 2_200 },
+  { name: "checking", order: "send", ms: 2_100 },
+  { name: "done", order: "send", ms: 2_600 },
+  { name: "blocked", order: "send", ms: 4_800 },
 ] as const;
 
-/** The whole product in one loop: a post, the check, the swap, and an order that is refused. */
+/** The whole product in one loop: a swap, a payment, and an order that is refused. */
 export function HeroStory() {
   const {
     t: { story },
@@ -37,6 +41,8 @@ export function HeroStory() {
   }, [playing, phase]);
 
   const mood = phase.name === "done" ? "happy" : "awake";
+  const send = phase.order === "send";
+  const checks = send ? [story.approved, story.max] : [story.max, story.budget, story.price];
   return (
     <div className="story" data-phase={phase.name} data-paused={!playing || undefined}>
       <svg className="story-blob" viewBox="0 0 560 560" aria-hidden="true">
@@ -52,7 +58,9 @@ export function HeroStory() {
             <span className="avatar">{story.you}</span>
             <div>
               <strong>{story.youPost}</strong>
-              <p className="typed">@{BOT_HANDLE} swap 2 XLM to AQUA</p>
+              <p className="typed">
+                @{BOT_HANDLE} {send ? "send 2 XLM to @friend" : "swap 2 XLM to AQUA"}
+              </p>
             </div>
           </div>
 
@@ -63,30 +71,30 @@ export function HeroStory() {
             <div className="story-result">
               <div className="story-reply">
                 <strong>{story.replies}</strong>
-                <span className="pill pill-gold">{story.swapped}</span>
+                <span className="pill pill-gold">{send ? story.sent : story.swapped}</span>
               </div>
               <dl className="story-amounts">
                 <div>
-                  <dt>{story.sold}</dt>
+                  <dt>{send ? story.youSent : story.sold}</dt>
                   <dd>2 XLM</dd>
                 </div>
                 <div>
-                  <dt>{story.got}</dt>
-                  <dd>905 AQUA</dd>
+                  <dt>{send ? story.to : story.got}</dt>
+                  <dd>{send ? "@friend" : "905 AQUA"}</dd>
                 </div>
               </dl>
             </div>
           </div>
 
           <ul className="story-checks" aria-label={story.rules}>
-            {[story.max, story.budget, story.price].map((rule) => (
+            {checks.map((rule) => (
               <li key={rule}>
                 <Icon name="check" />
                 {rule}
               </li>
             ))}
           </ul>
-          <p className="story-delivered">{story.delivered}</p>
+          <p className="story-delivered">{send ? story.deliveredSend : story.delivered}</p>
         </div>
 
         <div className="sheet story-blocked">

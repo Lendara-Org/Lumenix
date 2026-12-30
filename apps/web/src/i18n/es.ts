@@ -6,7 +6,7 @@ const count = (one: string, many: string) => (n: number) => `${String(n)} ${n ==
 
 export const es: Messages = {
   payments,
-  title: "Peep: cambia tokens de Stellar desde X",
+  title: "Peep: cambia y envía en Stellar desde X",
   otherLanguage: "EN · Switch to English",
   shell: {
     home: "Peep, inicio",
@@ -21,7 +21,7 @@ export const es: Messages = {
   },
   hero: {
     lead: "Un bot de trading que controlas desde X",
-    title: ["Publícalo.", "Cámbialo."],
+    title: ["Cámbialo.", "Envíalo."],
     body: "Cambia o paga desde X. Tus reglas, tu dinero.",
     setup: "Configurar mi Peep",
     computer: "Configúralo en tu computadora y después publica desde el celular.",
@@ -47,6 +47,11 @@ export const es: Messages = {
     sold: "Vendiste",
     got: "Recibiste",
     nothingMoved: "Nada se movió",
+    sent: "Enviado",
+    youSent: "Enviaste",
+    to: "Para",
+    approved: "Persona aprobada",
+    deliveredSend: "De tu bóveda, directo a quien elegiste.",
     delivered: "De tu bóveda, directo a tu billetera.",
     overLimit: "8 XLM supera tu límite de 3 XLM.",
     pause: "Pausar el ejemplo",
