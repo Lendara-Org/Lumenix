@@ -8,8 +8,15 @@ const pages = PEEP_IDS.flatMap((id) => [sharePage(id, "en"), sharePage(id, "es")
 describe("share pages", () => {
   it.each(pages)("%s has its own picture and moving card", (name) => {
     const page = readFileSync(file(`${name}.html`), "utf8");
-    expect(page).toContain(`content="https://${SITE}/p/${name}.jpg"`);
-    expect(page).toContain('content="summary_large_image"');
+    const image = `https://${SITE}/p/${name}.jpg`;
+    expect(page).toContain(`property="og:image" content="${image}"`);
+    expect(page).toContain(`name="twitter:image" content="${image}"`);
+    expect(page).toContain('name="twitter:card" content="summary_large_image"');
+    for (const field of ["title", "description"]) {
+      const value = new RegExp(`property="og:${field}" content="([^"]+)"`).exec(page)?.[1];
+      expect(value).toBeTruthy();
+      expect(page).toContain(`name="twitter:${field}" content="${String(value)}"`);
+    }
     expect(existsSync(file(`${name}.jpg`))).toBe(true);
     expect(existsSync(file(`${name}.mp4`))).toBe(true);
   });

@@ -513,6 +513,8 @@ export const en = {
     result: (name: string) => `You're ${name}`,
     resultHint: "Tap the card to see your passport",
     share: "Share on X",
+    preparing: "Preparing card…",
+    shareFailed: "Tap Share on X again to share the link.",
     download: "Download card",
     failed: "We couldn't make the image. Try again",
     again: "Do it again",

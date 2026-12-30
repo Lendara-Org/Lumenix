@@ -12,7 +12,8 @@ const shuffled = () =>
 
 /** Three optional questions in a dialog, then the card to keep or share. */
 export function PeepQuiz({ onClose }: { onClose: () => void }) {
-  const t = useLanguage().t.peeps;
+  const { language, t: messages } = useLanguage();
+  const t = messages.peeps;
   const dialog = useRef<HTMLDialogElement>(null);
   const [answers, setAnswers] = useState<PeepId[]>([]);
   const [order, setOrder] = useState(shuffled);
@@ -59,6 +60,7 @@ export function PeepQuiz({ onClose }: { onClose: () => void }) {
         </>
       ) : (
         <Result
+          key={language}
           id={winner(answers)}
           onAgain={() => {
             setAnswers([]);
@@ -73,7 +75,8 @@ function Result({ id, onAgain }: { id: PeepId; onAgain: () => void }) {
   const { language, t: messages } = useLanguage();
   const t = messages.peeps;
   const [image, setImage] = useState<File>();
-  const [note, setNote] = useState("");
+  const [imageFailed, setImageFailed] = useState(false);
+  const [shareFailed, setShareFailed] = useState(false);
   const { name } = PEEPS[id];
 
   // Made ahead, so that the download starts as soon as it is asked for.
@@ -84,7 +87,7 @@ function Result({ id, onAgain }: { id: PeepId; onAgain: () => void }) {
         if (current) setImage(new File([blob], `peep-${id}.png`, { type: "image/png" }));
       },
       () => {
-        if (current) setNote(t.failed);
+        if (current) setImageFailed(true);
       },
     );
     return () => {
@@ -100,16 +103,31 @@ function Result({ id, onAgain }: { id: PeepId; onAgain: () => void }) {
     URL.revokeObjectURL(link.href);
   };
 
-  // The link carries the picture: X shows the card from the Peep's page.
   const page = sharePage(id, language);
   const text = t.post(name, `https://${SITE}/p/${page}`);
-  const { video, forget } = useShareVideo(page);
+  const intent = `https://x.com/intent/post?text=${encodeURIComponent(text)}`;
+  // Desktop goes straight to X. Use the device picker for files on touch devices.
+  const native =
+    matchMedia("(pointer: coarse)").matches &&
+    typeof navigator.share === "function" &&
+    typeof navigator.canShare === "function";
+  const video = useShareVideo(page, native);
+  // Test each attachment together with the actual post before opening the picker.
+  const file =
+    native && !shareFailed
+      ? [video, image].find((item) => item && navigator.canShare({ files: [item], text }))
+      : undefined;
+  const preparing = native && !file && !image && !imageFailed && !shareFailed;
 
-  const share = (file: File) => {
-    navigator.share({ files: [file], text }).catch((error: unknown) => {
-      // Closing the menu is a choice. Any other failure falls back to the link.
-      if (!(error instanceof Error && error.name === "AbortError")) forget();
-    });
+  const share = async (attachment: File) => {
+    try {
+      await navigator.share({ files: [attachment], text });
+    } catch (error) {
+      // Cancelling the picker must never open X or change the next attempt.
+      if (error && typeof error === "object" && "name" in error && error.name === "AbortError")
+        return;
+      setShareFailed(true);
+    }
   };
   return (
     <>
@@ -118,23 +136,19 @@ function Result({ id, onAgain }: { id: PeepId; onAgain: () => void }) {
       <div className="peep-result">
         <PeepCard id={id} />
       </div>
-      {video ? (
+      {file || preparing ? (
         <button
           type="button"
           className="button"
+          disabled={!file}
           onClick={() => {
-            share(video);
+            if (file) void share(file);
           }}
         >
-          {t.share}
+          {preparing ? t.preparing : t.share}
         </button>
       ) : (
-        <a
-          className="button"
-          href={`https://x.com/intent/post?text=${encodeURIComponent(text)}`}
-          target="_blank"
-          rel="noreferrer"
-        >
+        <a className="button" href={intent} target="_blank" rel="noreferrer">
           {t.share}
         </a>
       )}
@@ -149,7 +163,7 @@ function Result({ id, onAgain }: { id: PeepId; onAgain: () => void }) {
         {t.download}
       </button>
       <p className="peep-note" role="status">
-        {note}
+        {shareFailed ? t.shareFailed : imageFailed ? t.failed : null}
       </p>
       <button type="button" className="peep-quiet" onClick={onAgain}>
         {t.again}

@@ -523,6 +523,8 @@ export const es: Messages = {
     result: (name) => `Eres ${name}`,
     resultHint: "Toca la tarjeta para ver tu pasaporte",
     share: "Compartir en X",
+    preparing: "Preparando tarjeta…",
+    shareFailed: "Vuelve a tocar Compartir en X para abrir el enlace.",
     download: "Descargar tarjeta",
     failed: "No pudimos crear la imagen. Inténtalo de nuevo",
     again: "Volver a hacerlo",
