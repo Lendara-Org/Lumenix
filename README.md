@@ -1,11 +1,11 @@
 <div align="center">
   <a href="https://peep-trade.vercel.app/">
-    <img src="docs/assets/readme/hero.png" width="900" alt="Peep — Post it. Swap it. Stellar Hacks: Full Orbit.">
+    <img src="docs/assets/readme/hero.png" width="900" alt="Peep — Swap it. Send it. Stellar Hacks: Full Orbit.">
   </a>
 
   <h1>Peep · Swap and pay from X</h1>
   <p><strong>Swap or pay from X. Let your Stellar vault enforce the rules.</strong><br>
-  <sub>Testnet only · Live wallet dashboard · Real swaps and payments from X posts</sub></p>
+  <sub>Testnet only · Live wallet dashboard · A real swap and payments from X posts</sub></p>
   <p>
     <a href="https://peep-trade.vercel.app/"><strong>Try the demo</strong></a> &nbsp;·&nbsp;
     <a href="https://peep-trade.vercel.app/app"><strong>Open the live app</strong></a> &nbsp;·&nbsp;
@@ -23,6 +23,27 @@
   </p>
 </div>
 
+## For judges
+
+- **Watch:** the [demo video](https://youtu.be/sFAa-ISG9q0), under a minute.
+- **Try it, no wallet:** [open Peep](https://peep-trade.vercel.app/), select **Try a sample post**, then
+  try a swap and **Pay someone**. Move the amount over the limit to see it blocked.
+- **Verify on Testnet:** the vaults behind the real X posts, and their transactions.
+
+| From a real X post | Vault contract                                                                                                             | Transaction                                                                                                             |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Swap 2 XLM to AQUA | [`CD4T6S…K7IZ`](https://stellar.expert/explorer/testnet/contract/CD4T6SDKQRGEZOVZ7H5VU5VPLWBMPZAJ437USVMZVHPSIUTJ55DSK7IZ) | [a39866cc](https://stellar.expert/explorer/testnet/tx/a39866cc8b3d774a9bf625a4a53d5d27525d11c4a43d75ff30d6dc2e4eac8f13) |
+| Send 2 XLM         | [`CCKHVS…DJOI`](https://stellar.expert/explorer/testnet/contract/CCKHVSMK7KWEUGVSCQGNIDTYNNRR64BZIA5EV7AEYLUM4ISTJGJ2DJOI) | [01d02137](https://stellar.expert/explorer/testnet/tx/01d021372a98d6a917f71519aa7cb149096d7e2a0e22f384603ec0e302242015) |
+| Send 2 USDC        | [`CBD3SD…XOPS`](https://stellar.expert/explorer/testnet/contract/CBD3SDG5JXBH5UXVMZ2JROFDKVLXTFIH6E2WZLGRSO54BDCOFVOMXOPS) | [f6a26491](https://stellar.expert/explorer/testnet/tx/f6a264915a4e2fdefbfb2ab476b29ccd7eefbfa6f3fec14327d9edf5ef0f59c2) |
+
+- **What you cannot try:** the bot on X is limited to the team's accounts and is off on the public
+  site. See [Current status](#current-status).
+- **Code:** [CI](.github/workflows/ci.yml) runs lint, type checks, TypeScript and contract tests,
+  including the cases that must be refused, plus dependency and secret scans.
+- **Built during the hackathon:** the first commit is from December 24, 2026.
+
+## Meet Peep
+
 **How much control would you give a trading bot?** With Peep, you can authorize up to 3 XLM per
 trade and 5 XLM in total. Your Soroban vault checks each request, swaps through Aquarius and
 sends the AQUA straight to your wallet. It can also pay people you approved, in XLM or USDC. You can
@@ -34,7 +55,7 @@ and drag the swap size from 2 to 6 XLM. With the limit at 3 XLM, the result chan
 
 <p align="center">
   <a href="https://peep-trade.vercel.app/">
-    <img src="docs/assets/readme/demo.gif" width="900" alt="Live site recording. A 6 XLM practice order exceeds the 3 XLM limit. Returning to 2 XLM passes. The dashboard opens at Connect Varial.">
+    <img src="docs/assets/readme/demo.gif" width="720" alt="Live site recording. The page shows a swap and a payment. In practice mode, 6 XLM is blocked by the 3 XLM limit, 2 XLM passes, and Pay someone shows a payment. The dashboard opens at Connect your wallet.">
   </a>
   <br>
   <sub>Recorded on the public site · Sample price in practice mode · No funds move</sub>
@@ -46,13 +67,11 @@ On December 28, 2026, a post from a linked account moved real Testnet funds. The
 ledger **16 seconds** after the post, and the bot answered in public.
 
 <p align="center">
-  <a href="https://x.com/Anouk_Rimola/status/2137640897680740428"><img src="docs/assets/readme/x-swap.png" width="400" alt="Anouk Rímola posts: @Peep_Trade swap 2 XLM to AQUA. Peep answers: Swapped 2 XLM for 655.1968226 AQUA on Stellar testnet, with the transaction hash."></a>
-  <a href="https://stellar.expert/explorer/testnet/tx/a39866cc8b3d774a9bf625a4a53d5d27525d11c4a43d75ff30d6dc2e4eac8f13"><img src="docs/assets/readme/tx-swap.png" width="440" alt="Stellar Expert: transaction a39866cc, successful, ledger 6492927. The operator invoked swap on the vault, which returned 6551968226 units of AQUA."></a>
+  <a href="https://x.com/Anouk_Rimola/status/2137640897680740428"><img src="docs/assets/readme/x-swap.png" width="38%" alt="Anouk Rímola posts: @Peep_Trade swap 2 XLM to AQUA. Peep answers: Swapped 2 XLM for 655.1968226 AQUA on Stellar testnet, with the transaction hash."></a>
+  <a href="https://stellar.expert/explorer/testnet/tx/a39866cc8b3d774a9bf625a4a53d5d27525d11c4a43d75ff30d6dc2e4eac8f13"><img src="docs/assets/readme/tx-swap.png" width="60%" alt="Stellar Expert: transaction a39866cc, successful, ledger 6492927. The operator invoked swap on the vault, which returned 6551968226 units of AQUA."></a>
   <br>
-  <sub>Left, the post and the bot's reply · Right, the transaction on Stellar Expert · Select one to open it</sub>
+  <sub><a href="https://x.com/Anouk_Rimola/status/2137640897680740428">Post</a> · <a href="https://x.com/Peep_Trade/status/2137640972297101633">Bot reply</a> · <a href="https://stellar.expert/explorer/testnet/tx/a39866cc8b3d774a9bf625a4a53d5d27525d11c4a43d75ff30d6dc2e4eac8f13">Transaction</a></sub>
 </p>
-
-[The post](https://x.com/Anouk_Rimola/status/2137640897680740428) · [The bot's reply](https://x.com/Peep_Trade/status/2137640972297101633) · [The transaction](https://stellar.expert/explorer/testnet/tx/a39866cc8b3d774a9bf625a4a53d5d27525d11c4a43d75ff30d6dc2e4eac8f13)
 
 The vault paid 2 XLM and the owner's wallet received 655.1968226 AQUA. The owner used the Varial
 extension to create the vault, set the rules, deposit and link the X account.
@@ -64,13 +83,11 @@ People asked to pay someone else with a post, so we added it. On December 29, 20
 reached the ledger **24 seconds** after the post.
 
 <p align="center">
-  <a href="https://x.com/Anouk_Rimola/status/2138037673944342888"><img src="docs/assets/readme/x-pay-xlm.png" width="400" alt="Anouk Rímola posts: @Peep_Trade send 2 XLM to @karu_giann. Peep answers: Sent 2 XLM to @karu_giann on Stellar testnet, with the transaction hash."></a>
-  <a href="https://stellar.expert/explorer/testnet/tx/01d021372a98d6a917f71519aa7cb149096d7e2a0e22f384603ec0e302242015"><img src="docs/assets/readme/tx-pay-xlm.png" width="440" alt="Stellar Expert: transaction 01d02137, successful, ledger 6511848. The operator invoked pay on the vault, and 2 XLM were credited to the recipient."></a>
+  <a href="https://x.com/Anouk_Rimola/status/2138037673944342888"><img src="docs/assets/readme/x-pay-xlm.png" width="53%" alt="Anouk Rímola posts: @Peep_Trade send 2 XLM to @karu_giann. Peep answers: Sent 2 XLM to @karu_giann on Stellar testnet, with the transaction hash."></a>
+  <a href="https://stellar.expert/explorer/testnet/tx/01d021372a98d6a917f71519aa7cb149096d7e2a0e22f384603ec0e302242015"><img src="docs/assets/readme/tx-pay-xlm.png" width="45%" alt="Stellar Expert: transaction 01d02137, successful, ledger 6511848. The operator invoked pay on the vault, and 2 XLM were credited to the recipient."></a>
   <br>
-  <sub>Left, the post and the bot's reply · Right, the transaction on Stellar Expert · Select one to open it</sub>
+  <sub><a href="https://x.com/Anouk_Rimola/status/2138037673944342888">Post</a> · <a href="https://x.com/Peep_Trade/status/2138037774187934199">Bot reply</a> · <a href="https://stellar.expert/explorer/testnet/tx/01d021372a98d6a917f71519aa7cb149096d7e2a0e22f384603ec0e302242015">Transaction</a></sub>
 </p>
-
-[The post](https://x.com/Anouk_Rimola/status/2138037673944342888) · [The bot's reply](https://x.com/Peep_Trade/status/2138037774187934199) · [The transaction](https://stellar.expert/explorer/testnet/tx/01d021372a98d6a917f71519aa7cb149096d7e2a0e22f384603ec0e302242015)
 
 The owner first [approved that recipient on chain](https://stellar.expert/explorer/testnet/tx/9dd833ab4204dcab611b8dd2b88bfb49f2f7f80e9feb5af44b613f7e64bf72b0)
 for up to 5 XLM. The vault refuses to pay anyone the owner has not approved.
@@ -79,13 +96,11 @@ An hour later, `@Peep_Trade send 2 USDC to @karu_giann` paid 2 of Circle's test 
 vault, **20 seconds** after the post.
 
 <p align="center">
-  <a href="https://x.com/Anouk_Rimola/status/2138051193327042579"><img src="docs/assets/readme/x-pay-usdc.png" width="400" alt="Anouk Rímola posts: @Peep_Trade send 2 USDC to @karu_giann. Peep answers: Sent 2 USDC to @karu_giann on Stellar testnet, with the transaction hash."></a>
-  <a href="https://stellar.expert/explorer/testnet/tx/f6a264915a4e2fdefbfb2ab476b29ccd7eefbfa6f3fec14327d9edf5ef0f59c2"><img src="docs/assets/readme/tx-pay-usdc.png" width="440" alt="Stellar Expert: transaction f6a26491, successful, ledger 6512492. The operator invoked pay on the USDC vault, and 2 USDC were credited to the recipient."></a>
+  <a href="https://x.com/Anouk_Rimola/status/2138051193327042579"><img src="docs/assets/readme/x-pay-usdc.png" width="53%" alt="Anouk Rímola posts: @Peep_Trade send 2 USDC to @karu_giann. Peep answers: Sent 2 USDC to @karu_giann on Stellar testnet, with the transaction hash."></a>
+  <a href="https://stellar.expert/explorer/testnet/tx/f6a264915a4e2fdefbfb2ab476b29ccd7eefbfa6f3fec14327d9edf5ef0f59c2"><img src="docs/assets/readme/tx-pay-usdc.png" width="45%" alt="Stellar Expert: transaction f6a26491, successful, ledger 6512492. The operator invoked pay on the USDC vault, and 2 USDC were credited to the recipient."></a>
   <br>
-  <sub>Left, the post and the bot's reply · Right, the transaction on Stellar Expert · Select one to open it</sub>
+  <sub><a href="https://x.com/Anouk_Rimola/status/2138051193327042579">Post</a> · <a href="https://x.com/Peep_Trade/status/2138051283500097595">Bot reply</a> · <a href="https://stellar.expert/explorer/testnet/tx/f6a264915a4e2fdefbfb2ab476b29ccd7eefbfa6f3fec14327d9edf5ef0f59c2">Transaction</a></sub>
 </p>
-
-[The post](https://x.com/Anouk_Rimola/status/2138051193327042579) · [The bot's reply](https://x.com/Peep_Trade/status/2138051283500097595) · [The transaction](https://stellar.expert/explorer/testnet/tx/f6a264915a4e2fdefbfb2ab476b29ccd7eefbfa6f3fec14327d9edf5ef0f59c2)
 
 > **Stellar Testnet only.** The dashboard is public. The bot is not: each X request costs money, so
 > only the team's three X accounts can use it, and it ran on a team computer for these tests.
@@ -108,6 +123,12 @@ separate vault can hold test USDC and only pay people. It has paid from a real X
 The operator cannot withdraw the deposit, change the rules or approve a recipient. The owner can
 revoke permission and withdraw the remaining balance directly from the vault.
 
+## What's new here
+
+A custodial trading bot holds your funds, so its limits are only as good as its server. Peep gives
+each owner a vault of their own, and the **contract** enforces the limit per order, the total budget,
+the end date, the minimum price and who can be paid. The bot can ask, but it cannot withdraw.
+
 ## Who it is for
 
 - **People who already talk about trades on X.** They can act on an idea with one post, without
@@ -116,6 +137,11 @@ revoke permission and withdraw the remaining balance directly from the vault.
   owner can withdraw from, and the most the bot can spend is set in advance.
 - **Developers building bots or agents on Stellar.** The [vault](contracts/vault/src/lib.rs) is an
   open example of a spending limit that the contract enforces, not the backend.
+
+**For example:** a friend covers lunch and you owe them 2 USDC. You approved them once, so you post
+`@Peep_Trade send 2 USDC to @friend` without opening a wallet. If someone took over your X account,
+they could only spend what is left of your budget, on swaps to your own wallet or payments to people
+you approved. This runs with test tokens today.
 
 ## How it works
 
@@ -340,6 +366,10 @@ linking again. [Configuration checks](apps/api/src/config.ts) · [Bot implementa
 
 Contributions go through pull requests to `develop`. Read the [contributor guide](AGENTS.md) and
 run `pnpm check` before opening a pull request.
+
+<p align="center">
+  <a href="https://peep-trade.vercel.app/#peeps"><img src="docs/assets/readme/peeps.png" width="420" alt="Five Peeps. Find out which one is yours."></a>
+</p>
 
 ## License
 
