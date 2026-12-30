@@ -54,15 +54,21 @@ describe("Landing", () => {
     expect(screen.getByText(/test tokens only.*Not audited/)).toBeDefined();
   });
 
-  it("tells the swap and then the blocked order, and can be paused", () => {
+  it("tells the swap, the payment and the blocked order, and can be paused", () => {
     vi.useFakeTimers();
     const { container } = render(<App />);
     const phase = () => container.querySelector(".story")?.getAttribute("data-phase");
-    expect(screen.getByText("905 AQUA")).toBeDefined();
+    expect(screen.getByText("From your vault, straight to your friend.")).toBeDefined();
     expect(screen.getByText(/over your 3 XLM limit\. Nothing moved/)).toBeDefined();
     expect(phase()).toBe("blocked");
     advance(4_800);
     expect(phase()).toBe("posting");
+    expect(screen.getByText("905 AQUA")).toBeDefined();
+    advance(2_200);
+    advance(2_100);
+    advance(2_600);
+    expect(phase()).toBe("posting");
+    expect(screen.getByText("@Peep_Trade send 2 XLM to @friend")).toBeDefined();
 
     fireEvent.click(screen.getByRole("button", { name: "Pause the example" }));
     advance(30_000);
