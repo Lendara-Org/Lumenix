@@ -179,8 +179,8 @@ The owner can still call the contract through Stellar when the bot is offline.
 ## Architecture
 
 <p align="center">
-  <a href="docs/assets/readme/architecture.svg">
-    <img src="docs/assets/readme/architecture.svg" width="900" alt="The browser calls Stellar RPC directly for owner actions. Vercel hosts the API and monitor. Supabase stores sessions and orders. The vault calls Aquarius on Stellar Testnet.">
+  <a href="docs/assets/readme/architecture.png">
+    <img src="docs/assets/readme/architecture.png" width="900" alt="The browser calls Stellar RPC directly for owner actions. Vercel hosts the API and monitor. Supabase stores sessions and orders. The vault calls Aquarius on Stellar Testnet.">
   </a>
 </p>
 
@@ -217,7 +217,7 @@ after revocation.
 
 <p align="center">
   <a href="docs/testnet-evidence.md">
-    <img src="docs/assets/readme/security-model.svg" width="900" alt="Historical Testnet vault. The owner authorized a 5 XLM budget with a 3 XLM trade cap. A 2 XLM swap succeeded. After revocation, a previously signed order failed with PolicyDisabled.">
+    <img src="docs/assets/readme/security-model.png" width="900" alt="Historical Testnet vault. The owner authorized a 5 XLM budget with a 3 XLM trade cap. A 2 XLM swap succeeded. After revocation, a previously signed order failed with PolicyDisabled.">
   </a>
 </p>
 
