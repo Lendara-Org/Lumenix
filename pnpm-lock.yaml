@@ -89,8 +89,8 @@ importers:
         specifier: 5.3.1
         version: 5.3.1
       '@fontsource/unbounded':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.1
+        version: 6.0.1
       '@peep/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -532,8 +532,8 @@ packages:
   '@fontsource-variable/figtree@5.3.1':
     resolution: {integrity: sha512-TIXA8zIYPrUg5Vk3dNvKxRcQdUxx8rXs4UWPg6/YCb1C5WhxQjsVc9KUMRAtyjiD1+Q7MZi13/34AbGTJWkiLw==}
 
-  '@fontsource/unbounded@5.3.1':
-    resolution: {integrity: sha512-X1xvgcIEPHZ3CdsDlp/s7F8LNNg6IzuIuGKqd8QU6MHcrD9J2+AL3kcb/KO8M+4mS4aS9fEnKrEGWDt4sSK0Ew==}
+  '@fontsource/unbounded@6.0.1':
+    resolution: {integrity: sha512-pvwNywEq9xZWbyyjxu0b3ivfGXwSghPLAJCmA29R9wtTO6CoH16atN2mH6vEtoFizFY2zCKIVpyS+yU4dnQb/w==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2482,7 +2482,7 @@ snapshots:
 
   '@fontsource-variable/figtree@5.3.1': {}
 
-  '@fontsource/unbounded@5.3.1': {}
+  '@fontsource/unbounded@6.0.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
